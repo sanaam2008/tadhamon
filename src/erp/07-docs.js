@@ -1,0 +1,281 @@
+/* =====================================================================
+   محرر المستندات العام (بيع / شراء / مخزون / سندات / قيود)
+   ===================================================================== */
+const STOCK_OUT = ['dn', 'inv', 'pret', 'trf', 'adj'];
+const ROLL_IN = ['grn', 'ob', 'bill'];
+const POST_LABEL = { quote: 'تأكيد العرض', so: 'تأكيد الأمر', po: 'تأكيد أمر الشراء', trf: 'إرسال التحويل' };
+
+function newDoc(type, srcId) {
+  const d = { id: uid(), type, date: today(), branch: defaultBranch(), lines: [], status: 'draft', seller: SESSION.userId, by: (me() || {}).name };
+  if (type === 'inv') { d.method = 'cash'; d.partner = (cashCustomer() || {}).id; }
+  if (type === 'rv') { d.partyType = 'customer'; d.method = 'cash'; }
+  if (type === 'pv') { d.partyType = 'account'; d.method = 'cash'; d.acc = '6199'; }
+  if (type === 'tv') { d.fromAcc = branchCash(d.branch); d.toAcc = '110201'; }
+  if (type === 'mj') d.jl = [{ acc: '', dr: '', cr: '' }, { acc: '', dr: '', cr: '' }];
+  if (type === 'adj') d.reason = ADJ_REASONS[0];
+  if (type === 'sret') { d.reason = ''; d.refund = 'credit'; d.restock = true; }
+  if (type === 'trf') d.toBranch = (S.branches.find(b => b.id !== d.branch) || {}).id;
+  const src = srcId && doc(srcId);
+  if (src) {
+    d.branch = src.branch; d.partner = src.partner; d.projectId = src.projectId || ''; d.srcId = src.id; d.seller = src.seller || d.seller;
+    if (['rv', 'pv'].includes(type)) { d.partyType = src.type === 'bill' ? 'supplier' : 'customer'; d.amount = src.type === 'bill' ? billDue(src) : invDue(src); d.memo = 'سداد ' + src.no; }
+    else {
+      d.lines = remainingLines(src, type).map(l => ({ ...l, rollId: type === 'pret' && src.type === 'bill' ? '' : (STOCK_OUT.includes(type) ? '' : l.rollId), rolls: '' }));
+      if (type === 'inv') { d.method = 'credit'; d.paid = 0; }
+      if (type === 'pret') d.lines.forEach(l => l.rollId = '');
+      if (STOCK_OUT.includes(type) && type !== 'inv') d.lines = autoRolls(d.lines, d.branch);
+      if (type === 'sret') d.lines.forEach(l => l.rollId = '');
+    }
+    if (type === 'quote' || type === 'so') d.discount = src.discount;
+  }
+  if (CUR.q && CUR.q.get('customer')) d.partner = CUR.q.get('customer');
+  if (CUR.q && CUR.q.get('project')) d.projectId = CUR.q.get('project');
+  return d;
+}
+/** توزيع تلقائي على الرولات (وتقسيم السطر إذا ما كفى رول واحد) */
+function autoRolls(lines, branch) {
+  const used = {}, out = [];
+  for (const l of lines) {
+    const it = item(l.itemId);
+    if (!isRollItem(it) || l.rollId) { out.push(l); if (l.rollId) used[l.rollId] = (used[l.rollId] || 0) + num(l.qty); continue; }
+    let need = num(l.qty);
+    const s = suggestRoll(it.id, branch, need, used);
+    if (s) { out.push({ ...l, rollId: s.roll.id }); used[s.roll.id] = (used[s.roll.id] || 0) + need; continue; }
+    const rs = rollsOf(it.id, branch).map(r => ({ ...r, rem: r3(r.rem - (used[r.id] || 0)) })).filter(r => r.rem > 0).sort(by(r => r.rem, true));
+    for (const r of rs) { if (need <= 0) break; const q = r3(Math.min(need, r.rem)); out.push({ ...l, rollId: r.id, qty: q }); used[r.id] = (used[r.id] || 0) + q; need = r3(need - q); }
+    if (need > 0) out.push({ ...l, qty: need, rollId: '' });
+  }
+  return out;
+}
+
+route('doc', (type, id) => {
+  const T = DOC_TYPES[type]; if (!T) return go('#/home');
+  guard(T.mod);
+  let d = id === 'new' ? null : doc(id);
+  if (id !== 'new' && !d) return go('#/list/' + type);
+  if (!d || d.status === 'draft') return editDoc(type, d ? JSON.parse(JSON.stringify(d)) : newDoc(type, CUR.q.get('from')));
+  return viewDoc(d);
+});
+
+/* ---------- العرض بعد الترحيل ---------- */
+function viewDoc(d) {
+  const T = DOC_TYPES[d.type];
+  setTitle(T.t + ' ' + d.no);
+  const acts = [];
+  const L = live(d);
+  const rem = t => L && remainingLines(d, t).length;
+  if (d.type === 'quote' && L) acts.push(['so', 'تحويل لأمر بيع', 'primary']);
+  if (d.type === 'so' && rem('dn')) acts.push(['dn', 'تسليم البضاعة', 'primary']);
+  if (d.type === 'dn' && rem('inv')) acts.push(['inv', 'إصدار الفاتورة', 'primary']);
+  if (d.type === 'inv' && L) { if (invDue(d) > 0.004) acts.push(['rv', 'سند قبض']); if (rem('sret')) acts.push(['sret', 'مرتجع']); }
+  if (['so', 'inv'].includes(d.type) && L) acts.push(['install', 'جدولة تركيب']);
+  if (d.type === 'po' && d.status === 'waiting') acts.push(['approve', 'اعتماد أمر الشراء', 'primary']);
+  if (d.type === 'po' && d.status === 'confirmed' && rem('grn')) acts.push(['grn', 'استلام البضاعة', 'primary']);
+  if (d.type === 'grn' && L) { if (rem('bill')) acts.push(['bill', 'فاتورة المورد', 'primary']); if (rem('pret')) acts.push(['pret', 'مرتجع للمورد']); }
+  if (d.type === 'bill' && L) { if (billDue(d) > 0.004) acts.push(['pv', 'سند صرف']); if (rem('pret')) acts.push(['pret', 'مرتجع للمورد']); }
+  if (d.type === 'trf' && d.status === 'sent') acts.push(['receive', 'استلام التحويل', 'primary']);
+  if (d.status !== 'cancelled' && !d.auto) acts.push(['cancel', 'إلغاء المستند', 'danger']);
+  if ((d.jeIds || []).length) acts.push(['je', 'عرض القيد']);
+  const t = docTotals(d);
+  let info = '';
+  if (d.type === 'inv') info = kpis([{ t: 'الإجمالي', v: money(t.total) }, { t: 'المدفوع', v: money(invPaid(d)) }, { t: 'المرتجع', v: money(invReturned(d)) }, { t: 'المتبقي', v: money(Math.max(0, invDue(d))), cls: invDue(d) > 0 ? 'warn' : 'ok' }]);
+  if (d.type === 'bill') info = kpis([{ t: 'الإجمالي', v: money(t.total) }, { t: 'المدفوع', v: money(billPaid(d)) }, { t: 'المتبقي', v: money(Math.max(0, billDue(d))) }, { t: 'الاستحقاق', v: d.dueDate || '' }]);
+  if (d.type === 'so') info = kpis([{ t: 'حالة التسليم', v: soStatus(d) }, { t: 'الإجمالي', v: money(t.total) }]);
+  view().innerHTML = `<div class="toolbar"><a class="btn" href="#/list/${d.type}">→ رجوع</a>${statusBadge(d.status)}
+      <button class="btn" data-a="out">🖨 طباعة / PDF / Excel / واتساب</button>${acts.map(([a, l, c]) => `<button class="btn ${c || ''}" data-a="${a}">${esc(l)}</button>`).join('')}</div>
+    ${d.status === 'cancelled' ? `<div class="alert bad">ملغي بواسطة ${esc(d.cancelledBy || '')} — ${esc(d.cancelReason || '')} (القيود والحركات معكوسة)</div>` : ''}
+    ${d.approvedBy ? `<div class="alert info">معتمد من ${esc(d.approvedBy)}</div>` : ''}
+    ${info}<div class="card doc-preview">${docPaper(d)}</div>`;
+  $$('[data-a]', view()).forEach(b => b.onclick = () => docAction(d, b.dataset.a));
+}
+async function docAction(d, a) {
+  try {
+    if (a === 'out') return openDocOutput(d);
+    if (['so', 'dn', 'inv', 'sret', 'grn', 'bill', 'pret'].includes(a)) return go(`#/doc/${a}/new?from=${d.id}`);
+    if (a === 'rv' || a === 'pv') return go(`#/doc/${a}/new?from=${d.id}`);
+    if (a === 'install') return go(`#/installs?new=1&ref=${d.id}`);
+    if (a === 'approve') {
+      const u = await managerPin('اعتماد أمر شراء فوق ' + money(S.settings.poApproval), x => ['owner', 'gm'].includes(x.role)); if (!u) return;
+      d.approvedBy = u.name; d.status = 'draft'; postDoc(d); commit(); toast('تم اعتماد أمر الشراء'); return viewDoc(d);
+    }
+    if (a === 'receive') {
+      const u = me(); if (!(isOwner(u) || ['gm', 'accountant'].includes(u.role) || !u.branches || !u.branches.length || u.branches.includes(d.toBranch))) throw new Error('الاستلام لمستخدمي الفرع المستلم');
+      receiveTransfer(d); commit(); toast('تم استلام التحويل'); return viewDoc(d);
+    }
+    if (a === 'cancel') {
+      const reason = await promptBox('إلغاء ' + d.no, 'سبب الإلغاء (الإلغاء يعكس القيد والحركات ولا يحذف)'); if (reason == null) return;
+      if (!isManager(me()) && me().role !== 'accountant') { const u = await managerPin('إلغاء المستند ' + d.no); if (!u) return; }
+      cancelDoc(d, reason); commit(); toast('تم الإلغاء وعكس القيود'); return viewDoc(d);
+    }
+    if (a === 'je') {
+      const js = S.journals.filter(j => j.refId === d.id || (d.jeIds || []).includes(j.id));
+      return modal('القيود المرتبطة', js.map(j => `<h4>${esc(j.no)} — ${esc(j.date)} ${esc(j.time)} — ${esc(j.memo)}</h4>${table([{ k: 'acc', t: 'الحساب', v: l => accLabel(l.acc) }, { k: 'p', t: 'الطرف', v: l => l.party ? ((cust(l.party) || supp(l.party) || emp(l.party) || {}).name || '') : '' }, { k: 'dr', t: 'مدين', f: 'money' }, { k: 'cr', t: 'دائن', f: 'money' }], j.lines, { total: { dr: sum(j.lines, 'dr'), cr: sum(j.lines, 'cr') } })}`).join(''), { wide: true });
+    }
+  } catch (e) { toast(e.message, 'err'); }
+}
+
+/* ---------- التحرير ---------- */
+function editDoc(type, W) {
+  const T = DOC_TYPES[type];
+  setTitle((W.no ? '' : 'جديد: ') + T.t);
+  const sale = T.side === 'sale', buy = T.side === 'buy';
+  const isItems = !['rv', 'pv', 'tv', 'mj'].includes(type);
+  const render = () => {
+    view().innerHTML = `<div class="toolbar"><a class="btn" href="#/list/${type}">→ رجوع</a><b>${esc(T.t)}</b>${W.srcId ? badge('من ' + (doc(W.srcId) || {}).no, 'info') : ''}</div>
+      <div class="card"><div class="form-grid" id="hdr">${headerFields(type, W)}</div></div>
+      ${isItems ? `<div class="card"><div id="lines"></div>${W.srcId && type !== 'bill' ? '' : '<button class="btn" id="add-line">+ سطر</button>'}${itemDatalist()}</div><div class="card" id="tot"></div>` : ''}
+      ${type === 'mj' ? `<div class="card"><div id="jl"></div><button class="btn" id="add-jl">+ سطر</button></div>` : ''}
+      <div class="toolbar sticky-actions"><button class="btn primary" id="post">${esc(POST_LABEL[type] || 'ترحيل')}</button><button class="btn" id="save">حفظ كمسودة</button><button class="btn" id="prev">معاينة</button>${doc(W.id) ? '<button class="btn danger" id="del">حذف المسودة</button>' : ''}</div>`;
+    bindHeader(); if (isItems) { renderLines(); renderTotals(); }
+    if (type === 'mj') renderJL();
+    $('#add-line') && ($('#add-line').onclick = () => { W.lines.push({ itemId: '', qty: 1, price: 0, disc: 0 }); renderLines(); });
+    $('#add-jl') && ($('#add-jl').onclick = () => { W.jl.push({ acc: '', dr: '', cr: '' }); renderJL(); });
+    $('#save').onclick = () => { saveDraft(); toast('تم حفظ المسودة'); go('#/doc/' + type + '/' + W.id); };
+    $('#prev').onclick = () => showOutput(T.t, docPaper(W));
+    $('#del') && ($('#del').onclick = async () => { if (await confirmBox('حذف المسودة؟')) { S.docs = S.docs.filter(x => x.id !== W.id); commit(); go('#/list/' + type); } });
+    $('#post').onclick = doPost;
+  };
+  const saveDraft = () => { readHeader(); const i = S.docs.findIndex(x => x.id === W.id); W.status = 'draft'; if (i >= 0) S.docs[i] = W; else S.docs.push(W); commit(); };
+  const readHeader = () => { const f = readForm($('#hdr')); for (const [k, v] of Object.entries(f)) W[k] = v; W.restock = f.restock !== undefined ? !!f.restock : W.restock; W.vatIncluded = !!f.vatIncluded; };
+  const bindHeader = () => {
+    $('#hdr').addEventListener('change', e => {
+      readHeader();
+      if (['branch', 'partyType', 'method', 'partner', 'toBranch'].includes(e.target.name)) {
+        if (e.target.name === 'branch' && isItems) W.lines.forEach(l => { if (STOCK_OUT.includes(type)) l.rollId = ''; });
+        if (e.target.name === 'method' && type === 'inv') W.paid = W.method === 'credit' ? 0 : docTotals(W).total;
+        $('#hdr').innerHTML = headerFields(type, W); if (isItems) { renderLines(); renderTotals(); }
+      } else if (isItems) renderTotals();
+    });
+    const qa = $('#quick-cust'); if (qa) qa.onclick = async () => { const c = await customerModal(); if (c) { W.partner = c.id; $('#hdr').innerHTML = headerFields(type, W); bindHeader(); } };
+  };
+  const renderLines = () => {
+    const out = STOCK_OUT.includes(type), rin = ROLL_IN.includes(type), price = !['trf', 'adj', 'dn'].includes(type);
+    const cols = ['رقم الصنف', 'الصنف', 'المقاس'];
+    if (out) cols.push('الرول'); if (rin) cols.push('أطوال الرولات');
+    cols.push(type === 'adj' ? 'الكمية (+ زيادة / − نقص)' : 'الكمية'); if (price) cols.push(type === 'ob' ? 'التكلفة' : buy ? 'السعر (غير شامل)' : 'السعر (شامل)');
+    if (sale && price) cols.push('خصم %'); if (price) cols.push('الإجمالي'); cols.push('');
+    const rows = W.lines.map((l, i) => {
+      const it = item(l.itemId);
+      const stock = it && isStock(it) ? stockQty(it.id, W.branch) : null;
+      let rollCell = '';
+      if (out) {
+        if (isRollItem(it) && !(type === 'inv' && l.src) && !(type === 'adj' && num(l.qty) > 0)) {
+          const rs = rollsOf(it.id, W.branch);
+          rollCell = `<td><select class="l-roll">${opt('', '— اختر —', l.rollId)}${rs.map(r => opt(r.id, r.no + ' (متبقٍ ' + fmtQ(r.rem) + ' م)', l.rollId)).join('')}</select>${l.rollId ? '' : ' <button class="btn sm l-sug" title="اقتراح أنسب رول">⚡</button>'}</td>`;
+        } else rollCell = `<td class="muted">${type === 'inv' && l.src ? 'من سند التسليم' : '—'}</td>`;
+      }
+      return `<tr data-i="${i}"><td><input class="l-code" list="dl-items" value="${esc(it ? it.code : '')}" ${l.src && type !== 'pret' ? 'readonly' : ''} placeholder="رقم أو اسم"></td>
+        <td class="l-name">${it ? esc(it.name) + (it.color ? ' <small>' + esc(it.color) + '</small>' : '') + (stock != null ? ` <small class="muted">(الرصيد ${fmtQ(stock)} ${esc(it.unit)})</small>` : '') : '<span class="muted">—</span>'}</td>
+        <td><input class="l-size" value="${esc(l.size || '')}" placeholder="مثال 4×5"></td>${rollCell}
+        ${rin ? `<td><input class="l-rolls" value="${esc(l.rolls || '')}" placeholder="${isRollItem(it) ? 'مثال: 30, 25' : '—'}" ${isRollItem(it) && !l.src ? '' : 'disabled'}></td>` : ''}
+        <td><input class="l-qty" type="number" step="0.01" value="${esc(l.qty)}"></td>
+        ${price ? `<td><input class="l-price" type="number" step="0.01" value="${esc(type === 'ob' ? (l.cost ?? l.price) : l.price)}" ${type === 'sret' ? 'readonly' : ''}></td>` : ''}
+        ${sale && price ? `<td><input class="l-disc" type="number" step="0.1" value="${esc(l.disc || '')}" ${type === 'sret' ? 'readonly' : ''}></td>` : ''}
+        ${price ? `<td class="n">${fmt(lineTotal(l))}</td>` : ''}<td><button class="btn sm danger l-del" aria-label="حذف">×</button></td></tr>`;
+    }).join('');
+    $('#lines').innerHTML = `<div class="tbl-wrap"><table class="tbl lines"><thead><tr>${cols.map(c => `<th>${esc(c)}</th>`).join('')}</tr></thead><tbody>${rows || `<tr><td colspan="${cols.length}" class="empty">أضف سطراً</td></tr>`}</tbody></table></div>`;
+    $$('#lines tr[data-i]').forEach(tr => {
+      const i = +tr.dataset.i, l = W.lines[i];
+      $('.l-code', tr).onchange = e => {
+        const v = e.target.value.trim(); const it = itemByCode(v) || S.items.find(x => x.name === v) || S.items.find(x => x.name.includes(v));
+        if (!it) { toast('صنف غير موجود', 'err'); return; }
+        l.itemId = it.id; l.price = buy ? (it.lastCost || it.cost || 0) : type === 'ob' ? it.cost : it.price; l.cost = type === 'ob' ? (it.cost || 0) : l.cost; l.rollId = '';
+        if (out && isRollItem(it) && type !== 'adj') { const s = suggestRoll(it.id, W.branch, num(l.qty), usedRolls(i)); if (s) l.rollId = s.roll.id; }
+        renderLines(); renderTotals();
+      };
+      const set = (cls, k, f = num) => { const el = $(cls, tr); if (el) el.onchange = e => { l[k] = f(e.target.value); if (k === 'price' && type === 'ob') l.cost = l.price; if (k === 'qty' && out && isRollItem(item(l.itemId)) && !l.rollId && type !== 'adj') { const s = suggestRoll(l.itemId, W.branch, num(l.qty), usedRolls(i)); if (s) l.rollId = s.roll.id; } renderLines(); renderTotals(); }; };
+      set('.l-qty', 'qty'); set('.l-price', 'price'); set('.l-disc', 'disc'); set('.l-size', 'size', String); set('.l-rolls', 'rolls', String);
+      const rs = $('.l-roll', tr); if (rs) rs.onchange = e => { l.rollId = e.target.value; renderLines(); };
+      const sg = $('.l-sug', tr); if (sg) sg.onclick = () => { const s = suggestRoll(l.itemId, W.branch, num(l.qty), usedRolls(i)); if (!s) return toast('لا يوجد رول واحد يكفي — سيتم التقسيم على أكثر من رول', 'err'), (W.lines.splice(i, 1, ...autoRolls([l], W.branch)), renderLines()); l.rollId = s.roll.id; if (s.warn) toast('تنبيه: سيبقى من الرول ' + fmtQ(s.leftover) + ' م', 'err'); renderLines(); };
+      $('.l-del', tr).onclick = () => { W.lines.splice(i, 1); renderLines(); renderTotals(); };
+    });
+  };
+  const usedRolls = skip => { const u = {}; W.lines.forEach((l, j) => { if (j !== skip && l.rollId) u[l.rollId] = (u[l.rollId] || 0) + num(l.qty); }); return u; };
+  const renderTotals = () => {
+    if (!$('#tot')) return;
+    if (['trf', 'adj', 'dn'].includes(type)) { $('#tot').innerHTML = `<b>عدد السطور: ${W.lines.length} — إجمالي الكمية: ${fmtQ(sum(W.lines, l => num(l.qty)))}</b>`; return; }
+    const t = docTotals(W);
+    $('#tot').innerHTML = `<div class="totals inline">${sale && type !== 'sret' ? `<label class="fld sm"><span>خصم إضافي (ر.س)</span><input id="t-disc" type="number" step="0.01" value="${esc(W.discount || '')}"></label>` : ''}
+      <div><span>الإجمالي قبل الضريبة</span><b>${money(t.net)}</b></div><div><span>الضريبة ${S.settings.vat}%</span><b>${money(t.vat)}</b></div><div class="grand"><span>الإجمالي</span><b>${money(t.total)}</b></div>
+      ${t.totalDiscount ? `<div><span>إجمالي الخصم</span><b>${money(t.totalDiscount)}</b></div>` : ''}<div class="words">${esc(tafqeet(t.total))}</div></div>`;
+    const td = $('#t-disc'); if (td) td.onchange = e => { W.discount = num(e.target.value); renderTotals(); };
+    if (type === 'inv' && W.method !== 'credit' && !$('#hdr [name=paid]').dataset.touched) { W.paid = t.total; $('#hdr [name=paid]').value = t.total; }
+  };
+  const renderJL = () => {
+    $('#jl').innerHTML = `<div class="tbl-wrap"><table class="tbl lines"><thead><tr><th>الحساب</th><th>البيان</th><th>مدين</th><th>دائن</th><th></th></tr></thead><tbody>${W.jl.map((l, i) => `<tr data-i="${i}"><td><select class="j-acc">${opt('', '— اختر —', l.acc)}${accOptions(l.acc)}</select></td><td><input class="j-memo" value="${esc(l.memo || '')}"></td><td><input class="j-dr" type="number" step="0.01" value="${esc(l.dr)}"></td><td><input class="j-cr" type="number" step="0.01" value="${esc(l.cr)}"></td><td><button class="btn sm danger j-del">×</button></td></tr>`).join('')}</tbody>
+      <tfoot><tr><td colspan="2">الإجمالي</td><td class="n">${fmt(sum(W.jl, l => num(l.dr)))}</td><td class="n">${fmt(sum(W.jl, l => num(l.cr)))}</td><td>${Math.abs(sum(W.jl, l => num(l.dr)) - sum(W.jl, l => num(l.cr))) < 0.001 ? '✔️' : '⚠️'}</td></tr></tfoot></table></div>`;
+    $$('#jl tr[data-i]').forEach(tr => { const l = W.jl[+tr.dataset.i]; $('.j-acc', tr).onchange = e => l.acc = e.target.value; $('.j-memo', tr).onchange = e => l.memo = e.target.value; $('.j-dr', tr).onchange = e => { l.dr = e.target.value; renderJL(); }; $('.j-cr', tr).onchange = e => { l.cr = e.target.value; renderJL(); }; $('.j-del', tr).onclick = () => { W.jl.splice(+tr.dataset.i, 1); renderJL(); }; });
+  };
+  const doPost = async () => {
+    try {
+      readHeader();
+      if (isItems) {
+        W.lines = W.lines.filter(l => l.itemId && num(l.qty) !== 0);
+        if (!W.lines.length) throw new Error('أضف صنفاً واحداً على الأقل');
+        if (type !== 'adj' && W.lines.some(l => num(l.qty) < 0)) throw new Error('الكمية لازم تكون موجبة');
+      }
+      if (sale && type !== 'sret') {
+        const t = docTotals(W), maxD = S.settings.maxDiscount;
+        const over = W.lines.some(l => num(l.disc) > maxD) || (t.sub && num(W.discount) / t.sub * 100 > maxD);
+        if (over && !W.discApprovedBy) { const u = await managerPin('خصم يتجاوز الحد المسموح (' + maxD + '%)'); if (!u) return; W.discApprovedBy = u.name; }
+      }
+      if (STOCK_OUT.includes(type) && type !== 'adj') {
+        const lines = type === 'inv' ? W.lines.filter(l => !l.src) : W.lines;
+        const v = validateStockOut({ lines }, W.branch);
+        if (v.errs.length) throw new Error(v.errs.join('\n'));
+        if (v.warns.length && !(await confirmBox(v.warns.join('\n') + '\n\nسياسة القص: هل تؤكد المتابعة؟'))) return;
+      }
+      if (type === 'inv') {
+        const c = cust(W.partner), t = docTotals(W), unpaid = r2(t.total - Math.min(num(W.paid), t.total));
+        if (c && unpaid > 0 && num(c.limit) > 0 && custBalance(c.id) + unpaid > num(c.limit) && !(await confirmBox('تحذير: العميل سيتجاوز حد الائتمان (' + money(c.limit) + '). الرصيد الحالي ' + money(custBalance(c.id)) + '. متابعة؟'))) return;
+        const sh = myShift(); if (sh) W.shiftId = sh.id;
+      }
+      if (type === 'rv' || type === 'pv') { const sh = myShift(); if (sh) W.shiftId = sh.id; }
+      S.docs = S.docs.filter(x => x.id !== W.id);
+      const d = W; d.status = 'draft'; S.docs.push(d);
+      try { postDoc(d); } catch (e) { d.status = 'draft'; d.jeIds = []; d.moveIds = []; throw e; }
+      commit(); toast(T.t + ' ' + d.no + ' — تم');
+      go('#/doc/' + type + '/' + d.id);
+    } catch (e) { toast(e.message, 'err'); }
+  };
+  render();
+}
+function headerFields(type, W) {
+  const T = DOC_TYPES[type], sale = T.side === 'sale', buy = T.side === 'buy';
+  const h = [fld('الفرع', `<select name="branch">${branchOptions(W.branch)}</select>`), fld('التاريخ', `<input type="date" name="date" value="${esc(W.date)}">`)];
+  if (sale) h.push(fld('العميل', `<div class="row"><select name="partner">${opt('', '— اختر —', W.partner)}${custOptions(W.partner)}</select><button type="button" class="btn sm" id="quick-cust">+</button></div>`), fld('البائع', `<select name="seller">${userOptions(W.seller)}</select>`));
+  if (buy) h.push(fld('المورد', `<select name="partner">${opt('', '— اختر —', W.partner)}${suppOptions(W.partner)}</select>`));
+  if (type === 'quote') h.push(fld('صالح حتى', `<input type="date" name="validUntil" value="${esc(W.validUntil || addDays(W.date, 7))}">`));
+  if (type === 'po') h.push(fld('تاريخ التوريد المتوقع', `<input type="date" name="expected" value="${esc(W.expected || addDays(today(), 14))}">`));
+  if (type === 'bill') h.push(fld('رقم فاتورة المورد', `<input name="supplierRef" value="${esc(W.supplierRef || '')}">`), fld('تاريخ الاستحقاق', `<input type="date" name="dueDate" value="${esc(W.dueDate || '')}">`));
+  if (type === 'inv') h.push(fld('طريقة الدفع', `<select name="method">${payOptions(W.method)}</select>`), fld('المبلغ المدفوع الآن', `<input type="number" step="0.01" name="paid" value="${esc(W.paid ?? '')}" oninput="this.dataset.touched=1">`));
+  if (type === 'sret') h.push(fld('سبب الإرجاع', `<select name="reason">${opt('', '— اختر —', W.reason)}${RETURN_REASONS.map(r => opt(r, r, W.reason)).join('')}</select>`), fld('رد المبلغ', `<select name="refund">${opt('credit', 'رصيد دائن للعميل', W.refund)}${payOptions(W.refund, true)}</select>`), fld('إرجاع للمخزون', `<input type="checkbox" name="restock" ${W.restock !== false ? 'checked' : ''}>`, 'chk'));
+  if (type === 'trf') h.push(fld('إلى فرع', `<select name="toBranch">${S.branches.map(b => opt(b.id, b.name, W.toBranch)).join('')}</select>`));
+  if (type === 'adj') h.push(fld('السبب', `<select name="reason">${ADJ_REASONS.map(r => opt(r, r, W.reason)).join('')}</select>`));
+  if (['quote', 'so', 'inv', 'pv', 'rv'].includes(type) && S.projects.length) h.push(fld('المشروع', `<select name="projectId">${opt('', '— بدون —', W.projectId)}${S.projects.map(p => opt(p.id, p.name, W.projectId)).join('')}</select>`));
+  if (type === 'rv') {
+    h.push(fld('من', `<select name="partyType">${opt('customer', 'عميل', W.partyType)}${opt('account', 'حساب آخر', W.partyType)}</select>`));
+    h.push(W.partyType === 'customer' ? fld('العميل', `<select name="partner">${opt('', '— اختر —', W.partner)}${custOptions(W.partner)}</select>`) : fld('الحساب الدائن', `<select name="acc">${opt('', '— اختر —', W.acc)}${accOptions(W.acc)}</select>`));
+    if (W.partyType === 'customer' && W.partner) h.push(`<div class="fld"><span>رصيد العميل</span><b>${money(custBalance(W.partner))}</b></div>`);
+  }
+  if (type === 'pv') {
+    h.push(fld('إلى', `<select name="partyType">${opt('account', 'مصروف / حساب', W.partyType)}${opt('supplier', 'مورد', W.partyType)}${opt('customer', 'عميل (رد مبلغ)', W.partyType)}</select>`));
+    if (W.partyType === 'supplier') h.push(fld('المورد', `<select name="partner">${opt('', '— اختر —', W.partner)}${suppOptions(W.partner)}</select>`), W.partner ? `<div class="fld"><span>رصيد المورد</span><b>${money(suppBalance(W.partner))}</b></div>` : '');
+    else if (W.partyType === 'customer') h.push(fld('العميل', `<select name="partner">${opt('', '— اختر —', W.partner)}${custOptions(W.partner)}</select>`));
+    else h.push(fld('الحساب المدين', `<select name="acc">${accOptions(W.acc)}</select>`), fld('شامل الضريبة', `<input type="checkbox" name="vatIncluded" ${W.vatIncluded ? 'checked' : ''}>`, 'chk'));
+  }
+  if (['rv', 'pv'].includes(type)) h.push(fld('طريقة الدفع', `<select name="method">${payOptions(W.method, true)}</select>`));
+  if (['rv', 'pv', 'tv'].includes(type)) h.push(fld('المبلغ', `<input type="number" step="0.01" name="amount" value="${esc(W.amount || '')}">`));
+  if (type === 'tv') h.push(fld('من حساب', `<select name="fromAcc">${accOptions(W.fromAcc, a => a.code.startsWith('110'))}</select>`), fld('إلى حساب', `<select name="toAcc">${accOptions(W.toAcc, a => a.code.startsWith('110') || a.code === '1107')}</select>`));
+  if (['rv', 'pv', 'tv', 'mj'].includes(type)) h.push(fld('البيان', `<input name="memo" value="${esc(W.memo || '')}">`, 'wide'));
+  else h.push(fld('ملاحظات', `<input name="notes" value="${esc(W.notes || '')}">`, 'wide'));
+  return h.join('');
+}
+async function customerModal(c) {
+  const isNew = !c; c = c || { id: uid(), terms: 0, limit: 0, active: true, createdAt: today() };
+  return modal(isNew ? 'عميل جديد' : 'تعديل عميل', `<div class="form-grid">${fld('الاسم', `<input name="name" value="${esc(c.name || '')}">`)}${fld('الجوال', `<input name="phone" value="${esc(c.phone || '')}" inputmode="tel">`)}
+    ${fld('الرقم الضريبي', `<input name="vatNo" value="${esc(c.vatNo || '')}">`)}${fld('شروط الدفع (أيام)', `<input type="number" name="terms" value="${esc(c.terms)}">`)}
+    ${fld('حد الائتمان (ر.س)', `<input type="number" name="limit" value="${esc(c.limit)}">`)}${fld('العنوان', `<input name="address" value="${esc(c.address || '')}">`)}${fld('المدينة', `<input name="city" value="${esc(c.city || '')}">`)}</div>`, {
+    actions: [{ label: 'حفظ', cls: 'primary', onClick: ov => { const f = readForm(ov); if (!f.name.trim()) throw new Error('الاسم مطلوب'); Object.assign(c, f, { terms: num(f.terms), limit: num(f.limit) }); if (isNew) { c.no = nextNo('C', 4); S.customers.push(c); } logAct(isNew ? 'إضافة عميل' : 'تعديل عميل', c.name); commit(); return c; } }, { label: 'إلغاء', value: null }]
+  });
+}

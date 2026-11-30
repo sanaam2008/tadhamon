@@ -1,0 +1,647 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<script>
+/* ══════════════════════════════════════════════════════════════════
+   قسم التحكم — عدّل هنا فقط
+   • إضافة منتج أو حذفه = سطر واحد في PRODUCTS
+   • تغيير صورة = غيّر اسم الملف داخل مجلد img
+   • النظام (الأصناف ← "تصدير أصناف الموقع") يطلع لك PRODUCTS بنفس الشكل
+   ══════════════════════════════════════════════════════════════════ */
+
+/* بيانات الشركة */
+const SITE = {
+  name: 'شركة التضامن الأول للمفروشات والأثاث',
+  branch: 'فرع الطائف – شارع الجيش',
+  address: 'الطائف – شارع الجيش',
+  mapUrl: 'https://maps.google.com/?q=الطائف+شارع+الجيش',
+  phones: ['0556866447', '0535333008', '0557273731'],   // أرقام الجوال والواتساب
+  email: 'tadhamon1st@gmail.com',
+  handle: '@tadhamon1st',
+  social: {
+    tiktok: 'https://www.tiktok.com/@tadhamon1st',
+    instagram: 'https://www.instagram.com/tadhamon1st',
+    snapchat: 'https://www.snapchat.com/add/tadhamon1st'
+  },
+  unified: '920009309',            // للتوظيف والاعتراض على السياسة فقط — مو للبيع
+  hours: 'يومياً من 9 صباحاً حتى 11 مساءً (الجمعة بعد العصر)',
+  currency: 'ر.س'
+};
+
+/* مفاتيح الإظهار والإخفاء (true = يظهر) */
+const SHOW = {
+  prices: true,        // الأسعار في الموقع
+  calculator: true,    // حاسبة الأمتار
+  projects: true,      // قسم المشاريع والفنادق
+  policy: true,        // زر السياسة
+  qr: true             // رموز QR في التذييل
+};
+
+/* شرائح الواجهة */
+const SLIDES = [
+  { img: 'img/hero-1.jpg', title: 'فخامة تبدأ من الأرض', text: 'موكيت وسجاد مختار بعناية، بتفصيل وتركيب على مقاس بيتك.' },
+  { img: 'img/hero-2.jpg', title: 'فرش المساجد', text: 'سجاد مساجد بعرض 4 م — كل رول يعطي 3 صفوف، ونحسبها لك بالضبط.' },
+  { img: 'img/hero-3.jpg', title: 'الفنادق والمشاريع', text: 'توريد وتركيب للفنادق والمكاتب بجودة ثابتة وجدول زمني واضح.' }
+];
+
+/* الأقسام: key ثابت لا تغيّره، والباقي حر */
+const SECTIONS = [
+  { key: 'plain', name: 'موكيت سادة', img: 'img/plain.jpg', text: 'ألوان هادئة بملمس ناعم تناسب المجالس وغرف النوم.' },
+  { key: 'patterned', name: 'موكيت سجاد', img: 'img/patterned.jpg', text: 'نقشات كلاسيكية وعصرية بعرض 4 م تُفصّل على مقاس الغرفة.' },
+  { key: 'rugs', name: 'قطع سجاد', img: 'img/rugs.jpg', text: 'من 0.50×0.80 حتى 5×12 م — جاهزة للفرش مباشرة.' },
+  { key: 'vinyl', name: 'فينيل (مشمع)', img: 'img/vinyl.jpg', text: 'سماكات من 2 إلى 5 ملم، سادة وهيرنقبون، مقاوم للماء.' },
+  { key: 'grass', name: 'الإنجيلة الصناعية', img: 'img/grass.jpg', text: 'خضرة دائمة للحدائق والأسطح والملاعب بدون سقي.' },
+  { key: 'tiles', name: 'بلاطات الموكيت', img: 'img/tiles.jpg', text: 'بلاطات 50×50 للمكاتب — تركيب سريع واستبدال قطعة بقطعة.' },
+  { key: 'mosque', name: 'فرش المساجد', img: 'img/mosque.jpg', text: 'رول بعرض 4 م يعطي 3 صفوف صلاة، بألوان ونقوش متعددة.' },
+  { key: 'projects', name: 'المشاريع والفنادق', img: 'img/projects.jpg', text: 'فرش الفنادق والمساجد والمكاتب من القياس إلى التسليم.' },
+  { key: 'underlay', name: 'لباد وبراويز', img: 'img/underlay.jpg', text: 'لباد يطوّل عمر الموكيت ويعطيه نعومة، وبراويز تشطيب أنيقة.' }
+];
+
+/* المنتجات: سطر لكل منتج — section = مفتاح القسم، price = 0 يخفي السعر */
+const PRODUCTS = [
+  { id: '1001', section: 'plain', name: 'موكيت سادة بيج فاخر', price: 85, unit: 'م طولي', img: 'img/plain.jpg', desc: 'عرض 4 م — وبر كثيف ناعم' },
+  { id: '1002', section: 'plain', name: 'موكيت سادة رمادي', price: 75, unit: 'م طولي', img: 'img/plain.jpg', desc: 'عرض 4 م — عملي للاستخدام اليومي' },
+  { id: '1003', section: 'plain', name: 'موكيت سادة عنابي', price: 79, unit: 'م طولي', img: 'img/plain.jpg', desc: 'عرض 4 م' },
+  { id: '2001', section: 'patterned', name: 'موكيت سجاد تركي — كلاسيك', price: 145, unit: 'م طولي', img: 'img/patterned.jpg', desc: 'صناعة تركية — نقشة ميدالية' },
+  { id: '2002', section: 'patterned', name: 'موكيت سجاد مودرن', price: 125, unit: 'م طولي', img: 'img/about.jpg', desc: 'خطوط ناعمة بألوان محايدة' },
+  { id: '3001', section: 'rugs', name: 'قطعة سجاد 2×3 م', price: 690, unit: 'قطعة', img: 'img/rugs.jpg', desc: 'صناعة تركية' },
+  { id: '3002', section: 'rugs', name: 'قطعة سجاد 0.80×1.50 م', price: 190, unit: 'قطعة', img: 'img/rugs.jpg', desc: 'للمداخل والممرات' },
+  { id: '4001', section: 'vinyl', name: 'فينيل 3 ملم سادة', price: 55, unit: 'م طولي', img: 'img/vinyl.jpg', desc: 'مقاوم للماء وسهل التنظيف' },
+  { id: '4002', section: 'vinyl', name: 'فينيل 5 ملم هيرنقبون', price: 95, unit: 'م طولي', img: 'img/vinyl.jpg', desc: 'نقشة خشب متعرّجة' },
+  { id: '5001', section: 'grass', name: 'الإنجيلة الصناعية 3 سم', price: 65, unit: 'م طولي', img: 'img/grass.jpg', desc: 'عرض 4 م — مقاومة للشمس' },
+  { id: '6001', section: 'tiles', name: 'بلاطات موكيت 50×50', price: 420, unit: 'كرتون (5 م²)', img: 'img/tiles.jpg', desc: 'للمكاتب والقاعات' },
+  { id: '7001', section: 'mosque', name: 'سجاد مساجد — عرض 4 م', price: 160, unit: 'م طولي', img: 'img/mosque.jpg', desc: '3 صفوف لكل رول' },
+  { id: '8001', section: 'underlay', name: 'لباد إسفنج 8 ملم', price: 9, unit: 'م²', img: 'img/underlay.jpg', desc: 'تحت الموكيت' },
+  { id: '8002', section: 'underlay', name: 'براويز ألمنيوم', price: 12, unit: 'م طولي', img: 'img/underlay.jpg', desc: 'تشطيب حواف الموكيت' },
+  { id: 'P1', section: 'projects', name: 'توريد وتركيب للفنادق', price: 0, unit: '', img: 'img/projects.jpg', desc: 'زيارة موقع وعرض سعر مفصل' },
+  { id: 'P2', section: 'projects', name: 'فرش المساجد بالكامل', price: 0, unit: '', img: 'img/mosque.jpg', desc: 'نحسب الصفوف ونركّب' }
+];
+
+/* السياسة الرسمية — ⚠️ نص مؤقت: الصق هنا نص "سياسة البيع والاسترجاع والتركيب" الرسمي كاملاً */
+const POLICY = [
+  ['سياسة البيع', [
+    'الأسعار المعروضة شاملة ضريبة القيمة المضافة 15% ما لم يُذكر غير ذلك.',
+    'الأسعار لا تشمل التركيب والتوصيل ما لم يُذكر في الفاتورة أو عرض السعر.',
+    'عرض السعر صالح لمدة 7 أيام من تاريخه.',
+    'المقاسات تُعتمد بعد القياس الفعلي من فريقنا أو بتوقيع العميل على المقاس.'
+  ]],
+  ['سياسة الاسترجاع والاستبدال', [
+    'الموكيت لا يُرجع ولا يُستبدل بعد القص.',
+    'الزل يُستبدل أو يُسترجع خلال 24 ساعة إذا لم يُستخدم.',
+    'العيوب المصنعية تُعالج بعد المعاينة وفق تقرير الفني.',
+    'يلزم إحضار الفاتورة الأصلية لأي طلب استرجاع أو استبدال.'
+  ]],
+  ['سياسة التركيب', [
+    'يُحدد موعد التركيب بالتنسيق مع العميل (صباحي، ظهر، مسائي، أو طوال اليوم).',
+    'على العميل تجهيز المكان وتفريغه قبل وصول الفنيين.',
+    'يُوقّع العميل على محضر التركيب عند الانتهاء.',
+    'أي ملاحظة على التركيب تُبلّغ خلال 48 ساعة من التسليم.'
+  ]]
+];
+
+</script>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>شركة التضامن الأول للمفروشات والأثاث — موكيت وسجاد وفينيل وفرش مساجد بالطائف</title>
+<meta name="description" content="شركة التضامن الأول للمفروشات والأثاث — فرع الطائف شارع الجيش: موكيت سادة وسجاد، قطع سجاد، فينيل، الإنجيلة الصناعية، بلاطات الموكيت، فرش المساجد والفنادق، مع حاسبة أمتار وتركيب.">
+<meta name="theme-color" content="#17432a">
+<meta property="og:title" content="شركة التضامن الأول للمفروشات والأثاث">
+<meta property="og:description" content="موكيت وسجاد وفرش مساجد وفنادق — فرع الطائف شارع الجيش">
+<meta property="og:image" content="img/hero-1.jpg">
+<meta property="og:locale" content="ar_SA">
+<link rel="icon" href="img/logo.svg">
+<link rel="preload" as="image" href="img/hero-1.jpg">
+<style>
+@font-face{font-family:'IBM Plex Sans Arabic';font-weight:400;font-display:swap;src:url(fonts/plex-arabic-400.woff2) format('woff2');unicode-range:U+0600-06FF,U+0750-077F,U+0870-088E,U+0890-0891,U+0897-08E1,U+08E3-08FF,U+200C-200E,U+2010-2011,U+204F,U+2E41,U+FB50-FDFF,U+FE70-FE74,U+FE76-FEFC}
+@font-face{font-family:'IBM Plex Sans Arabic';font-weight:400;font-display:swap;src:url(fonts/plex-latin-400.woff2) format('woff2');unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
+@font-face{font-family:'IBM Plex Sans Arabic';font-weight:500;font-display:swap;src:url(fonts/plex-arabic-500.woff2) format('woff2');unicode-range:U+0600-06FF,U+0750-077F,U+0870-088E,U+0890-0891,U+0897-08E1,U+08E3-08FF,U+200C-200E,U+2010-2011,U+204F,U+2E41,U+FB50-FDFF,U+FE70-FE74,U+FE76-FEFC}
+@font-face{font-family:'IBM Plex Sans Arabic';font-weight:500;font-display:swap;src:url(fonts/plex-latin-500.woff2) format('woff2');unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
+@font-face{font-family:'IBM Plex Sans Arabic';font-weight:600;font-display:swap;src:url(fonts/plex-arabic-600.woff2) format('woff2');unicode-range:U+0600-06FF,U+0750-077F,U+0870-088E,U+0890-0891,U+0897-08E1,U+08E3-08FF,U+200C-200E,U+2010-2011,U+204F,U+2E41,U+FB50-FDFF,U+FE70-FE74,U+FE76-FEFC}
+@font-face{font-family:'IBM Plex Sans Arabic';font-weight:600;font-display:swap;src:url(fonts/plex-latin-600.woff2) format('woff2');unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
+@font-face{font-family:'Alexandria';font-weight:300;font-display:swap;src:url(fonts/alexandria-arabic-300.woff2) format('woff2');unicode-range:U+0600-06FF,U+0750-077F,U+0870-088E,U+0890-0891,U+0897-08E1,U+08E3-08FF,U+200C-200E,U+2010-2011,U+204F,U+2E41,U+FB50-FDFF,U+FE70-FE74,U+FE76-FEFC}
+@font-face{font-family:'Alexandria';font-weight:300;font-display:swap;src:url(fonts/alexandria-latin-300.woff2) format('woff2');unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
+@font-face{font-family:'Alexandria';font-weight:500;font-display:swap;src:url(fonts/alexandria-arabic-500.woff2) format('woff2');unicode-range:U+0600-06FF,U+0750-077F,U+0870-088E,U+0890-0891,U+0897-08E1,U+08E3-08FF,U+200C-200E,U+2010-2011,U+204F,U+2E41,U+FB50-FDFF,U+FE70-FE74,U+FE76-FEFC}
+@font-face{font-family:'Alexandria';font-weight:500;font-display:swap;src:url(fonts/alexandria-latin-500.woff2) format('woff2');unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
+@font-face{font-family:'Alexandria';font-weight:700;font-display:swap;src:url(fonts/alexandria-arabic-700.woff2) format('woff2');unicode-range:U+0600-06FF,U+0750-077F,U+0870-088E,U+0890-0891,U+0897-08E1,U+08E3-08FF,U+200C-200E,U+2010-2011,U+204F,U+2E41,U+FB50-FDFF,U+FE70-FE74,U+FE76-FEFC}
+@font-face{font-family:'Alexandria';font-weight:700;font-display:swap;src:url(fonts/alexandria-latin-700.woff2) format('woff2');unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
+
+:root{--ivory:#f6f2ea;--sand:#ece4d5;--stone:#d9cfbd;--ink:#1f2a24;--mut:#6d6a60;--green:#17432a;--green2:#24603d;--gold:#b8963e;--gold2:#d6b86a;--line:rgba(31,42,36,.12);--ease:cubic-bezier(.22,.61,.36,1)}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth;-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--ivory);color:var(--ink);font-family:'IBM Plex Sans Arabic',Tahoma,sans-serif;font-size:16.5px;line-height:1.8;overflow-x:hidden;-webkit-font-smoothing:antialiased}
+img{max-width:100%;display:block}
+h1,h2,h3{font-family:'Alexandria','IBM Plex Sans Arabic',sans-serif;font-weight:300;line-height:1.35;margin:0;letter-spacing:0}
+h2{font-size:clamp(26px,3.6vw,44px);color:var(--green)}
+a{color:inherit}
+button{font:inherit;cursor:pointer}
+.skip{position:absolute;right:-999px;top:8px;background:#fff;padding:8px 12px;z-index:99}.skip:focus{right:8px}
+:focus-visible{outline:2px solid var(--gold);outline-offset:3px}
+.kicker{font-size:13px;letter-spacing:.08em;color:var(--gold);margin:0 0 10px;font-weight:500}
+.muted{color:var(--mut)}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;padding:13px 26px;border-radius:2px;text-decoration:none;border:1px solid transparent;font-size:15px;transition:background .3s var(--ease),color .3s var(--ease),border-color .3s var(--ease),transform .15s}
+.btn:active{transform:scale(.97)}
+.btn.gold{background:var(--gold);color:#fff}.btn.gold:hover{background:#a08232}
+.btn.ghost{border-color:rgba(255,255,255,.7);color:#fff}.btn.ghost:hover{background:rgba(255,255,255,.12)}
+.btn.line{border-color:var(--green);color:var(--green);background:transparent}.btn.line:hover{background:var(--green);color:#fff}
+.link{background:none;border:0;color:inherit;text-decoration:underline;text-underline-offset:4px;padding:0}
+/* الترويسة */
+.hdr{position:fixed;inset:0 0 auto 0;z-index:40;display:flex;align-items:center;gap:22px;padding:14px clamp(16px,4vw,56px);color:#fff;transition:background .4s var(--ease),padding .4s var(--ease),color .4s}
+.hdr.solid{background:rgba(246,242,234,.94);backdrop-filter:blur(10px);color:var(--ink);padding-top:8px;padding-bottom:8px;box-shadow:0 1px 0 var(--line)}
+.brand{display:flex;align-items:center;gap:12px;text-decoration:none;margin-left:auto;min-width:0}
+.brand img{width:52px;height:52px;border-radius:50%;background:#fff;flex-shrink:0}
+.brand span{display:flex;flex-direction:column;line-height:1.35;min-width:0}.brand b{font-family:'Alexandria';font-weight:500;font-size:15px}.brand small{font-size:12.5px;opacity:.85}
+.nav{display:flex;gap:26px;font-size:15px}.nav a{text-decoration:none;position:relative;padding:4px 0}
+.nav a::after{content:'';position:absolute;right:0;bottom:0;height:1px;width:0;background:var(--gold);transition:width .3s var(--ease)}.nav a:hover::after{width:100%}
+.wa-btn{display:inline-flex;align-items:center;gap:6px;background:#1f8f52;color:#fff;border:0;border-radius:40px;padding:9px 16px;font-size:14px}
+.wa-btn svg,.wa-float svg{width:20px;height:20px;fill:currentColor}
+.menu{display:none;background:none;border:0;padding:8px;color:inherit}.menu i{display:block;width:24px;height:2px;background:currentColor;margin:5px 0;transition:transform .3s}
+/* الواجهة */
+.hero{position:relative;height:100svh;min-height:560px;overflow:hidden;color:#fff;display:flex;align-items:flex-end}
+.slides,.slide{position:absolute;inset:0}
+.slide{opacity:0;transition:opacity 1.6s var(--ease)}.slide.on{opacity:1}
+.slide img{width:100%;height:100%;object-fit:cover;transform:scale(1.08);transition:transform 9s linear}.slide.on img{transform:scale(1)}
+.hero::after{content:'';position:absolute;inset:0;background:linear-gradient(0deg,rgba(12,30,20,.78) 0,rgba(12,30,20,.25) 45%,rgba(12,30,20,.35) 100%)}
+.hero-in{position:relative;z-index:2;padding:0 clamp(18px,6vw,96px) clamp(70px,12vh,130px);max-width:900px}
+.eyebrow{font-size:14px;letter-spacing:.06em;color:#f1dca0;margin:0 0 14px;text-shadow:0 1px 8px rgba(0,0,0,.5)}
+.hero h1{font-size:clamp(34px,6vw,76px);font-weight:300;color:#fff;margin-bottom:14px;transition:opacity .6s}
+.hero-in>p:not(.eyebrow){font-size:clamp(16px,1.6vw,20px);max-width:560px;opacity:.92;margin:0 0 28px;transition:opacity .6s}
+.hero-cta{display:flex;gap:12px;flex-wrap:wrap}
+.dots{position:absolute;z-index:2;left:clamp(18px,6vw,96px);bottom:clamp(30px,6vh,60px);display:flex;gap:10px}
+.dots button{width:34px;height:3px;border:0;background:rgba(255,255,255,.4);padding:0;transition:background .3s,width .3s}.dots button[aria-selected=true]{background:var(--gold2);width:56px}
+/* مقدمة */
+.intro{padding:clamp(70px,10vw,130px) clamp(18px,6vw,96px);text-align:center;max-width:1100px;margin:auto}
+.intro h2{max-width:780px;margin:0 auto 46px}
+.pillars{display:grid;grid-template-columns:repeat(3,1fr);border-top:1px solid var(--line)}
+.pillars div{padding:26px 18px;display:flex;flex-direction:column;gap:4px}.pillars div+div{border-right:1px solid var(--line)}
+.pillars b{font-family:'Alexandria';font-weight:500;color:var(--green);font-size:17px}.pillars span{color:var(--mut);font-size:14.5px}
+/* الأقسام */
+.sections{padding:0 clamp(18px,4vw,56px) clamp(70px,9vw,120px)}
+.sec-head{text-align:center;margin-bottom:38px}
+.mosaic{display:grid;grid-template-columns:repeat(6,1fr);grid-auto-rows:clamp(180px,19vw,280px);gap:14px;grid-auto-flow:dense}
+.tile{position:relative;overflow:hidden;color:#fff;text-decoration:none;display:flex;align-items:flex-end;background:#2b2b26;border:0;padding:0;text-align:right;cursor:pointer}
+.tile img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;transition:transform 1.2s var(--ease)}
+.tile::after{content:'';position:absolute;inset:0;background:linear-gradient(0deg,rgba(10,25,17,.82),rgba(10,25,17,.05) 60%)}
+.tile:hover img{transform:scale(1.05)}
+.tile-in{position:relative;z-index:1;padding:22px;width:100%}
+.tile h3{font-size:clamp(19px,1.8vw,26px);font-weight:400;margin-bottom:4px}
+.tile p{margin:0 0 10px;font-size:14px;opacity:.88;max-width:420px}
+.tile .more{font-size:13.5px;color:var(--gold2);display:inline-flex;gap:6px;align-items:center}
+.t-a{grid-column:span 4;grid-row:span 2}.t-b{grid-column:span 2;grid-row:span 1}.t-c{grid-column:span 2;grid-row:span 1}
+.t-d{grid-column:span 2;grid-row:span 1}.t-e{grid-column:span 2;grid-row:span 1}.t-f{grid-column:span 2;grid-row:span 1}
+.t-g{grid-column:span 3;grid-row:span 1}.t-h{grid-column:span 3;grid-row:span 1}.t-i{grid-column:span 6;grid-row:span 1}
+/* المنتجات */
+.products{background:var(--sand);padding:clamp(70px,9vw,120px) clamp(18px,4vw,56px)}
+.filters{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin-bottom:34px}
+.filters button{background:transparent;border:1px solid var(--stone);border-radius:40px;padding:7px 16px;font-size:14px;color:var(--ink);transition:background .25s,color .25s,border-color .25s}
+.filters button[aria-selected=true]{background:var(--green);color:#fff;border-color:var(--green)}
+.plist{max-width:1100px;margin:auto;border-top:1px solid var(--stone)}
+.prow{display:grid;grid-template-columns:120px 1fr auto auto;gap:22px;align-items:center;padding:18px 0;border-bottom:1px solid var(--stone)}
+.prow img{width:120px;height:84px;object-fit:cover}
+.prow h3{font-size:19px;font-weight:400;color:var(--ink)}.prow p{margin:0;color:var(--mut);font-size:14px}
+.prow .price{font-family:'Alexandria';font-weight:500;color:var(--green);white-space:nowrap;font-size:17px}.prow .price small{font-family:'IBM Plex Sans Arabic';font-weight:400;color:var(--mut);font-size:12.5px}
+.prow .btn{padding:9px 18px;font-size:14px}
+/* الحاسبة */
+.calc{padding:clamp(70px,9vw,120px) clamp(18px,4vw,56px)}
+.calc-wrap{max-width:1200px;margin:auto;display:grid;grid-template-columns:.9fr 1.1fr;gap:clamp(28px,5vw,70px);align-items:start}
+.calc-intro p{color:#4b4a44}.ticks{list-style:none;padding:0;margin:20px 0 0}.ticks li{padding:8px 26px 8px 0;border-bottom:1px solid var(--line);position:relative;font-size:15px}.ticks li::before{content:'';position:absolute;right:4px;top:19px;width:10px;height:1px;background:var(--gold)}
+.calc-box{background:#fff;border:1px solid var(--line);padding:clamp(18px,3vw,34px);box-shadow:0 30px 60px -40px rgba(23,67,42,.35)}
+.ctabs{display:flex;gap:0;border-bottom:1px solid var(--line);margin-bottom:20px;overflow-x:auto;scrollbar-width:none}
+.ctabs button{background:none;border:0;padding:10px 16px;font-size:15px;color:var(--mut);border-bottom:2px solid transparent;white-space:nowrap}.ctabs button.on{color:var(--green);border-bottom-color:var(--gold)}
+.cgrid{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.cfld{display:flex;flex-direction:column;gap:4px;font-size:13.5px;color:var(--mut)}
+.cfld input{font:inherit;font-size:17px;color:var(--ink);padding:11px 12px;border:1px solid var(--stone);background:var(--ivory);border-radius:2px;width:100%;direction:ltr;text-align:right}
+.cfld input:focus{outline:none;border-color:var(--green);background:#fff}
+.room-row{display:grid;grid-template-columns:auto 1fr 1fr auto;gap:10px;align-items:end;margin-bottom:10px}.room-row b{font-weight:500;color:var(--green);padding-bottom:12px;font-size:14px}
+.room-row .rm{background:none;border:1px solid var(--stone);width:36px;height:44px;color:var(--mut)}
+.add-room{background:none;border:1px dashed var(--stone);padding:8px 14px;color:var(--green);margin-bottom:12px}
+.calc-go{width:100%;margin-top:16px;background:var(--green);color:#fff;border:0;padding:14px;font-size:17px;font-family:'Alexandria';font-weight:500}.calc-go:hover{background:var(--green2)}
+.cres:empty{display:none}.cres{margin-top:22px;border-top:1px solid var(--line);padding-top:20px}
+.big{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}.big b{font-family:'Alexandria';font-weight:500;font-size:clamp(38px,5vw,54px);color:var(--green);line-height:1}.big span{color:var(--mut)}
+.rule{font-size:14px;color:#4b4a44;margin:8px 0 14px}
+.facts{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:14px 0}.facts div{background:var(--ivory);padding:10px 12px}.facts span{display:block;font-size:12.5px;color:var(--mut)}.facts b{font-size:16px;font-weight:500}
+.cres svg{margin:10px auto;display:block;max-height:300px;width:auto;max-width:100%}
+.cres .note{font-size:13px;color:var(--mut)}
+.staff{background:#fff8e9;border:1px solid #ecd9a8;padding:14px}
+.cres .btn{width:100%;margin-top:12px}
+.cost{width:100%;border-collapse:collapse;font-size:14px;margin-top:8px}.cost td{padding:6px 0;border-bottom:1px solid var(--line)}.cost td:last-child{text-align:left;white-space:nowrap}.cost tr:last-child td{font-weight:600;color:var(--green);border:0}
+/* المشاريع */
+.projects{display:grid;grid-template-columns:1.1fr .9fr;align-items:center;background:var(--green);color:#e9efe9}
+.proj-img img{width:100%;height:100%;object-fit:cover;min-height:420px}
+.proj-txt{padding:clamp(30px,6vw,90px)}.proj-txt h2{color:#fff;margin-bottom:16px}.proj-txt p{opacity:.88;margin:0 0 26px}
+/* التذييل */
+.ftr{background:#10291b;color:#d7e1d9;padding:clamp(50px,7vw,90px) clamp(18px,5vw,72px) 26px}
+.f-grid{display:grid;grid-template-columns:1.2fr 1fr 1.2fr;gap:40px;max-width:1200px;margin:auto}
+.f-brand{display:flex;flex-direction:column;gap:4px}.f-brand img{border-radius:50%;background:#fff;margin-bottom:10px}.f-brand b{font-family:'Alexandria';font-weight:400;font-size:18px;color:#fff}
+.ftr h3{font-size:16px;font-weight:500;color:var(--gold2);margin-bottom:14px}
+.f-list{list-style:none;padding:0;margin:0}.f-list li{padding:4px 0}.f-list a{text-decoration:none;direction:ltr;display:inline-block}
+.ftr a{text-decoration:none}.ftr a:hover{color:#fff}
+.qr{display:flex;gap:14px;flex-wrap:wrap}.qr a{display:flex;flex-direction:column;align-items:center;gap:6px;font-size:13px}.qr img{width:96px;height:96px;background:#fff;padding:6px}
+.f-bottom{max-width:1200px;margin:40px auto 0;border-top:1px solid rgba(255,255,255,.12);padding-top:18px;font-size:13.5px;display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}.f-bottom p{margin:0}.unified{max-width:640px}
+/* نوافذ */
+.dlg{border:0;padding:0;max-width:min(760px,calc(100vw - 24px));width:100%;background:var(--ivory);color:var(--ink)}
+.dlg::backdrop{background:rgba(10,25,17,.6)}
+.dlg-in{padding:clamp(18px,3vw,34px);max-height:85vh;overflow:auto}
+.dlg-h{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px}.dlg-h h2{font-size:24px}
+.x{background:none;border:0;font-size:30px;line-height:1;color:var(--mut)}
+.pol h3{font-size:18px;color:var(--green);font-weight:500;margin:18px 0 6px}.pol ol{margin:0;padding-right:20px}.pol li{margin:4px 0}
+.sheet{max-width:420px}
+.wa-list{display:flex;flex-direction:column;gap:10px}.wa-list a{display:flex;justify-content:space-between;align-items:center;padding:14px 16px;background:#fff;border:1px solid var(--line);text-decoration:none;font-size:17px}.wa-list a span{direction:ltr}.wa-list a:hover{border-color:#1f8f52}
+.wa-float{position:fixed;left:18px;bottom:18px;z-index:30;width:56px;height:56px;border-radius:50%;background:#1f8f52;color:#fff;border:0;display:flex;align-items:center;justify-content:center;box-shadow:0 10px 26px rgba(0,0,0,.25)}.wa-float svg{width:28px;height:28px}
+/* الظهور عند التمرير */
+.rv{opacity:0;transform:translateY(24px);transition:opacity 1s var(--ease),transform 1s var(--ease)}.rv.in{opacity:1;transform:none}
+[hidden]{display:none!important}
+/* الجوال */
+@media (max-width:980px){
+  .nav{position:fixed;inset:0 0 0 auto;width:min(78vw,320px);background:var(--ivory);color:var(--ink);flex-direction:column;gap:0;padding:90px 26px;transform:translateX(100%);transition:transform .4s var(--ease);box-shadow:-20px 0 40px rgba(0,0,0,.2)}
+  .nav a{padding:14px 0;border-bottom:1px solid var(--line);font-size:17px}
+  body.menu-open .nav{transform:none}
+  .menu{display:block;z-index:50}.wa-btn span{display:none}.wa-btn{padding:9px}
+  body.menu-open .menu i:nth-child(1){transform:translateY(7px) rotate(45deg)}body.menu-open .menu i:nth-child(2){opacity:0}body.menu-open .menu i:nth-child(3){transform:translateY(-7px) rotate(-45deg)}
+  body.menu-open .hdr{color:var(--ink)}
+  .calc-wrap,.projects,.f-grid{grid-template-columns:1fr}
+  .mosaic{grid-template-columns:1fr 1fr;grid-auto-rows:220px}
+  .t-a{grid-column:span 2;grid-row:span 2}.t-b,.t-c,.t-d,.t-e,.t-f,.t-g,.t-h{grid-column:span 1;grid-row:span 1}.t-i{grid-column:span 2}
+}
+@media (max-width:600px){
+  body{font-size:15.5px}
+  .brand b{font-size:13px}.brand small{font-size:11.5px}.brand img{width:44px;height:44px}
+  .hdr{gap:10px}
+  .pillars{grid-template-columns:1fr}.pillars div+div{border-right:0;border-top:1px solid var(--line)}
+  .mosaic{grid-template-columns:1fr;grid-auto-rows:240px}.t-a,.t-b,.t-c,.t-d,.t-e,.t-f,.t-g,.t-h,.t-i{grid-column:span 1;grid-row:span 1}
+  .prow{grid-template-columns:84px 1fr;gap:12px}.prow img{width:84px;height:70px}.prow .price{grid-column:2}.prow .btn{grid-column:1/-1}
+  .cgrid{grid-template-columns:1fr 1fr}.facts{grid-template-columns:1fr 1fr}
+  .room-row{grid-template-columns:1fr 1fr auto}.room-row b{grid-column:1/-1;padding:0}
+  .proj-img img{min-height:260px}
+  .f-bottom{flex-direction:column}
+}
+@media (prefers-reduced-motion:reduce){
+  html{scroll-behavior:auto}*{transition:none!important;animation:none!important}
+  .rv{opacity:1;transform:none}.slide img{transform:none!important}
+}
+
+</style>
+</head>
+<body>
+<a class="skip" href="#main">تخطي إلى المحتوى</a>
+<header class="hdr" id="hdr">
+  <a class="brand" href="#top" aria-label="الرئيسية"><img src="img/logo.svg" alt="شعار شركة التضامن الأول" width="52" height="52"><span><b data-site="name"></b><small data-site="branch"></small></span></a>
+  <nav class="nav" id="nav" aria-label="القائمة">
+    <a href="#sections">الأقسام</a><a href="#products">المنتجات</a><a href="#calc" data-show="calculator">حاسبة الأمتار</a><a href="#projects" data-show="projects">المشاريع</a><a href="#contact">تواصل</a>
+  </nav>
+  <button class="wa-btn" data-wa="أهلاً، أبغى استفسر عن منتجاتكم" aria-label="تواصل واتساب"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2Zm5.6 14.2c-.2.7-1.4 1.3-2 1.4-.5.1-1.1.1-1.8-.1a16 16 0 0 1-6.5-5.7c-.5-.7-1.1-1.9-1.1-3.1 0-1.2.6-1.8.9-2.1.2-.2.5-.3.7-.3h.5c.2 0 .4 0 .6.5l.8 2c.1.2.1.4 0 .5l-.3.5-.4.4c-.1.1-.3.3-.1.6.2.3.8 1.3 1.7 2.1 1.2 1 2.1 1.3 2.4 1.5.3.1.5.1.6-.1l.9-1c.2-.3.4-.2.7-.1l1.9.9c.3.1.5.2.5.3.1.2.1.7-.1 1.3Z"/></svg><span>واتساب</span></button>
+  <button class="menu" id="menu" aria-label="فتح القائمة" aria-expanded="false"><i></i><i></i><i></i></button>
+</header>
+
+<main id="main">
+  <section class="hero" id="top" aria-label="الواجهة">
+    <div class="slides" id="slides"></div>
+    <div class="hero-in">
+      <p class="eyebrow">الطائف · منذ سنوات في خدمة البيوت والمساجد</p>
+      <h1 id="hero-t"></h1>
+      <p id="hero-p"></p>
+      <div class="hero-cta"><a class="btn gold" href="#sections">تصفّح الأقسام</a><a class="btn ghost" href="#calc" data-show="calculator">احسب احتياجك</a></div>
+    </div>
+    <div class="dots" id="dots" role="tablist" aria-label="الشرائح"></div>
+  </section>
+
+  <section class="intro rv">
+    <p class="kicker">التضامن الأول</p>
+    <h2>نختار الخامة، نقيس بدقة، ونركّب كأنها لبيتنا</h2>
+    <div class="pillars">
+      <div><b>قياس مجاني</b><span>نزور موقعك ونحسب الأمتار بالضبط</span></div>
+      <div><b>قص على المقاس</b><span>رول بعرض 4 م وأقل هدر ممكن</span></div>
+      <div><b>تركيب احترافي</b><span>فنيون بخبرة ومحضر تسليم موقّع</span></div>
+    </div>
+  </section>
+
+  <section class="sections" id="sections" aria-labelledby="sec-h">
+    <div class="sec-head rv"><p class="kicker">الأقسام</p><h2 id="sec-h">كل ما تحتاجه الأرضية</h2></div>
+    <div class="mosaic" id="mosaic"></div>
+  </section>
+
+  <section class="products" id="products" aria-labelledby="pr-h">
+    <div class="sec-head rv"><p class="kicker">المنتجات</p><h2 id="pr-h">اختر ثم راسلنا مباشرة</h2></div>
+    <div class="filters" id="filters" role="tablist"></div>
+    <div class="plist" id="plist"></div>
+  </section>
+
+  <section class="calc" id="calc" data-show="calculator" aria-labelledby="calc-h">
+    <div class="calc-wrap">
+      <div class="calc-intro rv"><p class="kicker">حاسبة الأمتار</p><h2 id="calc-h">كم متر تحتاج؟</h2>
+        <p>أدخل العرض والطول بالمتر واضغط «احسب». الرول عرضه 4 م دائماً، والحساب نفس الطريقة اللي يستخدمها موظفينا. المقاسات تتقرب للأعلى لأقرب 10 سم.</p>
+        <ul class="ticks"><li>أي ضلع أكثر من 8 م يحسبه لك الموظف</li><li>اللباد بالمتر المربع، والبلاطات بالكرتون (5 م²)</li><li>المساجد: كل رول 4 م = 3 صفوف</li></ul></div>
+      <div class="calc-box rv">
+        <div class="ctabs" role="tablist"><button class="on" data-m="room" role="tab">غرفة</button><button data-m="rooms" role="tab">عدة غرف</button><button data-m="l" role="tab">شكل L</button><button data-m="stairs" role="tab">درج</button><button data-m="mosque" role="tab">مسجد</button></div>
+        <form id="cform" novalidate></form>
+        <div id="cres" class="cres" aria-live="polite"></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="projects" id="projects" data-show="projects">
+    <div class="proj-img rv"><img src="img/projects.jpg" alt="ممر فندق مفروش بموكيت منقوش" loading="lazy" width="1200" height="900"></div>
+    <div class="proj-txt rv"><p class="kicker">المشاريع</p><h2>فنادق، مساجد، ومكاتب</h2>
+      <p>نتولى المشروع من رفع المقاسات إلى التسليم: عرض سعر مفصل، جدول توريد واضح، فريق تركيب، ومحضر استلام نهائي. نشتغل مع المقاولين والجهات بالطائف وجدة.</p>
+      <button class="btn gold" data-wa="أهلاً، عندي مشروع (فندق / مسجد / مكاتب) وأبغى زيارة وعرض سعر">اطلب زيارة للمشروع</button></div>
+  </section>
+</main>
+
+<footer class="ftr" id="contact">
+  <div class="f-grid">
+    <div class="f-brand"><img src="img/logo.svg" alt="" width="64" height="64"><b data-site="name"></b><span data-site="branch"></span><p data-site="hours" class="muted"></p></div>
+    <div><h3>تواصل</h3><ul class="f-list" id="f-phones"></ul><p><a data-site-email></a></p><p><a id="f-map" target="_blank" rel="noopener">📍 <span data-site="address"></span></a></p></div>
+    <div><h3>تابعنا <span data-site="handle" class="muted"></span></h3><div class="qr" id="qr"></div></div>
+  </div>
+  <div class="f-bottom"><p class="unified">الرقم الموحد <b data-site="unified"></b> للتوظيف والاعتراض على السياسة فقط — للطلبات والاستفسار استخدم أرقام الجوال.</p>
+    <p><button class="link" id="open-policy" data-show="policy">سياسة البيع والاسترجاع والتركيب</button> · © <span id="yr"></span> <span data-site="name"></span></p></div>
+</footer>
+
+<dialog id="policy" class="dlg" aria-labelledby="pol-h"><div class="dlg-in"><div class="dlg-h"><h2 id="pol-h">السياسة</h2><button class="x" data-close aria-label="إغلاق">×</button></div><div id="pol-b" class="pol"></div></div></dialog>
+<dialog id="wa-pick" class="dlg sheet" aria-labelledby="wa-h"><div class="dlg-in"><div class="dlg-h"><h2 id="wa-h">اختر رقم الواتساب</h2><button class="x" data-close aria-label="إغلاق">×</button></div><div id="wa-list" class="wa-list"></div></div></dialog>
+<button class="wa-float" data-wa="أهلاً، أبغى استفسر" aria-label="واتساب"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2Zm5.6 14.2c-.2.7-1.4 1.3-2 1.4-.5.1-1.1.1-1.8-.1a16 16 0 0 1-6.5-5.7c-.5-.7-1.1-1.9-1.1-3.1 0-1.2.6-1.8.9-2.1.2-.2.5-.3.7-.3h.5c.2 0 .4 0 .6.5l.8 2c.1.2.1.4 0 .5l-.3.5-.4.4c-.1.1-.3.3-.1.6.2.3.8 1.3 1.7 2.1 1.2 1 2.1 1.3 2.4 1.5.3.1.5.1.6-.1l.9-1c.2-.3.4-.2.7-.1l1.9.9c.3.1.5.2.5.3.1.2.1.7-.1 1.3Z"/></svg></button>
+<script>
+/* ==========================================================
+   حاسبة الأمتار — قواعد ثابتة مشتركة بين النظام والموقع
+   شركة التضامن الأول للمفروشات والأثاث
+   ========================================================== */
+(function (root) {
+  'use strict';
+  var ROLL_WIDTH = 4;          // عرض الرول دائماً 4 م
+  var MAX_SIDE = 8;            // أي ضلع أكثر من 8 م يحسبه الموظف
+  var TILE_CARTON_M2 = 5;      // الكرتون = 5 م²
+  var MOSQUE_ROW = 4 / 3;      // الصف ≈ 1.33 م (الرول 4 م = 3 صفوف)
+
+  // جدول المقاسات الجاهز: المفتاح "العرض×الطول" بخانتين عشريتين ← الأمتار الطولية
+  var SIZES = {
+    '2.00x3.00': 3, '3.00x3.00': 3, '3.00x4.00': 3, '3.50x4.00': 3.5, '4.00x4.00': 4,
+    '4.00x5.00': 5, '4.00x6.00': 6, '5.00x5.00': 7, '5.00x6.00': 8, '6.00x6.00': 9
+  };
+
+  function up(x) { x = Number(x) || 0; return Math.ceil(x * 10 - 1e-9) / 10; }
+  function r2(x) { return Math.round(x * 100) / 100; }
+  function key(w, l) { return w.toFixed(2) + 'x' + l.toFixed(2); }
+
+  /** حساب غرفة مستطيلة */
+  function rect(a, b) {
+    a = up(a); b = up(b);
+    if (!(a > 0 && b > 0)) return { ok: false, error: 'أدخل العرض والطول' };
+    var w = Math.min(a, b), l = Math.max(a, b), area = r2(w * l);
+    var res = { ok: true, width: w, length: l, area: area, felt: Math.ceil(area - 1e-9), cartons: Math.ceil(area / TILE_CARTON_M2 - 1e-9), options: [] };
+    if (l > MAX_SIDE) { res.ok = false; res.staff = true; res.error = 'يحسبها لك الموظف'; return res; }
+    var k = key(w, l);
+    if (SIZES[k] != null) { res.meters = SIZES[k]; res.rule = 'من جدول المقاسات الجاهز'; res.layout = w <= ROLL_WIDTH ? 'single' : 'filler'; return res; }
+    if (l <= ROLL_WIDTH) { res.meters = w; res.rule = 'الضلع الأطول 4 م أو أقل ← الأمتار = الضلع الأقصر'; res.layout = 'cross'; }
+    else if (w <= ROLL_WIDTH) { res.meters = l; res.rule = 'العرض 4 م أو أقل ← قطعة واحدة بطول الغرفة'; res.layout = 'single'; }
+    else if (w <= 5) { res.meters = r2(l + (w - ROLL_WIDTH) * 2); res.rule = 'العرض 4.1–5 م ← الطول + (العرض − 4) × 2'; res.layout = 'filler'; }
+    else if (w <= 6) { res.meters = r2(l * 1.5); res.rule = 'العرض 5.1–6 م ← الطول × 1.5'; res.layout = 'filler'; }
+    else {
+      var A = r2(l + (w - ROLL_WIDTH) * 2), B = r2(w * 2);
+      res.options = [{ meters: A, label: 'الطول + (العرض − 4) × 2', layout: 'filler' }, { meters: B, label: 'العرض × 2 مع وصلة بالنص', layout: 'center' }];
+      var best = A <= B ? res.options[0] : res.options[1];
+      res.meters = best.meters; res.layout = best.layout; res.rule = 'العرض أكثر من 6 م ← الأوفر من الخيارين';
+    }
+    return res;
+  }
+
+  /** غرفة على شكل L = مستطيلين */
+  function lshape(a, b, c, d) {
+    var r1 = rect(a, b), r2_ = rect(c, d);
+    if (!r1.ok) return r1; if (!r2_.ok) return r2_;
+    return { ok: true, parts: [r1, r2_], meters: r2(r1.meters + r2_.meters), area: r2(r1.area + r2_.area),
+      felt: Math.ceil(r1.area + r2_.area - 1e-9), cartons: Math.ceil((r1.area + r2_.area) / TILE_CARTON_M2 - 1e-9), rule: 'شكل L = مستطيلين' };
+  }
+
+  /** درج: عدد الدرجات × (النائمة + القائمة + 5 سم لف) ، القطع من رول 4 م */
+  function stairs(steps, stepWidth, tread, riser) {
+    steps = Math.ceil(Number(steps) || 0); stepWidth = up(stepWidth); tread = Number(tread) || 0.3; riser = Number(riser) || 0.17;
+    if (!(steps > 0 && stepWidth > 0)) return { ok: false, error: 'أدخل عدد الدرجات وعرض الدرجة' };
+    if (stepWidth > ROLL_WIDTH) return { ok: false, staff: true, error: 'يحسبها لك الموظف' };
+    var piece = up(tread + riser + 0.05);
+    var perRow = Math.max(1, Math.floor(ROLL_WIDTH / stepWidth + 1e-9));
+    var rows = Math.ceil(steps / perRow);
+    return { ok: true, steps: steps, piece: piece, perRow: perRow, meters: r2(rows * piece), rule: 'كل ' + perRow + ' درجات من صف بطول ' + piece + ' م' };
+  }
+
+  /** فرش مساجد: عرض جدار القبلة × عمق المسجد */
+  function mosque(qiblaWall, depth) {
+    var W = up(qiblaWall), D = up(depth);
+    if (!(W > 0 && D > 0)) return { ok: false, error: 'أدخل عرض جدار القبلة وعمق المصلى' };
+    var rows = Math.floor(D / MOSQUE_ROW + 1e-9);
+    var strips = Math.ceil(rows / 3);
+    return { ok: true, rows: rows, strips: strips, meters: r2(strips * W), area: r2(W * D), rule: 'كل رول 4 م = 3 صفوف (الصف ≈ 1.33 م)' };
+  }
+
+  /** التكلفة الكاملة */
+  function cost(meters, area, perimeter, p) {
+    p = p || {};
+    var lines = [];
+    function add(t, q, u, pr) { if (pr > 0 && q > 0) lines.push({ t: t, q: q, u: u, price: pr, total: r2(q * pr) }); }
+    add('موكيت', meters, 'م طولي', +p.carpet || 0);
+    add('لباد', Math.ceil(area - 1e-9), 'م²', +p.felt || 0);
+    add('براويز', Math.ceil(perimeter - 1e-9), 'م طولي', +p.frame || 0);
+    add('تركيب', Math.ceil(area - 1e-9), 'م²', +p.install || 0);
+    var total = lines.reduce(function (s, x) { return s + x.total; }, 0);
+    return { lines: lines, total: r2(total) };
+  }
+
+  /** رسم مكان الوصلة (SVG) */
+  function svg(res, opts) {
+    opts = opts || {};
+    if (!res || !res.ok || !res.width) return '';
+    var w = res.width, l = res.length, S = 300 / Math.max(w, l), pad = 24;
+    var W = w * S, H = l * S, green = opts.color || '#1f6b3a';
+    var o = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' + (W + pad * 2) + ' ' + (H + pad * 2) + '" width="100%" style="max-width:340px;direction:ltr" role="img" aria-label="رسم توزيع الموكيت">';
+    o += '<rect x="' + pad + '" y="' + pad + '" width="' + W + '" height="' + H + '" fill="#efe9dc" stroke="#333" stroke-width="1.5"/>';
+    var main = Math.min(w, ROLL_WIDTH) * S;
+    if (res.layout === 'cross') {
+      o += '<rect x="' + pad + '" y="' + pad + '" width="' + W + '" height="' + H + '" fill="' + green + '" fill-opacity=".18"/>';
+    } else if (res.layout === 'center') {
+      o += '<rect x="' + pad + '" y="' + pad + '" width="' + W + '" height="' + H + '" fill="' + green + '" fill-opacity=".18"/>';
+      o += '<line x1="' + pad + '" y1="' + (pad + H / 2) + '" x2="' + (pad + W) + '" y2="' + (pad + H / 2) + '" stroke="#c0392b" stroke-width="2" stroke-dasharray="6 4"/>';
+    } else {
+      o += '<rect x="' + pad + '" y="' + pad + '" width="' + main + '" height="' + H + '" fill="' + green + '" fill-opacity=".22"/>';
+      if (w > ROLL_WIDTH) {
+        o += '<rect x="' + (pad + main) + '" y="' + pad + '" width="' + (W - main) + '" height="' + H + '" fill="' + green + '" fill-opacity=".10"/>';
+        o += '<line x1="' + (pad + main) + '" y1="' + pad + '" x2="' + (pad + main) + '" y2="' + (pad + H) + '" stroke="#c0392b" stroke-width="2" stroke-dasharray="6 4"/>';
+      }
+    }
+    o += '<text x="' + (pad + W / 2) + '" y="' + (pad - 7) + '" font-size="12" text-anchor="middle" fill="#333">' + w + ' م</text>';
+    o += '<text x="' + (pad - 6) + '" y="' + (pad + H / 2) + '" font-size="12" text-anchor="middle" fill="#333" transform="rotate(-90 ' + (pad - 6) + ' ' + (pad + H / 2) + ')">' + l + ' م</text>';
+    o += '</svg>';
+    return o;
+  }
+
+  root.TCalc = { ROLL_WIDTH: ROLL_WIDTH, MAX_SIDE: MAX_SIDE, SIZES: SIZES, up: up, rect: rect, lshape: lshape, stairs: stairs, mosque: mosque, cost: cost, svg: svg };
+})(typeof window !== 'undefined' ? window : globalThis);
+
+/* موقع التضامن الأول — يُبنى كله من قسم التحكم أعلى الملف */
+(function () {
+  'use strict';
+  var $ = function (s, el) { return (el || document).querySelector(s); };
+  var $$ = function (s, el) { return Array.prototype.slice.call((el || document).querySelectorAll(s)); };
+  var E = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
+  var esc = function (v) { return String(v == null ? '' : v).replace(/[&<>"']/g, function (c) { return E[c]; }); };
+  var RM = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  var fmt = function (n) { return Number(n).toLocaleString('en-US', { maximumFractionDigits: 2 }); };
+  var intl = function (p) { p = String(p).replace(/\D/g, ''); return p.charAt(0) === '0' ? '966' + p.slice(1) : p; };
+
+  /* البيانات الثابتة */
+  $$('[data-site]').forEach(function (el) { el.textContent = SITE[el.getAttribute('data-site')] || ''; });
+  $$('[data-site-email]').forEach(function (a) { a.textContent = SITE.email; a.href = 'mailto:' + SITE.email; });
+  $('#f-map').href = SITE.mapUrl;
+  $('#yr').textContent = new Date().getFullYear();
+  $$('[data-show]').forEach(function (el) { if (SHOW[el.getAttribute('data-show')] === false) el.hidden = true; });
+  $('#f-phones').innerHTML = SITE.phones.map(function (p) { return '<li><a href="tel:' + esc(p) + '">' + esc(p) + '</a> · <a href="https://wa.me/' + intl(p) + '" target="_blank" rel="noopener">واتساب</a></li>'; }).join('');
+  if (SHOW.qr) {
+    $('#qr').innerHTML = [['tiktok', 'تيك توك'], ['instagram', 'انستقرام'], ['snapchat', 'سناب شات']].map(function (x) {
+      return '<a href="' + esc(SITE.social[x[0]]) + '" target="_blank" rel="noopener"><img src="img/qr-' + x[0] + '.svg" onerror="this.onerror=null;this.src=\'img/qr-' + x[0] + '.png\'" alt="رمز QR ' + x[1] + '" width="96" height="96" loading="lazy">' + x[1] + '</a>';
+    }).join('');
+  }
+
+  /* واتساب برسالة جاهزة + اختيار الرقم */
+  var pick = $('#wa-pick');
+  function openWa(text) {
+    if (SITE.phones.length === 1) return window.open('https://wa.me/' + intl(SITE.phones[0]) + '?text=' + encodeURIComponent(text), '_blank', 'noopener');
+    $('#wa-list').innerHTML = SITE.phones.map(function (p, i) { return '<a href="https://wa.me/' + intl(p) + '?text=' + encodeURIComponent(text) + '" target="_blank" rel="noopener"><b>رقم ' + (i + 1) + '</b><span>' + esc(p) + '</span></a>'; }).join('');
+    if (pick.showModal) pick.showModal(); else pick.setAttribute('open', '');
+  }
+  document.addEventListener('click', function (e) {
+    var b = e.target.closest('[data-wa]'); if (b) { e.preventDefault(); openWa(b.getAttribute('data-wa')); }
+    var c = e.target.closest('[data-close]'); if (c) c.closest('dialog').close();
+    if (e.target.tagName === 'DIALOG') e.target.close();
+    if (e.target.closest('#wa-list a')) pick.close();
+  });
+
+  /* الترويسة والقائمة */
+  var hdr = $('#hdr');
+  var onScroll = function () { hdr.classList.toggle('solid', window.scrollY > 60); };
+  window.addEventListener('scroll', onScroll, { passive: true }); onScroll();
+  $('#menu').addEventListener('click', function () { var o = document.body.classList.toggle('menu-open'); this.setAttribute('aria-expanded', o); });
+  $$('#nav a').forEach(function (a) { a.addEventListener('click', function () { document.body.classList.remove('menu-open'); }); });
+
+  /* السلايدر */
+  var slides = $('#slides'), dots = $('#dots'), cur = 0, timer;
+  slides.innerHTML = SLIDES.map(function (s, i) { return '<div class="slide' + (i ? '' : ' on') + '"><img src="' + esc(s.img) + '" alt="" ' + (i ? 'loading="lazy"' : 'fetchpriority="high"') + ' width="1920" height="1080"></div>'; }).join('');
+  dots.innerHTML = SLIDES.map(function (s, i) { return '<button role="tab" aria-label="الشريحة ' + (i + 1) + '" aria-selected="' + (i === 0) + '"></button>'; }).join('');
+  function show(i) {
+    cur = (i + SLIDES.length) % SLIDES.length;
+    $$('.slide', slides).forEach(function (s, k) { s.classList.toggle('on', k === cur); });
+    $$('button', dots).forEach(function (d, k) { d.setAttribute('aria-selected', k === cur); });
+    $('#hero-t').textContent = SLIDES[cur].title; $('#hero-p').textContent = SLIDES[cur].text;
+  }
+  function auto() { clearInterval(timer); if (!RM && SLIDES.length > 1) timer = setInterval(function () { show(cur + 1); }, 7000); }
+  $$('button', dots).forEach(function (d, k) { d.addEventListener('click', function () { show(k); auto(); }); });
+  show(0); auto();
+
+  /* الأقسام (موزاييك بدون فراغات) */
+  var spans = ['t-a', 't-b', 't-c', 't-d', 't-e', 't-f', 't-g', 't-h', 't-i'];
+  $('#mosaic').innerHTML = SECTIONS.map(function (s, i) {
+    return '<article class="tile rv ' + (spans[i] || 't-i') + '"><img src="' + esc(s.img) + '" alt="' + esc(s.name) + '" loading="lazy" width="1200" height="900"><div class="tile-in"><h3>' + esc(s.name) + '</h3><p>' + esc(s.text) + '</p>'
+      + '<span class="more"><button class="link" data-sec="' + esc(s.key) + '">عرض المنتجات ←</button> · <button class="link" data-wa="' + esc('أهلاً، أبغى أستفسر عن قسم: ' + s.name) + '">واتساب</button></span></div></article>';
+  }).join('');
+  // آخر صف يأخذ العرض كاملاً لو عدد الأقسام تغيّر
+  var tiles = $$('.tile'); if (SECTIONS.length !== 9 && tiles.length) tiles[tiles.length - 1].classList.add('t-i');
+
+  /* المنتجات */
+  var active = 'all';
+  var secName = function (k) { var s = SECTIONS.filter(function (x) { return x.key === k; })[0]; return s ? s.name : ''; };
+  $('#filters').innerHTML = '<button role="tab" data-f="all" aria-selected="true">الكل</button>' + SECTIONS.filter(function (s) { return PRODUCTS.some(function (p) { return p.section === s.key; }); }).map(function (s) { return '<button role="tab" data-f="' + esc(s.key) + '" aria-selected="false">' + esc(s.name) + '</button>'; }).join('');
+  function drawProducts() {
+    var list = PRODUCTS.filter(function (p) { return active === 'all' || p.section === active; });
+    $('#plist').innerHTML = list.map(function (p) {
+      var price = SHOW.prices && Number(p.price) > 0 ? '<div class="price">' + fmt(p.price) + ' ' + esc(SITE.currency) + (p.unit ? ' <small>/ ' + esc(p.unit) + '</small>' : '') + '</div>' : '<div class="price"><small>السعر عند الطلب</small></div>';
+      var msg = 'أهلاً، أبغى أستفسر عن: ' + p.name + (p.id ? ' (رقم ' + p.id + ')' : '');
+      return '<div class="prow"><img src="' + esc(p.img) + '" alt="' + esc(p.name) + '" loading="lazy" width="120" height="84"><div><h3>' + esc(p.name) + '</h3><p>' + esc(secName(p.section)) + (p.desc ? ' · ' + esc(p.desc) : '') + '</p></div>' + price + '<button class="btn line" data-wa="' + esc(msg) + '">اطلب عبر واتساب</button></div>';
+    }).join('') || '<p class="muted" style="text-align:center;padding:30px">لا توجد منتجات في هذا القسم حالياً — راسلنا واتساب.</p>';
+  }
+  function setFilter(k) { active = k; $$('#filters button').forEach(function (b) { b.setAttribute('aria-selected', b.getAttribute('data-f') === k); }); drawProducts(); }
+  $('#filters').addEventListener('click', function (e) { var b = e.target.closest('button'); if (b) setFilter(b.getAttribute('data-f')); });
+  $('#mosaic').addEventListener('click', function (e) { var b = e.target.closest('[data-sec]'); if (b) { setFilter(b.getAttribute('data-sec')); $('#products').scrollIntoView({ behavior: RM ? 'auto' : 'smooth' }); } });
+  drawProducts();
+
+  /* الحاسبة: نفس قواعد النظام (TCalc) — الحساب عند الضغط على «احسب» فقط */
+  var mode = 'room', rooms = [{ w: '', l: '' }];
+  var inp = function (id, label, val, step) { return '<label class="cfld">' + esc(label) + '<input id="' + id + '" type="number" inputmode="decimal" min="0" step="' + (step || '0.01') + '" value="' + esc(val || '') + '"></label>'; };
+  function drawForm() {
+    var f = $('#cform'), h = '';
+    if (mode === 'room') h = '<div class="cgrid">' + inp('c-w', 'العرض (م)') + inp('c-l', 'الطول (م)') + '</div>';
+    if (mode === 'rooms') h = rooms.map(function (r, i) { return '<div class="room-row" data-i="' + i + '"><b>غرفة ' + (i + 1) + '</b>' + inp('rw' + i, 'العرض', r.w) + inp('rl' + i, 'الطول', r.l) + (i ? '<button type="button" class="rm" aria-label="حذف">×</button>' : '<span></span>') + '</div>'; }).join('') + '<button type="button" class="add-room">+ أضف غرفة</button>';
+    if (mode === 'l') h = '<p class="note muted" style="margin-top:0">قسّم الغرفة لمستطيلين بدون تداخل.</p><div class="cgrid">' + inp('l-a', 'الجزء الأول: العرض') + inp('l-b', 'الجزء الأول: الطول') + inp('l-c', 'الجزء الثاني: العرض') + inp('l-d', 'الجزء الثاني: الطول') + '</div>';
+    if (mode === 'stairs') h = '<div class="cgrid">' + inp('s-n', 'عدد الدرجات', '', '1') + inp('s-w', 'عرض الدرجة (م)') + inp('s-t', 'عمق النائمة (م)', '0.30') + inp('s-r', 'ارتفاع القائمة (م)', '0.17') + '</div>';
+    if (mode === 'mosque') h = '<div class="cgrid">' + inp('m-w', 'عرض جدار القبلة (م)') + inp('m-d', 'عمق المصلى (م)') + '</div>';
+    f.innerHTML = h + '<button class="calc-go" type="submit">احسب</button>';
+    $$('.room-row', f).forEach(function (row) {
+      var i = +row.getAttribute('data-i');
+      $('#rw' + i, row).addEventListener('input', function (e) { rooms[i].w = e.target.value; });
+      $('#rl' + i, row).addEventListener('input', function (e) { rooms[i].l = e.target.value; });
+      var rm = $('.rm', row); if (rm) rm.addEventListener('click', function () { rooms.splice(i, 1); drawForm(); });
+    });
+    var add = $('.add-room', f); if (add) add.addEventListener('click', function () { rooms.push({ w: '', l: '' }); drawForm(); });
+    $('#cres').innerHTML = '';
+  }
+  $$('.ctabs button').forEach(function (b) { b.addEventListener('click', function () { $$('.ctabs button').forEach(function (x) { x.classList.toggle('on', x === b); }); mode = b.getAttribute('data-m'); drawForm(); }); });
+  var v = function (id) { var el = $('#' + id); return el ? el.value : ''; };
+  function staffBox(msg) { return '<div class="staff"><b>' + esc(msg) + '</b><p class="note">المقاس كبير أو يحتاج تفصيل خاص — أرسل المقاس للموظف ويحسبه لك بدقة.</p><button class="btn gold" data-wa="' + esc('أهلاً، أبغى حساب مقاس كبير: ' + describe()) + '">أرسل المقاس للموظف</button></div>'; }
+  function describe() {
+    if (mode === 'room') return v('c-w') + '×' + v('c-l') + ' م';
+    if (mode === 'rooms') return rooms.map(function (r) { return r.w + '×' + r.l; }).join(' + ') + ' م';
+    if (mode === 'l') return v('l-a') + '×' + v('l-b') + ' + ' + v('l-c') + '×' + v('l-d') + ' م';
+    if (mode === 'stairs') return v('s-n') + ' درجة بعرض ' + v('s-w') + ' م';
+    return 'جدار القبلة ' + v('m-w') + ' م × عمق ' + v('m-d') + ' م';
+  }
+  function result(meters, area, rule, extra, drawing, label) {
+    var felt = Math.ceil(area - 1e-9), cart = Math.ceil(area / 5 - 1e-9);
+    var msg = 'أهلاً، حسبت من الموقع:\n' + (label || 'المقاس') + ': ' + describe() + '\nالأمتار المطلوبة: ' + fmt(meters) + ' م طولي (عرض الرول 4 م)\nالمساحة: ' + fmt(area) + ' م²\nأبغى عرض سعر.';
+    return '<div class="big"><b>' + fmt(meters) + '</b><span>متر طولي من رول عرضه 4 م</span></div><p class="rule">' + esc(rule) + '</p>'
+      + '<div class="facts"><div><span>المساحة</span><b>' + fmt(area) + ' م²</b></div><div><span>لباد</span><b>' + felt + ' م²</b></div><div><span>أو بلاطات موكيت</span><b>' + cart + ' كرتون</b></div></div>'
+      + (extra || '') + (drawing || '') + '<p class="note">الحساب تقديري ويتأكد منه الموظف عند القياس. مكان الوصلة بالخط الأحمر.</p>'
+      + '<button class="btn gold" data-wa="' + esc(msg) + '">أرسل النتيجة واتساب واطلب عرض سعر</button>';
+  }
+  $('#cform').addEventListener('submit', function (e) {
+    e.preventDefault();
+    var out = $('#cres'), r;
+    if (mode === 'room') {
+      r = TCalc.rect(v('c-w'), v('c-l'));
+      if (!r.ok) { out.innerHTML = r.staff ? staffBox(r.error) : '<p class="staff">' + esc(r.error) + '</p>'; return; }
+      var opts = r.options.length ? '<p class="note">' + r.options.map(function (o) { return esc(o.label) + ': ' + fmt(o.meters) + ' م'; }).join(' · ') + '</p>' : '';
+      out.innerHTML = result(r.meters, r.area, 'الغرفة ' + r.width + ' × ' + r.length + ' م — ' + r.rule, opts, TCalc.svg(r, { color: '#17432a' }));
+    } else if (mode === 'rooms') {
+      var parts = rooms.map(function (x) { return TCalc.rect(x.w, x.l); });
+      var bad = parts.filter(function (p) { return !p.ok; })[0];
+      if (bad) { out.innerHTML = bad.staff ? staffBox(bad.error) : '<p class="staff">' + esc(bad.error) + ' (كل الغرف)</p>'; return; }
+      var m = 0, a = 0; parts.forEach(function (p) { m += p.meters; a += p.area; });
+      var list = '<table class="cost">' + parts.map(function (p, i) { return '<tr><td>غرفة ' + (i + 1) + ': ' + p.width + '×' + p.length + '</td><td>' + fmt(p.meters) + ' م</td></tr>'; }).join('') + '<tr><td>المجموع</td><td>' + fmt(m) + ' م</td></tr></table>';
+      out.innerHTML = result(Math.round(m * 100) / 100, Math.round(a * 100) / 100, 'مجموع ' + parts.length + ' غرف — كل غرفة تُحسب على حدة', list, '', 'الغرف');
+    } else if (mode === 'l') {
+      r = TCalc.lshape(v('l-a'), v('l-b'), v('l-c'), v('l-d'));
+      if (!r.ok) { out.innerHTML = r.staff ? staffBox(r.error) : '<p class="staff">' + esc(r.error) + '</p>'; return; }
+      out.innerHTML = result(r.meters, r.area, r.rule + ': ' + fmt(r.parts[0].meters) + ' + ' + fmt(r.parts[1].meters) + ' م', '', r.parts.map(function (p) { return TCalc.svg(p, { color: '#17432a' }); }).join(''), 'غرفة L');
+    } else if (mode === 'stairs') {
+      r = TCalc.stairs(v('s-n'), v('s-w'), v('s-t'), v('s-r'));
+      if (!r.ok) { out.innerHTML = r.staff ? staffBox(r.error) : '<p class="staff">' + esc(r.error) + '</p>'; return; }
+      out.innerHTML = result(r.meters, Math.round(r.steps * r.piece * TCalc.up(v('s-w')) * 100) / 100, r.rule + ' (قطعة الدرجة ' + r.piece + ' م)', '', '', 'الدرج');
+    } else {
+      r = TCalc.mosque(v('m-w'), v('m-d'));
+      if (!r.ok) { out.innerHTML = '<p class="staff">' + esc(r.error) + '</p>'; return; }
+      out.innerHTML = result(r.meters, r.area, r.rows + ' صف صلاة ← ' + r.strips + ' شريحة بعرض 4 م — ' + r.rule, '', '', 'المسجد');
+    }
+    if (!RM) out.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  });
+  drawForm();
+
+  /* السياسة */
+  $('#pol-b').innerHTML = POLICY.map(function (s) { return '<h3>' + esc(s[0]) + '</h3><ol>' + s[1].map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ol>'; }).join('')
+    + '<p class="muted" style="margin-top:18px">للاعتراض على السياسة أو التوظيف: الرقم الموحد ' + esc(SITE.unified) + '</p>';
+  var pol = $('#policy');
+  $('#open-policy').addEventListener('click', function () { if (pol.showModal) pol.showModal(); else pol.setAttribute('open', ''); });
+
+  /* الظهور عند التمرير */
+  if ('IntersectionObserver' in window && !RM) {
+    var io = new IntersectionObserver(function (es) { es.forEach(function (en) { if (en.isIntersecting) { en.target.classList.add('in'); io.unobserve(en.target); } }); }, { rootMargin: '0px 0px -8% 0px' });
+    $$('.rv').forEach(function (el) { io.observe(el); });
+  } else $$('.rv').forEach(function (el) { el.classList.add('in'); });
+})();
+
+</script>
+</body>
+</html>

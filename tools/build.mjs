@@ -1,0 +1,89 @@
+// بناء الحزم: dist/erp (النظام) و dist/site (الموقع)
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const NM = path.join(ROOT, 'tools/node_modules');
+const SRC = path.join(ROOT, 'src');
+const DIST = path.join(ROOT, 'dist');
+const rd = p => fs.readFileSync(p, 'utf8');
+const mk = p => fs.mkdirSync(p, { recursive: true });
+const cp = (a, b) => { mk(path.dirname(b)); fs.copyFileSync(a, b); };
+
+// الشعار: logo.png إن وُجد (الشعار الرسمي) وإلا logo.svg المؤقت
+function logo() {
+  const png = path.join(SRC, 'shared/logo.png');
+  if (fs.existsSync(png)) return { uri: 'data:image/png;base64,' + fs.readFileSync(png).toString('base64'), file: png, ext: 'png' };
+  const svg = path.join(SRC, 'shared/logo.svg');
+  return { uri: 'data:image/svg+xml;base64,' + fs.readFileSync(svg).toString('base64'), file: svg, ext: 'svg' };
+}
+function fontFaces(family, pkg, prefix, weights, outDir, rel) {
+  let css = '';
+  for (const w of weights) for (const sub of ['arabic', 'latin']) {
+    const src = path.join(NM, '@fontsource', pkg, 'files', `${pkg}-${sub}-${w}-normal.woff2`);
+    if (!fs.existsSync(src)) continue;
+    const name = `${prefix}-${sub}-${w}.woff2`;
+    cp(src, path.join(outDir, name));
+    const range = sub === 'arabic' ? 'U+0600-06FF,U+0750-077F,U+0870-088E,U+0890-0891,U+0897-08E1,U+08E3-08FF,U+200C-200E,U+2010-2011,U+204F,U+2E41,U+FB50-FDFF,U+FE70-FE74,U+FE76-FEFC' : 'U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD';
+    css += `@font-face{font-family:'${family}';font-weight:${w};font-display:swap;src:url(${rel}/${name}) format('woff2');unicode-range:${range}}\n`;
+  }
+  return css;
+}
+
+// ---------- النظام ----------
+function buildErp() {
+  const out = path.join(DIST, 'erp');
+  fs.rmSync(out, { recursive: true, force: true }); mk(out);
+  const L = logo();
+  const files = fs.readdirSync(path.join(SRC, 'erp')).filter(f => /^\d\d-.*\.js$/.test(f)).sort();
+  const js = files.map(f => `/* ==== ${f} ==== */\n` + rd(path.join(SRC, 'erp', f))).join('\n');
+  const fonts = fontFaces('IBM Plex Sans Arabic', 'ibm-plex-sans-arabic', 'plex', [400, 500, 700], path.join(out, 'vendor/fonts'), 'vendor/fonts');
+  let html = rd(path.join(SRC, 'erp/index.template.html'));
+  html = html.replace('/*@@CSS@@*/', () => fonts + rd(path.join(SRC, 'erp/styles.css')))
+    .replace('/*@@LOGO@@*/', () => L.uri)
+    .replace('/*@@CALC@@*/', () => rd(path.join(SRC, 'shared/calc.js')))
+    .replace('/*@@JS@@*/', () => js);
+  fs.writeFileSync(path.join(out, 'index.html'), html);
+  cp(path.join(NM, 'html2canvas/dist/html2canvas.min.js'), path.join(out, 'vendor/html2canvas.min.js'));
+  cp(path.join(NM, 'jspdf/dist/jspdf.umd.min.js'), path.join(out, 'vendor/jspdf.umd.min.js'));
+  cp(path.join(NM, 'xlsx/dist/xlsx.full.min.js'), path.join(out, 'vendor/xlsx.full.min.js'));
+  cp(L.file, path.join(out, 'logo.' + L.ext));
+  if (L.ext === 'png') cp(path.join(SRC, 'shared/logo.svg'), path.join(out, 'logo.svg'));
+  fs.writeFileSync(path.join(out, '_headers'), `/*\n  X-Frame-Options: DENY\n  X-Content-Type-Options: nosniff\n  Referrer-Policy: no-referrer\n  X-Robots-Tag: noindex, nofollow\n  Permissions-Policy: camera=(), microphone=(), geolocation=()\n  Content-Security-Policy: default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' data: blob:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'\n`);
+  fs.writeFileSync(path.join(out, 'robots.txt'), 'User-agent: *\nDisallow: /\n');
+  console.log('ERP:', files.length, 'ملف JS →', (fs.statSync(path.join(out, 'index.html')).size / 1024).toFixed(0), 'KB');
+}
+
+// ---------- الموقع ----------
+async function buildSite() {
+  const out = path.join(DIST, 'site');
+  const srcDir = path.join(SRC, 'site');
+  if (!fs.existsSync(path.join(srcDir, 'index.template.html'))) return;
+  fs.rmSync(out, { recursive: true, force: true }); mk(out);
+  const L = logo();
+  const fonts = fontFaces('IBM Plex Sans Arabic', 'ibm-plex-sans-arabic', 'plex', [400, 500, 600], path.join(out, 'fonts'), 'fonts')
+    + fontFaces('Alexandria', 'alexandria', 'alexandria', [300, 500, 700], path.join(out, 'fonts'), 'fonts');
+  let html = rd(path.join(srcDir, 'index.template.html'));
+  html = html.replace('/*@@CONFIG@@*/', () => rd(path.join(srcDir, 'config.js'))).replace('/*@@FONTS@@*/', () => fonts)
+    .replace('/*@@CSS@@*/', () => rd(path.join(srcDir, 'styles.css')))
+    .replace('/*@@CALC@@*/', () => rd(path.join(SRC, 'shared/calc.js')))
+    .replace('/*@@JS@@*/', () => rd(path.join(srcDir, 'app.js')))
+    .replace(/@@LOGO@@/g, 'img/logo.' + L.ext);
+  fs.writeFileSync(path.join(out, 'index.html'), html);
+  mk(path.join(out, 'img'));
+  cp(L.file, path.join(out, 'img/logo.' + L.ext));
+  for (const f of fs.readdirSync(path.join(srcDir, 'img'))) cp(path.join(srcDir, 'img', f), path.join(out, 'img', f));
+  for (const f of ['_headers', 'robots.txt', 'sitemap.xml', '404.html']) if (fs.existsSync(path.join(srcDir, f))) cp(path.join(srcDir, f), path.join(out, f));
+  const QR = (await import(path.join(NM, 'qrcode/lib/index.js'))).default;
+  const links = { tiktok: 'https://www.tiktok.com/@tadhamon1st', instagram: 'https://www.instagram.com/tadhamon1st', snapchat: 'https://www.snapchat.com/add/tadhamon1st' };
+  const todo = Object.entries(links).filter(([k]) => !fs.existsSync(path.join(srcDir, 'img', 'qr-' + k + '.png')));
+  for (const [k, url] of todo) {
+    const svg = await QR.toString(url, { type: 'svg', margin: 1, color: { dark: '#17432a', light: '#ffffff' } });
+    fs.writeFileSync(path.join(out, 'img', 'qr-' + k + '.svg'), svg);
+  }
+  console.log('Site →', (fs.statSync(path.join(out, 'index.html')).size / 1024).toFixed(0), 'KB');
+}
+
+buildErp();
+await buildSite();
