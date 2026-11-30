@@ -48,7 +48,6 @@ function buildErp() {
   cp(path.join(NM, 'jspdf/dist/jspdf.umd.min.js'), path.join(out, 'vendor/jspdf.umd.min.js'));
   cp(path.join(NM, 'xlsx/dist/xlsx.full.min.js'), path.join(out, 'vendor/xlsx.full.min.js'));
   cp(L.file, path.join(out, 'logo.' + L.ext));
-  if (L.ext === 'png') cp(path.join(SRC, 'shared/logo.svg'), path.join(out, 'logo.svg'));
   fs.writeFileSync(path.join(out, '_headers'), `/*\n  X-Frame-Options: DENY\n  X-Content-Type-Options: nosniff\n  Referrer-Policy: no-referrer\n  X-Robots-Tag: noindex, nofollow\n  Permissions-Policy: camera=(), microphone=(), geolocation=()\n  Content-Security-Policy: default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' data: blob:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'\n`);
   fs.writeFileSync(path.join(out, 'robots.txt'), 'User-agent: *\nDisallow: /\n');
   console.log('ERP:', files.length, 'ملف JS →', (fs.statSync(path.join(out, 'index.html')).size / 1024).toFixed(0), 'KB');
@@ -77,7 +76,7 @@ async function buildSite() {
   const links = { tiktok: 'https://www.tiktok.com/@tadhamon1st', instagram: 'https://www.instagram.com/tadhamon1st', snapchat: 'https://www.snapchat.com/add/tadhamon1st' };
   const todo = Object.entries(links).filter(([k]) => !fs.existsSync(path.join(srcDir, 'img', 'qr-' + k + '.png')));
   for (const [k, url] of todo) {
-    const svg = await QR.toString(url, { type: 'svg', margin: 1, color: { dark: '#17432a', light: '#ffffff' } });
+    const svg = await QR.toString(url, { type: 'svg', margin: 1, color: { dark: '#06600a', light: '#ffffff' } });
     fs.writeFileSync(path.join(out, 'img', 'qr-' + k + '.svg'), svg);
   }
   console.log('Site →', (fs.statSync(path.join(out, 'index.html')).size / 1024).toFixed(0), 'KB');
