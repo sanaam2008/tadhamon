@@ -122,72 +122,11 @@ async function projectModal(p) {
   if (r) ROUTES.projects();
 }
 
-/* ---------- حاسبة الأمتار (نفس قواعد الموقع) ---------- */
-route('calc', () => {
-  guard('tools'); setTitle('حاسبة الأمتار');
-  const carpets = S.items.filter(i => isRollItem(i));
-  const pick = (dept, re) => S.items.find(i => i.dept === dept && (!re || re.test(i.name)));
-  view().innerHTML = `<div class="card"><div class="tabs" id="c-tabs">${[['rooms', 'غرف (واحدة أو أكثر)'], ['l', 'غرفة شكل L'], ['stairs', 'درج'], ['mosque', 'مساجد']].map(([k, t], i) => `<button class="tab ${i ? '' : 'on'}" data-t="${k}">${t}</button>`).join('')}</div>
-    <div id="c-in"></div><button class="btn primary" id="c-go">احسب</button></div>
-    <div class="card"><h3>التكلفة الكاملة (اختياري)</h3><div class="form-grid">${fld('صنف الموكيت', `<select id="c-item">${carpets.map(i => opt(i.id, i.code + ' ' + i.name + ' — ' + fmt(i.price))).join('')}</select>`)}
-      ${fld('سعر متر اللباد (م²)', `<input id="c-felt" type="number" value="${(pick('لباد وبراويز', /لباد/) || {}).price || ''}">`)}${fld('سعر متر البراويز', `<input id="c-frame" type="number" value="${(pick('لباد وبراويز', /برواز|براويز/) || {}).price || ''}">`)}${fld('سعر التركيب (م²)', `<input id="c-inst" type="number" value="${(pick('خدمات التركيب') || {}).price || ''}">`)}</div></div>
-    <div class="card" id="c-out"></div>`;
-  let mode = 'rooms', rooms = [{ w: '', l: '' }];
-  const inputs = () => {
-    const box = $('#c-in');
-    if (mode === 'rooms') box.innerHTML = rooms.map((r, i) => `<div class="row room" data-i="${i}"><b>غرفة ${i + 1}</b>${fld('العرض (م)', `<input class="r-w" type="number" step="0.01" value="${r.w}">`)}${fld('الطول (م)', `<input class="r-l" type="number" step="0.01" value="${r.l}">`)}${i ? '<button class="btn sm danger r-del">×</button>' : ''}</div>`).join('') + '<button class="btn sm" id="r-add">+ غرفة</button>';
-    if (mode === 'l') box.innerHTML = `<p class="muted small">قسّم الغرفة لمستطيلين بدون تداخل.</p><div class="row">${fld('المستطيل الأول: العرض', '<input id="l-a" type="number" step="0.01">')}${fld('الطول', '<input id="l-b" type="number" step="0.01">')}</div><div class="row">${fld('المستطيل الثاني: العرض', '<input id="l-c" type="number" step="0.01">')}${fld('الطول', '<input id="l-d" type="number" step="0.01">')}</div>`;
-    if (mode === 'stairs') box.innerHTML = `<div class="row">${fld('عدد الدرجات', '<input id="s-n" type="number">')}${fld('عرض الدرجة (م)', '<input id="s-w" type="number" step="0.01">')}${fld('عمق النائمة (م)', '<input id="s-t" type="number" step="0.01" value="0.30">')}${fld('ارتفاع القائمة (م)', '<input id="s-r" type="number" step="0.01" value="0.17">')}</div>`;
-    if (mode === 'mosque') box.innerHTML = `<div class="row">${fld('عرض جدار القبلة (م)', '<input id="m-w" type="number" step="0.01">')}${fld('عمق المصلى (م)', '<input id="m-d" type="number" step="0.01">')}</div>`;
-    $$('.room', box).forEach(el => { const r = rooms[+el.dataset.i]; $('.r-w', el).oninput = e => r.w = e.target.value; $('.r-l', el).oninput = e => r.l = e.target.value; const d = $('.r-del', el); if (d) d.onclick = () => { rooms.splice(+el.dataset.i, 1); inputs(); }; });
-    const add = $('#r-add', box); if (add) add.onclick = () => { rooms.push({ w: '', l: '' }); inputs(); };
-  };
-  $$('#c-tabs .tab').forEach(b => b.onclick = () => { $$('#c-tabs .tab').forEach(x => x.classList.toggle('on', x === b)); mode = b.dataset.t; inputs(); $('#c-out').innerHTML = ''; });
-  inputs();
-  let last = null;
-  $('#c-go').onclick = () => {
-    const it = item($('#c-item').value);
-    let res, parts = [], area = 0, perim = 0, meters = 0, html = '';
-    if (mode === 'rooms') {
-      parts = rooms.map(r => TCalc.rect(r.w, r.l));
-      const bad = parts.find(p => !p.ok); if (bad) return $('#c-out').innerHTML = `<div class="alert ${bad.staff ? 'warn' : 'bad'}">${esc(bad.error)}${bad.staff ? ' — <a target="_blank" rel="noopener" href="' + waLink(S.settings.phones[0], 'أبغى حساب مقاس كبير') + '">واتساب</a>' : ''}</div>`;
-      meters = r2(sum(parts, 'meters')); area = r2(sum(parts, 'area')); perim = r2(sum(parts, p => 2 * (p.width + p.length)));
-      html = parts.map((p, i) => `<div class="calc-room"><div><h4>غرفة ${i + 1}: ${p.width} × ${p.length} م</h4><p><b>${fmtQ(p.meters)} م طولي</b> — ${esc(p.rule)}</p>${p.options.length ? `<p class="small">${p.options.map(o => esc(o.label) + ': ' + fmtQ(o.meters) + ' م').join(' | ')}</p>` : ''}<p class="small muted">المساحة ${fmtQ(p.area)} م² · لباد ${p.felt} م² · بلاطات ${p.cartons} كرتون</p></div>${TCalc.svg(p)}</div>`).join('');
-    } else if (mode === 'l') {
-      res = TCalc.lshape($('#l-a').value, $('#l-b').value, $('#l-c').value, $('#l-d').value);
-      if (!res.ok) return $('#c-out').innerHTML = `<div class="alert warn">${esc(res.error)}</div>`;
-      meters = res.meters; area = res.area; perim = r2(sum(res.parts, p => 2 * (p.width + p.length)) - 2 * Math.min(res.parts[0].width, res.parts[1].width));
-      html = res.parts.map((p, i) => `<div class="calc-room"><div><h4>الجزء ${i + 1}: ${p.width} × ${p.length}</h4><p>${fmtQ(p.meters)} م — ${esc(p.rule)}</p></div>${TCalc.svg(p)}</div>`).join('');
-    } else if (mode === 'stairs') {
-      res = TCalc.stairs($('#s-n').value, $('#s-w').value, $('#s-t').value, $('#s-r').value);
-      if (!res.ok) return $('#c-out').innerHTML = `<div class="alert warn">${esc(res.error)}</div>`;
-      meters = res.meters; area = r2(res.steps * res.piece * num($('#s-w').value)); html = `<p>${esc(res.rule)} — قطعة الدرجة ${res.piece} م</p>`;
-    } else {
-      res = TCalc.mosque($('#m-w').value, $('#m-d').value);
-      if (!res.ok) return $('#c-out').innerHTML = `<div class="alert warn">${esc(res.error)}</div>`;
-      meters = res.meters; area = res.area; html = `<p>${res.rows} صف صلاة ← ${res.strips} شريحة بعرض 4 م — ${esc(res.rule)}</p>`;
-    }
-    const c = TCalc.cost(meters, area, perim, { carpet: it ? it.price : 0, felt: $('#c-felt').value, frame: $('#c-frame').value, install: $('#c-inst').value });
-    last = { meters, area, perim, it, c, mode };
-    $('#c-out').innerHTML = `${kpis([{ t: 'الأمتار الطولية المطلوبة', v: fmtQ(meters) + ' م' }, { t: 'المساحة', v: fmtQ(area) + ' م²' }, { t: 'اللباد', v: Math.ceil(area - 1e-9) + ' م²' }, { t: 'بلاطات الموكيت', v: Math.ceil(area / 5 - 1e-9) + ' كرتون' }])}${html}
-      ${c.lines.length ? table([{ k: 't', t: 'البند' }, { k: 'q', t: 'الكمية', f: 'num' }, { k: 'u', t: 'الوحدة' }, { k: 'price', t: 'السعر', f: 'money' }, { k: 'total', t: 'الإجمالي', f: 'money' }], c.lines, { total: { total: c.total } }) : ''}
-      <div class="toolbar"><button class="btn primary" id="c-quote">تحويل لعرض سعر</button><a class="btn wa" target="_blank" rel="noopener" href="${waLink('', 'الأمتار المطلوبة: ' + fmtQ(meters) + ' م طولي — المساحة ' + fmtQ(area) + ' م²')}">مشاركة واتساب</a></div>`;
-    $('#c-quote').onclick = () => {
-      const q = newDoc('quote'); const add = (it2, qty) => { if (it2 && qty > 0) q.lines.push({ itemId: it2.id, qty: r2(qty), price: it2.price, disc: 0, size: mode === 'rooms' ? rooms.map(r => TCalc.up(r.w) + '×' + TCalc.up(r.l)).join(' + ') : '' }); };
-      add(last.it, meters);
-      if (num($('#c-felt').value)) add(pick('لباد وبراويز', /لباد/), Math.ceil(area - 1e-9));
-      if (num($('#c-frame').value)) add(pick('لباد وبراويز', /برواز|براويز/), Math.ceil(perim - 1e-9));
-      if (num($('#c-inst').value)) add(pick('خدمات التركيب'), Math.ceil(area - 1e-9));
-      q.notes = 'من حاسبة الأمتار'; S.docs.push(q); commit(); go('#/doc/quote/' + q.id);
-    };
-  };
-});
-
 /* ---------- الإعدادات ---------- */
 route('settings', () => {
   guard('settings'); setTitle('الإعدادات');
   const tab = CUR.q.get('tab') || 'company';
-  const tabs = [['company', 'بيانات الشركة'], ['branches', 'الفروع'], ['rules', 'القواعد'], ['users', 'المستخدمون'], ['backup', 'النسخ الاحتياطي'], ['import', 'استيراد النظام السابق'], ['demo', 'البيانات التجريبية'], ['log', 'سجل النشاط']];
+  const tabs = [['company', 'بيانات الشركة'], ['branches', 'الفروع'], ['rules', 'القواعد'], ['users', 'المستخدمون'], ['excel', 'استيراد من Excel'], ['backup', 'النسخ الاحتياطي'], ['import', 'استيراد النظام السابق'], ['demo', 'البيانات التجريبية'], ['log', 'سجل النشاط']];
   view().innerHTML = `<div class="tabs">${tabs.map(([k, t]) => `<a class="tab ${k === tab ? 'on' : ''}" href="#/settings?tab=${k}">${t}</a>`).join('')}</div><div id="set-b" class="card"></div>`;
   const B = $('#set-b'), st = S.settings;
   if (tab === 'company') {
@@ -207,6 +146,7 @@ route('settings', () => {
     B.innerHTML = table([{ k: 'name', t: 'الاسم' }, { k: 'r', t: 'الدور', v: u => ROLES[u.role] }, { k: 'b', t: 'الفروع', v: u => (u.branches || []).length ? u.branches.map(branchName).join('، ') : 'الكل' }, { k: 'ar', t: 'أدوار الاعتماد', v: u => (u.approvalRoles || []).map(a => APPROVAL_ROLES[a.role] + (a.branches.length ? ' (' + a.branches.map(branchName).join('، ') + ')' : '')).join(' | ') }, { k: 'sig', t: 'التوقيع', v: u => u.signature ? '✔' : '—' }, { k: 'a', t: 'نشط', v: u => u.active === false ? '✖' : '✔' }], S.users, { onRow: 1 }) + '<button class="btn primary" id="u-new">+ مستخدم</button>';
     bindRows(B, S.users, u => userModal(u)); $('#u-new').onclick = () => userModal();
   }
+  if (tab === 'excel') excelTab(B);
   if (tab === 'backup') {
     B.innerHTML = `<p>آخر نسخة: <b>${esc(st.lastBackup ? st.lastBackup.replace('T', ' ').slice(0, 16) : 'لا يوجد')}</b></p><p class="muted small">النسخة ملف JSON فيه كل البيانات. احفظها خارج الجهاز (درايف/إيميل). يذكّرك النظام يومياً.</p>
       <button class="btn primary" id="bk-dl">تنزيل نسخة احتياطية</button> <label class="btn">استرجاع من نسخة<input type="file" id="bk-up" accept=".json" hidden></label>`;

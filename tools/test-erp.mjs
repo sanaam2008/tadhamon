@@ -34,7 +34,7 @@ const bal = async label => { const r = await page.evaluate(() => { const c = che
 await bal('بعد البيانات التجريبية');
 
 // كل الصفحات
-const routes = await page.evaluate(() => { const hs = []; for (const n of NAV) (n.items ? n.items.map(i => i[0]) : [n.href]).forEach(h => hs.push(h)); return hs.concat(['#/doc/quote/new', '#/doc/inv/new', '#/doc/po/new', '#/doc/grn/new', '#/doc/trf/new', '#/doc/adj/new', '#/doc/ob/new', '#/doc/rv/new', '#/doc/pv/new', '#/doc/tv/new', '#/doc/mj/new', '#/approvals', '#/requests', ...['company', 'branches', 'rules', 'users', 'backup', 'import', 'demo', 'log'].map(t => '#/settings?tab=' + t)]); });
+const routes = await page.evaluate(() => { const hs = []; for (const n of NAV) (n.items ? n.items.map(i => i[0]) : [n.href]).forEach(h => hs.push(h)); return hs.concat(['#/doc/quote/new', '#/doc/inv/new', '#/doc/po/new', '#/doc/grn/new', '#/doc/trf/new', '#/doc/adj/new', '#/doc/ob/new', '#/doc/rv/new', '#/doc/pv/new', '#/doc/tv/new', '#/doc/mj/new', '#/approvals', '#/requests', ...['company', 'branches', 'rules', 'users', 'excel', 'backup', 'import', 'demo', 'log'].map(t => '#/settings?tab=' + t)]); });
 let pageErr = 0;
 for (const h of routes) {
   const before = errors.length;
@@ -118,6 +118,26 @@ ok('الإلغاء يعكس الحركات', cyc.cancel === 'الرصيد رجع
 ok('مسير الرواتب', cyc.payroll === 'مرحّل', cyc.payroll);
 ok('نموذج: رفع ← اعتماد ← ترحيل', cyc.form === 'approved');
 await bal('بعد الدورات');
+// استيراد من Excel: قالب ← تعبئة ← معاينة ← استيراد
+const xl = await page.evaluate(() => {
+  const wb = xlBook(false); const put = (name, rows) => { const ws = wb.Sheets[name]; XLSX.utils.sheet_add_aoa(ws, rows, { origin: 'A2' }); };
+  const b = S.branches[0].name;
+  put('الموردون', [['مورد إكسل', '0500009999', '', 'الصين', 45, '']]);
+  put('الأصناف', [['X100', 'موكيت إكسل', 'موكيت سادة', 'أزرق', 'السعودية', 'مورد إكسل', 4, 'م طولي', 70, 20, 'لا', 'نعم', ''], ['1001', 'موكيت سادة بيج فاخر', '', '', '', '', '', '', 90, '', '', '', ''], ['X200', 'خطأ', 'قسم غلط', '', '', '', '', '', 1, '', '', '', '']]);
+  put('العملاء', [['عميل إكسل', '0500008888', '', 30, 10000, 'الطائف', 'الطائف']]);
+  put('الموظفون', [['موظف إكسل', 'بائع', b, '', '2025-01-01', '2027-01-01', 4000, 1000, 400, 0, 21, 5]]);
+  put('رصيد المخزون الافتتاحي', [[b, 'X100', 55, 33, '30,25'], [b, 'X100', 10, 33, '4,4']]);
+  put('أرصدة الحسابات الافتتاحية', [['1104', 'عميل إكسل', b, 2500, '', 'رصيد سابق'], ['2101', 'مورد إكسل', '', '', 4000, ''], ['110201', '', '', 1500, '', '']]);
+  const out = XLSX.write(wb, { type: 'array', bookType: 'xlsx' });
+  const plan = xlPlan(XLSX.read(out, { type: 'array', cellDates: true }));
+  const res = xlApply(plan);
+  const it = itemByCode('X100'), c = S.customers.find(x => x.name === 'عميل إكسل');
+  return { errors: plan.errors.length, price1001: itemByCode('1001').price, stock: it ? stockQty(it.id) : 0, rolls: it ? rollsOf(it.id).length : 0, cust: c ? custBalance(c.id) : null, supp: suppBalance(S.suppliers.find(x => x.name === 'مورد إكسل').id), emp: !!S.employees.find(e => e.name === 'موظف إكسل'), je: res.je, docs: res.docs.length };
+});
+ok('استيراد Excel: أصناف/عملاء/موردون/موظفون', xl.price1001 === 90 && xl.emp && xl.errors === 2, JSON.stringify(xl));
+ok('استيراد Excel: رصيد مخزون بالرولات (ورفض سطر أطواله لا تساوي الكمية)', xl.stock === 55 && xl.rolls === 2);
+ok('استيراد Excel: أرصدة الحسابات الافتتاحية', xl.cust === 2500 && xl.supp === 4000 && !!xl.je);
+await bal('بعد استيراد Excel');
 
 // نقطة البيع عبر الواجهة
 await page.evaluate(() => { location.hash = '#/pos'; }); await page.waitForSelector('.pos-it');
@@ -142,7 +162,7 @@ const [x2] = await Promise.all([page.waitForEvent('download'), page.click('.view
 const xp2 = path.join(OUT, 'trial-balance.xlsx'); await x2.saveAs(xp2); ok('تصدير Excel لتقرير', fs.statSync(xp2).size > 3000);
 await page.click('.viewer [data-a=close]');
 // لقطات الكمبيوتر
-for (const [h, n] of [['#/home', 'erp-home'], ['#/reports?r=d-gm&from=2000-01-01', 'erp-gm'], ['#/list/inv', 'erp-invoices'], ['#/forms', 'erp-forms'], ['#/calc', 'erp-calc'], ['#/leads', 'erp-leads']]) { await page.evaluate(h => { location.hash = h; }, h); await page.waitForTimeout(250); await page.screenshot({ path: path.join(OUT, n + '.png') }); }
+for (const [h, n] of [['#/home', 'erp-home'], ['#/reports?r=d-gm&from=2000-01-01', 'erp-gm'], ['#/list/inv', 'erp-invoices'], ['#/forms', 'erp-forms'], ['#/leads', 'erp-leads']]) { await page.evaluate(h => { location.hash = h; }, h); await page.waitForTimeout(250); await page.screenshot({ path: path.join(OUT, n + '.png') }); }
 // الجوال 390
 const m = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, isMobile: true, hasTouch: true });
 const mp = await m.newPage(); mp.on('pageerror', e => errors.push('mobile: ' + e.message));
@@ -151,7 +171,7 @@ await mp.goto(URL0); await mp.waitForTimeout(400);
 await mp.evaluate(async st => { S = JSON.parse(st); await Store.save(S); }, state);
 await mp.reload(); await mp.waitForSelector('#l-go'); await mp.fill('#l-pin', '1234'); await mp.click('#l-go'); await mp.waitForSelector('#menu-btn');
 let overflow = [];
-for (const h of ['#/home', '#/list/inv', '#/pos', '#/reports?r=acc-tb', '#/forms', '#/request/' + reqIds[0], '#/calc', '#/leads', '#/doc/quote/new', '#/settings?tab=users']) {
+for (const h of ['#/home', '#/list/inv', '#/pos', '#/reports?r=acc-tb', '#/forms', '#/request/' + reqIds[0], '#/settings?tab=excel', '#/leads', '#/doc/quote/new', '#/settings?tab=users']) {
   await mp.evaluate(h => { location.hash = h; }, h); await mp.waitForTimeout(200);
   const w = await mp.evaluate(() => document.documentElement.scrollWidth);
   if (w > 392) overflow.push(h + ':' + w);

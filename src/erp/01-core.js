@@ -148,17 +148,17 @@ const APPROVAL_ROLES = {
 const MODULES = {
   home: 'الرئيسية', sales: 'المبيعات', leads: 'العملاء المحتملون', installs: 'جدولة التركيب', purchases: 'المشتريات',
   inventory: 'المخزون', accounting: 'المحاسبة', hr: 'الموارد البشرية', projects: 'المشاريع', forms: 'النماذج والموافقات',
-  reports: 'التقارير', tools: 'الأدوات', settings: 'الإعدادات'
+  reports: 'التقارير', settings: 'الإعدادات'
 };
 const ROLE_MODULES = {
   owner: Object.keys(MODULES),
   gm: Object.keys(MODULES),
-  accountant: ['home', 'sales', 'purchases', 'inventory', 'accounting', 'hr', 'projects', 'forms', 'reports', 'tools'],
-  branch_manager: ['home', 'sales', 'leads', 'installs', 'purchases', 'inventory', 'projects', 'forms', 'reports', 'tools'],
-  seller: ['home', 'sales', 'leads', 'installs', 'forms', 'tools'],
-  storekeeper: ['home', 'inventory', 'purchases', 'forms', 'tools'],
+  accountant: ['home', 'sales', 'purchases', 'inventory', 'accounting', 'hr', 'projects', 'forms', 'reports'],
+  branch_manager: ['home', 'sales', 'leads', 'installs', 'purchases', 'inventory', 'projects', 'forms', 'reports'],
+  seller: ['home', 'sales', 'leads', 'installs', 'forms'],
+  storekeeper: ['home', 'inventory', 'purchases', 'forms'],
   hr: ['home', 'hr', 'forms', 'reports'],
-  cashier: ['home', 'sales', 'forms', 'tools']
+  cashier: ['home', 'sales', 'forms']
 };
 const COST_ROLES = ['owner', 'gm', 'accountant'];
 

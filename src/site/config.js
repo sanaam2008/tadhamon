@@ -27,7 +27,6 @@ const SITE = {
 /* مفاتيح الإظهار والإخفاء (true = يظهر) */
 const SHOW = {
   prices: true,        // الأسعار في الموقع
-  calculator: true,    // حاسبة الأمتار
   projects: true,      // قسم المشاريع والفنادق
   policy: true,        // زر السياسة
   qr: true             // رموز QR في التذييل

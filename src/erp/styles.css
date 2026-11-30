@@ -99,7 +99,6 @@ select[multiple]{min-height:80px}
 .timeline{list-style:none;padding:0;margin:0}.timeline li{border-right:3px solid var(--gl);padding:4px 10px;margin-bottom:6px}
 .sigpad{position:relative;border:1px dashed #9bb4a3;border-radius:8px;background:#fbfdfb}.sigpad canvas{display:block}.sigpad .clear{position:absolute;top:6px;left:6px}
 .sig-prev{max-width:220px;max-height:80px;border:1px solid var(--line);border-radius:6px;background:#fff;display:block;margin-bottom:8px}
-.calc-room{display:flex;gap:16px;flex-wrap:wrap;align-items:center;border-bottom:1px solid var(--line);padding:10px 0}.calc-room>div{flex:1;min-width:200px}
 .rnote{background:#f6f8f6;border-right:3px solid var(--gold);padding:8px 12px;font-size:13px;color:#4b554f;margin-top:10px}
 .reports .rsel .fld{max-width:460px}
 .filters{margin:10px 0}

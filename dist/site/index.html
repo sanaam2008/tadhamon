@@ -32,7 +32,6 @@ const SITE = {
 /* مفاتيح الإظهار والإخفاء (true = يظهر) */
 const SHOW = {
   prices: true,        // الأسعار في الموقع
-  calculator: true,    // حاسبة الأمتار
   projects: true,      // قسم المشاريع والفنادق
   policy: true,        // زر السياسة
   qr: true             // رموز QR في التذييل
@@ -200,30 +199,6 @@ button{font:inherit;cursor:pointer}
 .prow h3{font-size:19px;font-weight:400;color:var(--ink)}.prow p{margin:0;color:var(--mut);font-size:14px}
 .prow .price{font-family:'Alexandria';font-weight:500;color:var(--green);white-space:nowrap;font-size:17px}.prow .price small{font-family:'IBM Plex Sans Arabic';font-weight:400;color:var(--mut);font-size:12.5px}
 .prow .btn{padding:9px 18px;font-size:14px}
-/* الحاسبة */
-.calc{padding:clamp(70px,9vw,120px) clamp(18px,4vw,56px)}
-.calc-wrap{max-width:1200px;margin:auto;display:grid;grid-template-columns:.9fr 1.1fr;gap:clamp(28px,5vw,70px);align-items:start}
-.calc-intro p{color:#4b4a44}.ticks{list-style:none;padding:0;margin:20px 0 0}.ticks li{padding:8px 26px 8px 0;border-bottom:1px solid var(--line);position:relative;font-size:15px}.ticks li::before{content:'';position:absolute;right:4px;top:19px;width:10px;height:1px;background:var(--gold)}
-.calc-box{background:#fff;border:1px solid var(--line);padding:clamp(18px,3vw,34px);box-shadow:0 30px 60px -40px rgba(23,67,42,.35)}
-.ctabs{display:flex;gap:0;border-bottom:1px solid var(--line);margin-bottom:20px;overflow-x:auto;scrollbar-width:none}
-.ctabs button{background:none;border:0;padding:10px 16px;font-size:15px;color:var(--mut);border-bottom:2px solid transparent;white-space:nowrap}.ctabs button.on{color:var(--green);border-bottom-color:var(--gold)}
-.cgrid{display:grid;grid-template-columns:1fr 1fr;gap:14px}
-.cfld{display:flex;flex-direction:column;gap:4px;font-size:13.5px;color:var(--mut)}
-.cfld input{font:inherit;font-size:17px;color:var(--ink);padding:11px 12px;border:1px solid var(--stone);background:var(--ivory);border-radius:2px;width:100%;direction:ltr;text-align:right}
-.cfld input:focus{outline:none;border-color:var(--green);background:#fff}
-.room-row{display:grid;grid-template-columns:auto 1fr 1fr auto;gap:10px;align-items:end;margin-bottom:10px}.room-row b{font-weight:500;color:var(--green);padding-bottom:12px;font-size:14px}
-.room-row .rm{background:none;border:1px solid var(--stone);width:36px;height:44px;color:var(--mut)}
-.add-room{background:none;border:1px dashed var(--stone);padding:8px 14px;color:var(--green);margin-bottom:12px}
-.calc-go{width:100%;margin-top:16px;background:var(--green);color:#fff;border:0;padding:14px;font-size:17px;font-family:'Alexandria';font-weight:500}.calc-go:hover{background:var(--green2)}
-.cres:empty{display:none}.cres{margin-top:22px;border-top:1px solid var(--line);padding-top:20px}
-.big{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}.big b{font-family:'Alexandria';font-weight:500;font-size:clamp(38px,5vw,54px);color:var(--green);line-height:1}.big span{color:var(--mut)}
-.rule{font-size:14px;color:#4b4a44;margin:8px 0 14px}
-.facts{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:14px 0}.facts div{background:var(--ivory);padding:10px 12px}.facts span{display:block;font-size:12.5px;color:var(--mut)}.facts b{font-size:16px;font-weight:500}
-.cres svg{margin:10px auto;display:block;max-height:300px;width:auto;max-width:100%}
-.cres .note{font-size:13px;color:var(--mut)}
-.staff{background:#fff8e9;border:1px solid #ecd9a8;padding:14px}
-.cres .btn{width:100%;margin-top:12px}
-.cost{width:100%;border-collapse:collapse;font-size:14px;margin-top:8px}.cost td{padding:6px 0;border-bottom:1px solid var(--line)}.cost td:last-child{text-align:left;white-space:nowrap}.cost tr:last-child td{font-weight:600;color:var(--green);border:0}
 /* المشاريع */
 .projects{display:grid;grid-template-columns:1.1fr .9fr;align-items:center;background:var(--green);color:#e9efe9}
 .proj-img img{width:100%;height:100%;object-fit:cover;min-height:420px}
@@ -258,7 +233,7 @@ button{font:inherit;cursor:pointer}
   .menu{display:block;z-index:50}.wa-btn span{display:none}.wa-btn{padding:9px}
   body.menu-open .menu i:nth-child(1){transform:translateY(7px) rotate(45deg)}body.menu-open .menu i:nth-child(2){opacity:0}body.menu-open .menu i:nth-child(3){transform:translateY(-7px) rotate(-45deg)}
   body.menu-open .hdr{color:var(--ink)}
-  .calc-wrap,.projects,.f-grid{grid-template-columns:1fr}
+  .projects,.f-grid{grid-template-columns:1fr}
   .mosaic{grid-template-columns:1fr 1fr;grid-auto-rows:220px}
   .t-a{grid-column:span 2;grid-row:span 2}.t-b,.t-c,.t-d,.t-e,.t-f,.t-g,.t-h{grid-column:span 1;grid-row:span 1}.t-i{grid-column:span 2}
 }
@@ -269,8 +244,6 @@ button{font:inherit;cursor:pointer}
   .pillars{grid-template-columns:1fr}.pillars div+div{border-right:0;border-top:1px solid var(--line)}
   .mosaic{grid-template-columns:1fr;grid-auto-rows:240px}.t-a,.t-b,.t-c,.t-d,.t-e,.t-f,.t-g,.t-h,.t-i{grid-column:span 1;grid-row:span 1}
   .prow{grid-template-columns:84px 1fr;gap:12px}.prow img{width:84px;height:70px}.prow .price{grid-column:2}.prow .btn{grid-column:1/-1}
-  .cgrid{grid-template-columns:1fr 1fr}.facts{grid-template-columns:1fr 1fr}
-  .room-row{grid-template-columns:1fr 1fr auto}.room-row b{grid-column:1/-1;padding:0}
   .proj-img img{min-height:260px}
   .f-bottom{flex-direction:column}
 }
@@ -286,7 +259,7 @@ button{font:inherit;cursor:pointer}
 <header class="hdr" id="hdr">
   <a class="brand" href="#top" aria-label="الرئيسية"><img src="img/logo.svg" alt="شعار شركة التضامن الأول" width="52" height="52"><span><b data-site="name"></b><small data-site="branch"></small></span></a>
   <nav class="nav" id="nav" aria-label="القائمة">
-    <a href="#sections">الأقسام</a><a href="#products">المنتجات</a><a href="#calc" data-show="calculator">حاسبة الأمتار</a><a href="#projects" data-show="projects">المشاريع</a><a href="#contact">تواصل</a>
+    <a href="#sections">الأقسام</a><a href="#products">المنتجات</a><a href="#projects" data-show="projects">المشاريع</a><a href="#contact">تواصل</a>
   </nav>
   <button class="wa-btn" data-wa="أهلاً، أبغى استفسر عن منتجاتكم" aria-label="تواصل واتساب"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2Zm5.6 14.2c-.2.7-1.4 1.3-2 1.4-.5.1-1.1.1-1.8-.1a16 16 0 0 1-6.5-5.7c-.5-.7-1.1-1.9-1.1-3.1 0-1.2.6-1.8.9-2.1.2-.2.5-.3.7-.3h.5c.2 0 .4 0 .6.5l.8 2c.1.2.1.4 0 .5l-.3.5-.4.4c-.1.1-.3.3-.1.6.2.3.8 1.3 1.7 2.1 1.2 1 2.1 1.3 2.4 1.5.3.1.5.1.6-.1l.9-1c.2-.3.4-.2.7-.1l1.9.9c.3.1.5.2.5.3.1.2.1.7-.1 1.3Z"/></svg><span>واتساب</span></button>
   <button class="menu" id="menu" aria-label="فتح القائمة" aria-expanded="false"><i></i><i></i><i></i></button>
@@ -299,7 +272,7 @@ button{font:inherit;cursor:pointer}
       <p class="eyebrow">الطائف · منذ سنوات في خدمة البيوت والمساجد</p>
       <h1 id="hero-t"></h1>
       <p id="hero-p"></p>
-      <div class="hero-cta"><a class="btn gold" href="#sections">تصفّح الأقسام</a><a class="btn ghost" href="#calc" data-show="calculator">احسب احتياجك</a></div>
+      <div class="hero-cta"><a class="btn gold" href="#sections">تصفّح الأقسام</a><a class="btn ghost" href="#products">المنتجات</a></div>
     </div>
     <div class="dots" id="dots" role="tablist" aria-label="الشرائح"></div>
   </section>
@@ -325,19 +298,6 @@ button{font:inherit;cursor:pointer}
     <div class="plist" id="plist"></div>
   </section>
 
-  <section class="calc" id="calc" data-show="calculator" aria-labelledby="calc-h">
-    <div class="calc-wrap">
-      <div class="calc-intro rv"><p class="kicker">حاسبة الأمتار</p><h2 id="calc-h">كم متر تحتاج؟</h2>
-        <p>أدخل العرض والطول بالمتر واضغط «احسب». الرول عرضه 4 م دائماً، والحساب نفس الطريقة اللي يستخدمها موظفينا. المقاسات تتقرب للأعلى لأقرب 10 سم.</p>
-        <ul class="ticks"><li>أي ضلع أكثر من 8 م يحسبه لك الموظف</li><li>اللباد بالمتر المربع، والبلاطات بالكرتون (5 م²)</li><li>المساجد: كل رول 4 م = 3 صفوف</li></ul></div>
-      <div class="calc-box rv">
-        <div class="ctabs" role="tablist"><button class="on" data-m="room" role="tab">غرفة</button><button data-m="rooms" role="tab">عدة غرف</button><button data-m="l" role="tab">شكل L</button><button data-m="stairs" role="tab">درج</button><button data-m="mosque" role="tab">مسجد</button></div>
-        <form id="cform" novalidate></form>
-        <div id="cres" class="cres" aria-live="polite"></div>
-      </div>
-    </div>
-  </section>
-
   <section class="projects" id="projects" data-show="projects">
     <div class="proj-img rv"><img src="img/projects.jpg" alt="ممر فندق مفروش بموكيت منقوش" loading="lazy" width="1200" height="900"></div>
     <div class="proj-txt rv"><p class="kicker">المشاريع</p><h2>فنادق، مساجد، ومكاتب</h2>
@@ -360,120 +320,6 @@ button{font:inherit;cursor:pointer}
 <dialog id="wa-pick" class="dlg sheet" aria-labelledby="wa-h"><div class="dlg-in"><div class="dlg-h"><h2 id="wa-h">اختر رقم الواتساب</h2><button class="x" data-close aria-label="إغلاق">×</button></div><div id="wa-list" class="wa-list"></div></div></dialog>
 <button class="wa-float" data-wa="أهلاً، أبغى استفسر" aria-label="واتساب"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2Zm5.6 14.2c-.2.7-1.4 1.3-2 1.4-.5.1-1.1.1-1.8-.1a16 16 0 0 1-6.5-5.7c-.5-.7-1.1-1.9-1.1-3.1 0-1.2.6-1.8.9-2.1.2-.2.5-.3.7-.3h.5c.2 0 .4 0 .6.5l.8 2c.1.2.1.4 0 .5l-.3.5-.4.4c-.1.1-.3.3-.1.6.2.3.8 1.3 1.7 2.1 1.2 1 2.1 1.3 2.4 1.5.3.1.5.1.6-.1l.9-1c.2-.3.4-.2.7-.1l1.9.9c.3.1.5.2.5.3.1.2.1.7-.1 1.3Z"/></svg></button>
 <script>
-/* ==========================================================
-   حاسبة الأمتار — قواعد ثابتة مشتركة بين النظام والموقع
-   شركة التضامن الأول للمفروشات والأثاث
-   ========================================================== */
-(function (root) {
-  'use strict';
-  var ROLL_WIDTH = 4;          // عرض الرول دائماً 4 م
-  var MAX_SIDE = 8;            // أي ضلع أكثر من 8 م يحسبه الموظف
-  var TILE_CARTON_M2 = 5;      // الكرتون = 5 م²
-  var MOSQUE_ROW = 4 / 3;      // الصف ≈ 1.33 م (الرول 4 م = 3 صفوف)
-
-  // جدول المقاسات الجاهز: المفتاح "العرض×الطول" بخانتين عشريتين ← الأمتار الطولية
-  var SIZES = {
-    '2.00x3.00': 3, '3.00x3.00': 3, '3.00x4.00': 3, '3.50x4.00': 3.5, '4.00x4.00': 4,
-    '4.00x5.00': 5, '4.00x6.00': 6, '5.00x5.00': 7, '5.00x6.00': 8, '6.00x6.00': 9
-  };
-
-  function up(x) { x = Number(x) || 0; return Math.ceil(x * 10 - 1e-9) / 10; }
-  function r2(x) { return Math.round(x * 100) / 100; }
-  function key(w, l) { return w.toFixed(2) + 'x' + l.toFixed(2); }
-
-  /** حساب غرفة مستطيلة */
-  function rect(a, b) {
-    a = up(a); b = up(b);
-    if (!(a > 0 && b > 0)) return { ok: false, error: 'أدخل العرض والطول' };
-    var w = Math.min(a, b), l = Math.max(a, b), area = r2(w * l);
-    var res = { ok: true, width: w, length: l, area: area, felt: Math.ceil(area - 1e-9), cartons: Math.ceil(area / TILE_CARTON_M2 - 1e-9), options: [] };
-    if (l > MAX_SIDE) { res.ok = false; res.staff = true; res.error = 'يحسبها لك الموظف'; return res; }
-    var k = key(w, l);
-    if (SIZES[k] != null) { res.meters = SIZES[k]; res.rule = 'من جدول المقاسات الجاهز'; res.layout = w <= ROLL_WIDTH ? 'single' : 'filler'; return res; }
-    if (l <= ROLL_WIDTH) { res.meters = w; res.rule = 'الضلع الأطول 4 م أو أقل ← الأمتار = الضلع الأقصر'; res.layout = 'cross'; }
-    else if (w <= ROLL_WIDTH) { res.meters = l; res.rule = 'العرض 4 م أو أقل ← قطعة واحدة بطول الغرفة'; res.layout = 'single'; }
-    else if (w <= 5) { res.meters = r2(l + (w - ROLL_WIDTH) * 2); res.rule = 'العرض 4.1–5 م ← الطول + (العرض − 4) × 2'; res.layout = 'filler'; }
-    else if (w <= 6) { res.meters = r2(l * 1.5); res.rule = 'العرض 5.1–6 م ← الطول × 1.5'; res.layout = 'filler'; }
-    else {
-      var A = r2(l + (w - ROLL_WIDTH) * 2), B = r2(w * 2);
-      res.options = [{ meters: A, label: 'الطول + (العرض − 4) × 2', layout: 'filler' }, { meters: B, label: 'العرض × 2 مع وصلة بالنص', layout: 'center' }];
-      var best = A <= B ? res.options[0] : res.options[1];
-      res.meters = best.meters; res.layout = best.layout; res.rule = 'العرض أكثر من 6 م ← الأوفر من الخيارين';
-    }
-    return res;
-  }
-
-  /** غرفة على شكل L = مستطيلين */
-  function lshape(a, b, c, d) {
-    var r1 = rect(a, b), r2_ = rect(c, d);
-    if (!r1.ok) return r1; if (!r2_.ok) return r2_;
-    return { ok: true, parts: [r1, r2_], meters: r2(r1.meters + r2_.meters), area: r2(r1.area + r2_.area),
-      felt: Math.ceil(r1.area + r2_.area - 1e-9), cartons: Math.ceil((r1.area + r2_.area) / TILE_CARTON_M2 - 1e-9), rule: 'شكل L = مستطيلين' };
-  }
-
-  /** درج: عدد الدرجات × (النائمة + القائمة + 5 سم لف) ، القطع من رول 4 م */
-  function stairs(steps, stepWidth, tread, riser) {
-    steps = Math.ceil(Number(steps) || 0); stepWidth = up(stepWidth); tread = Number(tread) || 0.3; riser = Number(riser) || 0.17;
-    if (!(steps > 0 && stepWidth > 0)) return { ok: false, error: 'أدخل عدد الدرجات وعرض الدرجة' };
-    if (stepWidth > ROLL_WIDTH) return { ok: false, staff: true, error: 'يحسبها لك الموظف' };
-    var piece = up(tread + riser + 0.05);
-    var perRow = Math.max(1, Math.floor(ROLL_WIDTH / stepWidth + 1e-9));
-    var rows = Math.ceil(steps / perRow);
-    return { ok: true, steps: steps, piece: piece, perRow: perRow, meters: r2(rows * piece), rule: 'كل ' + perRow + ' درجات من صف بطول ' + piece + ' م' };
-  }
-
-  /** فرش مساجد: عرض جدار القبلة × عمق المسجد */
-  function mosque(qiblaWall, depth) {
-    var W = up(qiblaWall), D = up(depth);
-    if (!(W > 0 && D > 0)) return { ok: false, error: 'أدخل عرض جدار القبلة وعمق المصلى' };
-    var rows = Math.floor(D / MOSQUE_ROW + 1e-9);
-    var strips = Math.ceil(rows / 3);
-    return { ok: true, rows: rows, strips: strips, meters: r2(strips * W), area: r2(W * D), rule: 'كل رول 4 م = 3 صفوف (الصف ≈ 1.33 م)' };
-  }
-
-  /** التكلفة الكاملة */
-  function cost(meters, area, perimeter, p) {
-    p = p || {};
-    var lines = [];
-    function add(t, q, u, pr) { if (pr > 0 && q > 0) lines.push({ t: t, q: q, u: u, price: pr, total: r2(q * pr) }); }
-    add('موكيت', meters, 'م طولي', +p.carpet || 0);
-    add('لباد', Math.ceil(area - 1e-9), 'م²', +p.felt || 0);
-    add('براويز', Math.ceil(perimeter - 1e-9), 'م طولي', +p.frame || 0);
-    add('تركيب', Math.ceil(area - 1e-9), 'م²', +p.install || 0);
-    var total = lines.reduce(function (s, x) { return s + x.total; }, 0);
-    return { lines: lines, total: r2(total) };
-  }
-
-  /** رسم مكان الوصلة (SVG) */
-  function svg(res, opts) {
-    opts = opts || {};
-    if (!res || !res.ok || !res.width) return '';
-    var w = res.width, l = res.length, S = 300 / Math.max(w, l), pad = 24;
-    var W = w * S, H = l * S, green = opts.color || '#1f6b3a';
-    var o = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' + (W + pad * 2) + ' ' + (H + pad * 2) + '" width="100%" style="max-width:340px;direction:ltr" role="img" aria-label="رسم توزيع الموكيت">';
-    o += '<rect x="' + pad + '" y="' + pad + '" width="' + W + '" height="' + H + '" fill="#efe9dc" stroke="#333" stroke-width="1.5"/>';
-    var main = Math.min(w, ROLL_WIDTH) * S;
-    if (res.layout === 'cross') {
-      o += '<rect x="' + pad + '" y="' + pad + '" width="' + W + '" height="' + H + '" fill="' + green + '" fill-opacity=".18"/>';
-    } else if (res.layout === 'center') {
-      o += '<rect x="' + pad + '" y="' + pad + '" width="' + W + '" height="' + H + '" fill="' + green + '" fill-opacity=".18"/>';
-      o += '<line x1="' + pad + '" y1="' + (pad + H / 2) + '" x2="' + (pad + W) + '" y2="' + (pad + H / 2) + '" stroke="#c0392b" stroke-width="2" stroke-dasharray="6 4"/>';
-    } else {
-      o += '<rect x="' + pad + '" y="' + pad + '" width="' + main + '" height="' + H + '" fill="' + green + '" fill-opacity=".22"/>';
-      if (w > ROLL_WIDTH) {
-        o += '<rect x="' + (pad + main) + '" y="' + pad + '" width="' + (W - main) + '" height="' + H + '" fill="' + green + '" fill-opacity=".10"/>';
-        o += '<line x1="' + (pad + main) + '" y1="' + pad + '" x2="' + (pad + main) + '" y2="' + (pad + H) + '" stroke="#c0392b" stroke-width="2" stroke-dasharray="6 4"/>';
-      }
-    }
-    o += '<text x="' + (pad + W / 2) + '" y="' + (pad - 7) + '" font-size="12" text-anchor="middle" fill="#333">' + w + ' م</text>';
-    o += '<text x="' + (pad - 6) + '" y="' + (pad + H / 2) + '" font-size="12" text-anchor="middle" fill="#333" transform="rotate(-90 ' + (pad - 6) + ' ' + (pad + H / 2) + ')">' + l + ' م</text>';
-    o += '</svg>';
-    return o;
-  }
-
-  root.TCalc = { ROLL_WIDTH: ROLL_WIDTH, MAX_SIDE: MAX_SIDE, SIZES: SIZES, up: up, rect: rect, lshape: lshape, stairs: stairs, mosque: mosque, cost: cost, svg: svg };
-})(typeof window !== 'undefined' ? window : globalThis);
-
 /* موقع التضامن الأول — يُبنى كله من قسم التحكم أعلى الملف */
 (function () {
   'use strict';
@@ -558,76 +404,6 @@ button{font:inherit;cursor:pointer}
   $('#filters').addEventListener('click', function (e) { var b = e.target.closest('button'); if (b) setFilter(b.getAttribute('data-f')); });
   $('#mosaic').addEventListener('click', function (e) { var b = e.target.closest('[data-sec]'); if (b) { setFilter(b.getAttribute('data-sec')); $('#products').scrollIntoView({ behavior: RM ? 'auto' : 'smooth' }); } });
   drawProducts();
-
-  /* الحاسبة: نفس قواعد النظام (TCalc) — الحساب عند الضغط على «احسب» فقط */
-  var mode = 'room', rooms = [{ w: '', l: '' }];
-  var inp = function (id, label, val, step) { return '<label class="cfld">' + esc(label) + '<input id="' + id + '" type="number" inputmode="decimal" min="0" step="' + (step || '0.01') + '" value="' + esc(val || '') + '"></label>'; };
-  function drawForm() {
-    var f = $('#cform'), h = '';
-    if (mode === 'room') h = '<div class="cgrid">' + inp('c-w', 'العرض (م)') + inp('c-l', 'الطول (م)') + '</div>';
-    if (mode === 'rooms') h = rooms.map(function (r, i) { return '<div class="room-row" data-i="' + i + '"><b>غرفة ' + (i + 1) + '</b>' + inp('rw' + i, 'العرض', r.w) + inp('rl' + i, 'الطول', r.l) + (i ? '<button type="button" class="rm" aria-label="حذف">×</button>' : '<span></span>') + '</div>'; }).join('') + '<button type="button" class="add-room">+ أضف غرفة</button>';
-    if (mode === 'l') h = '<p class="note muted" style="margin-top:0">قسّم الغرفة لمستطيلين بدون تداخل.</p><div class="cgrid">' + inp('l-a', 'الجزء الأول: العرض') + inp('l-b', 'الجزء الأول: الطول') + inp('l-c', 'الجزء الثاني: العرض') + inp('l-d', 'الجزء الثاني: الطول') + '</div>';
-    if (mode === 'stairs') h = '<div class="cgrid">' + inp('s-n', 'عدد الدرجات', '', '1') + inp('s-w', 'عرض الدرجة (م)') + inp('s-t', 'عمق النائمة (م)', '0.30') + inp('s-r', 'ارتفاع القائمة (م)', '0.17') + '</div>';
-    if (mode === 'mosque') h = '<div class="cgrid">' + inp('m-w', 'عرض جدار القبلة (م)') + inp('m-d', 'عمق المصلى (م)') + '</div>';
-    f.innerHTML = h + '<button class="calc-go" type="submit">احسب</button>';
-    $$('.room-row', f).forEach(function (row) {
-      var i = +row.getAttribute('data-i');
-      $('#rw' + i, row).addEventListener('input', function (e) { rooms[i].w = e.target.value; });
-      $('#rl' + i, row).addEventListener('input', function (e) { rooms[i].l = e.target.value; });
-      var rm = $('.rm', row); if (rm) rm.addEventListener('click', function () { rooms.splice(i, 1); drawForm(); });
-    });
-    var add = $('.add-room', f); if (add) add.addEventListener('click', function () { rooms.push({ w: '', l: '' }); drawForm(); });
-    $('#cres').innerHTML = '';
-  }
-  $$('.ctabs button').forEach(function (b) { b.addEventListener('click', function () { $$('.ctabs button').forEach(function (x) { x.classList.toggle('on', x === b); }); mode = b.getAttribute('data-m'); drawForm(); }); });
-  var v = function (id) { var el = $('#' + id); return el ? el.value : ''; };
-  function staffBox(msg) { return '<div class="staff"><b>' + esc(msg) + '</b><p class="note">المقاس كبير أو يحتاج تفصيل خاص — أرسل المقاس للموظف ويحسبه لك بدقة.</p><button class="btn gold" data-wa="' + esc('أهلاً، أبغى حساب مقاس كبير: ' + describe()) + '">أرسل المقاس للموظف</button></div>'; }
-  function describe() {
-    if (mode === 'room') return v('c-w') + '×' + v('c-l') + ' م';
-    if (mode === 'rooms') return rooms.map(function (r) { return r.w + '×' + r.l; }).join(' + ') + ' م';
-    if (mode === 'l') return v('l-a') + '×' + v('l-b') + ' + ' + v('l-c') + '×' + v('l-d') + ' م';
-    if (mode === 'stairs') return v('s-n') + ' درجة بعرض ' + v('s-w') + ' م';
-    return 'جدار القبلة ' + v('m-w') + ' م × عمق ' + v('m-d') + ' م';
-  }
-  function result(meters, area, rule, extra, drawing, label) {
-    var felt = Math.ceil(area - 1e-9), cart = Math.ceil(area / 5 - 1e-9);
-    var msg = 'أهلاً، حسبت من الموقع:\n' + (label || 'المقاس') + ': ' + describe() + '\nالأمتار المطلوبة: ' + fmt(meters) + ' م طولي (عرض الرول 4 م)\nالمساحة: ' + fmt(area) + ' م²\nأبغى عرض سعر.';
-    return '<div class="big"><b>' + fmt(meters) + '</b><span>متر طولي من رول عرضه 4 م</span></div><p class="rule">' + esc(rule) + '</p>'
-      + '<div class="facts"><div><span>المساحة</span><b>' + fmt(area) + ' م²</b></div><div><span>لباد</span><b>' + felt + ' م²</b></div><div><span>أو بلاطات موكيت</span><b>' + cart + ' كرتون</b></div></div>'
-      + (extra || '') + (drawing || '') + '<p class="note">الحساب تقديري ويتأكد منه الموظف عند القياس. مكان الوصلة بالخط الأحمر.</p>'
-      + '<button class="btn gold" data-wa="' + esc(msg) + '">أرسل النتيجة واتساب واطلب عرض سعر</button>';
-  }
-  $('#cform').addEventListener('submit', function (e) {
-    e.preventDefault();
-    var out = $('#cres'), r;
-    if (mode === 'room') {
-      r = TCalc.rect(v('c-w'), v('c-l'));
-      if (!r.ok) { out.innerHTML = r.staff ? staffBox(r.error) : '<p class="staff">' + esc(r.error) + '</p>'; return; }
-      var opts = r.options.length ? '<p class="note">' + r.options.map(function (o) { return esc(o.label) + ': ' + fmt(o.meters) + ' م'; }).join(' · ') + '</p>' : '';
-      out.innerHTML = result(r.meters, r.area, 'الغرفة ' + r.width + ' × ' + r.length + ' م — ' + r.rule, opts, TCalc.svg(r, { color: '#17432a' }));
-    } else if (mode === 'rooms') {
-      var parts = rooms.map(function (x) { return TCalc.rect(x.w, x.l); });
-      var bad = parts.filter(function (p) { return !p.ok; })[0];
-      if (bad) { out.innerHTML = bad.staff ? staffBox(bad.error) : '<p class="staff">' + esc(bad.error) + ' (كل الغرف)</p>'; return; }
-      var m = 0, a = 0; parts.forEach(function (p) { m += p.meters; a += p.area; });
-      var list = '<table class="cost">' + parts.map(function (p, i) { return '<tr><td>غرفة ' + (i + 1) + ': ' + p.width + '×' + p.length + '</td><td>' + fmt(p.meters) + ' م</td></tr>'; }).join('') + '<tr><td>المجموع</td><td>' + fmt(m) + ' م</td></tr></table>';
-      out.innerHTML = result(Math.round(m * 100) / 100, Math.round(a * 100) / 100, 'مجموع ' + parts.length + ' غرف — كل غرفة تُحسب على حدة', list, '', 'الغرف');
-    } else if (mode === 'l') {
-      r = TCalc.lshape(v('l-a'), v('l-b'), v('l-c'), v('l-d'));
-      if (!r.ok) { out.innerHTML = r.staff ? staffBox(r.error) : '<p class="staff">' + esc(r.error) + '</p>'; return; }
-      out.innerHTML = result(r.meters, r.area, r.rule + ': ' + fmt(r.parts[0].meters) + ' + ' + fmt(r.parts[1].meters) + ' م', '', r.parts.map(function (p) { return TCalc.svg(p, { color: '#17432a' }); }).join(''), 'غرفة L');
-    } else if (mode === 'stairs') {
-      r = TCalc.stairs(v('s-n'), v('s-w'), v('s-t'), v('s-r'));
-      if (!r.ok) { out.innerHTML = r.staff ? staffBox(r.error) : '<p class="staff">' + esc(r.error) + '</p>'; return; }
-      out.innerHTML = result(r.meters, Math.round(r.steps * r.piece * TCalc.up(v('s-w')) * 100) / 100, r.rule + ' (قطعة الدرجة ' + r.piece + ' م)', '', '', 'الدرج');
-    } else {
-      r = TCalc.mosque(v('m-w'), v('m-d'));
-      if (!r.ok) { out.innerHTML = '<p class="staff">' + esc(r.error) + '</p>'; return; }
-      out.innerHTML = result(r.meters, r.area, r.rows + ' صف صلاة ← ' + r.strips + ' شريحة بعرض 4 م — ' + r.rule, '', '', 'المسجد');
-    }
-    if (!RM) out.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-  });
-  drawForm();
 
   /* السياسة */
   $('#pol-b').innerHTML = POLICY.map(function (s) { return '<h3>' + esc(s[0]) + '</h3><ol>' + s[1].map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ol>'; }).join('')

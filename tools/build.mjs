@@ -42,7 +42,6 @@ function buildErp() {
   let html = rd(path.join(SRC, 'erp/index.template.html'));
   html = html.replace('/*@@CSS@@*/', () => fonts + rd(path.join(SRC, 'erp/styles.css')))
     .replace('/*@@LOGO@@*/', () => L.uri)
-    .replace('/*@@CALC@@*/', () => rd(path.join(SRC, 'shared/calc.js')))
     .replace('/*@@JS@@*/', () => js);
   fs.writeFileSync(path.join(out, 'index.html'), html);
   cp(path.join(NM, 'html2canvas/dist/html2canvas.min.js'), path.join(out, 'vendor/html2canvas.min.js'));
@@ -67,7 +66,6 @@ async function buildSite() {
   let html = rd(path.join(srcDir, 'index.template.html'));
   html = html.replace('/*@@CONFIG@@*/', () => rd(path.join(srcDir, 'config.js'))).replace('/*@@FONTS@@*/', () => fonts)
     .replace('/*@@CSS@@*/', () => rd(path.join(srcDir, 'styles.css')))
-    .replace('/*@@CALC@@*/', () => rd(path.join(SRC, 'shared/calc.js')))
     .replace('/*@@JS@@*/', () => rd(path.join(srcDir, 'app.js')))
     .replace(/@@LOGO@@/g, 'img/logo.' + L.ext);
   fs.writeFileSync(path.join(out, 'index.html'), html);

@@ -13,7 +13,6 @@ const NAV = [
   { mod: 'projects', t: 'المشاريع', ic: '🏨', href: '#/projects' },
   { mod: 'forms', t: 'النماذج والموافقات', ic: '📝', items: [['#/forms', 'رفع نموذج'], ['#/requests', 'سجل النماذج'], ['#/approvals', 'الموافقات المطلوبة مني']] },
   { mod: 'reports', t: 'التقارير', ic: '📊', href: '#/reports' },
-  { mod: 'tools', t: 'الأدوات', ic: '📐', items: [['#/calc', 'حاسبة الأمتار']] },
   { mod: 'settings', t: 'الإعدادات', ic: '⚙', href: '#/settings' }
 ];
 const ROUTES = {};
