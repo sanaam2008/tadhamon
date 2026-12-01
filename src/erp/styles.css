@@ -174,3 +174,6 @@ body.has-viewer{overflow:hidden}
 .reports .rsel .toolbar input[type=search]{max-width:240px}
 @media (max-width:900px){.report-paper{padding:6px}}
 .nw{white-space:nowrap}
+/* حالة السحابة */
+.cloud-st:empty{display:none}.cloud-st{font-size:12px;padding:4px 10px;border-radius:20px;cursor:pointer;background:#eef4ee;color:var(--g);white-space:nowrap}
+.cloud-st.sync{background:#eaf2fb;color:var(--info)}.cloud-st.offline{background:#fff1cc;color:#7a5200}.cloud-st.error{background:#fbe1df;color:var(--bad)}

@@ -42,13 +42,19 @@ function buildErp() {
   let html = rd(path.join(SRC, 'erp/index.template.html'));
   html = html.replace('/*@@CSS@@*/', () => fonts + rd(path.join(SRC, 'erp/styles.css')))
     .replace('/*@@LOGO@@*/', () => L.uri)
-    .replace('/*@@JS@@*/', () => js);
+    .replace('/*@@JS@@*/', () => {
+      const cfgFile = path.join(SRC, 'erp/cloud.json');
+      const cfg = fs.existsSync(cfgFile) ? JSON.parse(rd(cfgFile)) : { url: '', key: '' };
+      const sql = rd(path.join(ROOT, 'supabase/migrations/20261201000000_tadhamon_cloud.sql'));
+      return `const CLOUD_BUILD = ${JSON.stringify({ url: cfg.url || '', key: cfg.key || '' })};\nconst CLOUD_SQL = ${JSON.stringify(sql).replace(/</g, '\\u003c')};\n` + js;
+    });
   fs.writeFileSync(path.join(out, 'index.html'), html);
+  cp(path.join(NM, '@supabase/supabase-js/dist/umd/supabase.js'), path.join(out, 'vendor/supabase.js'));
   cp(path.join(NM, 'html2canvas/dist/html2canvas.min.js'), path.join(out, 'vendor/html2canvas.min.js'));
   cp(path.join(NM, 'jspdf/dist/jspdf.umd.min.js'), path.join(out, 'vendor/jspdf.umd.min.js'));
   cp(path.join(NM, 'xlsx/dist/xlsx.full.min.js'), path.join(out, 'vendor/xlsx.full.min.js'));
   cp(L.file, path.join(out, 'logo.' + L.ext));
-  fs.writeFileSync(path.join(out, '_headers'), `/*\n  X-Frame-Options: DENY\n  X-Content-Type-Options: nosniff\n  Referrer-Policy: no-referrer\n  X-Robots-Tag: noindex, nofollow\n  Permissions-Policy: camera=(), microphone=(), geolocation=()\n  Content-Security-Policy: default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' data: blob:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'\n`);
+  fs.writeFileSync(path.join(out, '_headers'), `/*\n  X-Frame-Options: DENY\n  X-Content-Type-Options: nosniff\n  Referrer-Policy: no-referrer\n  X-Robots-Tag: noindex, nofollow\n  Permissions-Policy: camera=(), microphone=(), geolocation=()\n  Content-Security-Policy: default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' data: blob: https://*.supabase.co wss://*.supabase.co; frame-ancestors 'none'; base-uri 'none'; form-action 'none'\n`);
   fs.writeFileSync(path.join(out, 'robots.txt'), 'User-agent: *\nDisallow: /\n');
   console.log('ERP:', files.length, 'ملف JS →', (fs.statSync(path.join(out, 'index.html')).size / 1024).toFixed(0), 'KB');
 }

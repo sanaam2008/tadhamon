@@ -1,0 +1,290 @@
+/* =====================================================================
+   المزامنة السحابية التلقائية (Supabase)
+   • كل سجل (مستند، قيد، حركة، صنف…) صف مستقل في جدول records
+   • الحفظ ذرّي على السيرفر مع فحص الرولات والمخزون ومنع تكرار الترقيم
+   • التحديث اللحظي بين الفروع (Realtime) + العمل بدون اتصال ثم الرفع تلقائياً
+   ===================================================================== */
+const CLOUD_COLLS = ['branches', 'users', 'accounts', 'items', 'rolls', 'customers', 'suppliers', 'employees', 'docs', 'journals', 'moves', 'assets', 'budgets', 'attendance', 'leaves', 'loans', 'overtime', 'payruns', 'projects', 'leads', 'installs', 'shifts', 'requests', 'log'];
+const CLOUD_DEL = '__deleted__';
+const cloudEmail = u => String(u || '').trim().toLowerCase() + '@tadhamon1st.app';
+const idOf = (coll, r) => coll === 'accounts' ? r.code : r.id;
+function cloudConfig() {
+  try { const c = JSON.parse(localStorage.getItem('t-cloud') || 'null'); if (c && c.url && c.key) return c; } catch (e) { }
+  return (typeof CLOUD_BUILD !== 'undefined' && CLOUD_BUILD && CLOUD_BUILD.url && CLOUD_BUILD.key) ? CLOUD_BUILD : null;
+}
+const isNetErr = e => !e || /fetch|network|Failed to|timeout|ECONN|Load failed|offline/i.test(String(e.message || e));
+function cloudMsg(e) {
+  const m = String((e && (e.message || e.details)) || e || '');
+  if (/STOCK/.test(m)) return 'تعارض مخزون مع جهاز آخر: ' + m.replace(/^.*STOCK:\s*/, '');
+  if (/duplicate key/.test(m)) return 'تعارض في الترقيم: نفس الرقم استُخدم من جهاز آخر — أعد العملية';
+  if (/row-level security|FORBIDDEN/.test(m)) return 'لا تملك صلاحية هذه العملية' + (m.includes('FORBIDDEN:') ? ': ' + m.replace(/^.*FORBIDDEN:\s*/, '') : ' في هذا الفرع');
+  if (/IMMUTABLE/.test(m)) return m.replace(/^.*IMMUTABLE:\s*/, '');
+  if (/NOT_MEMBER/.test(m)) return 'حسابك غير مفعّل — راجع المالك';
+  if (/Invalid login/.test(m)) return 'اسم الدخول أو كلمة المرور غير صحيحة';
+  return m;
+}
+
+const Cloud = {
+  on: false, sb: null, cfg: null, synced: new Map(), busy: false, again: false, status: 'idle', lastSync: null, chan: null, members: [], pendingRefresh: false,
+  init() {
+    this.cfg = cloudConfig();
+    if (!this.cfg) return false;
+    if (!window.supabase || !window.supabase.createClient) { console.warn('مكتبة Supabase غير محمّلة'); return false; }
+    this.sb = window.supabase.createClient(this.cfg.url, this.cfg.key, { auth: { persistSession: true, autoRefreshToken: true, storageKey: 't-cloud-auth' } });
+    this.on = true;
+    window.addEventListener('online', () => this.pushSoon());
+    setInterval(() => { if (this.status !== 'ok' && SESSION.userId) this.pushSoon(); }, 20000);
+    return true;
+  },
+  key: (coll, id) => coll + '|' + id,
+  /* ---------- تحويل الحالة ⇄ صفوف ---------- */
+  *rows(st = S) {
+    yield { coll: 'meta', id: 'settings', data: st.settings };
+    yield { coll: 'meta', id: 'seq', data: st.seq };
+    for (const c of CLOUD_COLLS) for (const r of st[c] || []) { if (!idOf(c, r)) r.id = uid(); yield { coll: c, id: idOf(c, r), data: r }; }
+  },
+  place(st, coll, id, data) {
+    if (coll === 'meta') {
+      if (id === 'settings') st.settings = Object.assign(emptyState().settings, data);
+      else if (id === 'seq') for (const [k, v] of Object.entries(data || {})) st.seq[k] = Math.max(st.seq[k] || 0, num(v));
+      return;
+    }
+    const arr = st[coll]; if (!Array.isArray(arr)) return;
+    const i = arr.findIndex(x => idOf(coll, x) === id);
+    if (data && data._deleted) { if (i >= 0) arr.splice(i, 1); return; }
+    if (i >= 0) arr[i] = data; else arr.push(data);
+    if (data && data.no && /^(docs|journals|requests)$/.test(coll)) { const m = String(data.no).match(/^(.*)-(\d+)$/); if (m) st.seq[m[1]] = Math.max(st.seq[m[1]] || 0, +m[2]); }
+  },
+  localJson(coll, id) {
+    if (coll === 'meta') return JSON.stringify(id === 'settings' ? S.settings : S.seq);
+    const r = (S[coll] || []).find(x => idOf(coll, x) === id); return r ? JSON.stringify(r) : undefined;
+  },
+  diff() {
+    const out = [], seen = new Set();
+    for (const r of this.rows()) {
+      const k = this.key(r.coll, r.id); seen.add(k);
+      const j = JSON.stringify(r.data); if (this.synced.get(k) !== j) out.push({ ...r, json: j });
+    }
+    // سجلات حُذفت محلياً (مسودة محذوفة، حضور مستبدل…) ← سجل محذوف منطقياً على السيرفر
+    for (const [k, prev] of this.synced) {
+      if (seen.has(k) || prev === CLOUD_DEL) continue;
+      const [coll, id] = [k.slice(0, k.indexOf('|')), k.slice(k.indexOf('|') + 1)];
+      if (coll === 'meta' || coll === 'moves' || coll === 'journals') continue;
+      const data = { ...JSON.parse(prev), _deleted: true };
+      out.push({ coll, id, data, json: CLOUD_DEL });
+    }
+    return out;
+  },
+  /* ---------- السحب ---------- */
+  async pull() {
+    const rows = [];
+    for (let from = 0; ; from += 1000) {
+      const { data, error } = await this.sb.from('records').select('coll,id,data').order('coll').order('id').range(from, from + 999);
+      if (error) throw error;
+      rows.push(...data); if (data.length < 1000) break;
+    }
+    const st = emptyState(); this.synced = new Map();
+    const byColl = groupBy(rows, r => r.coll);
+    for (const r of byColl.meta || []) { this.place(st, 'meta', r.id, r.data); this.synced.set(this.key('meta', r.id), JSON.stringify(r.id === 'settings' ? st.settings : st.seq)); }
+    for (const c of CLOUD_COLLS) for (const r of byColl[c] || []) {
+      if (r.data && r.data._deleted) { this.synced.set(this.key(c, r.id), CLOUD_DEL); continue; }
+      st[c].push(r.data); this.synced.set(this.key(c, r.id), JSON.stringify(r.data));
+      if (r.data.no && /^(docs|journals|requests)$/.test(c)) { const m = String(r.data.no).match(/^(.*)-(\d+)$/); if (m) st.seq[m[1]] = Math.max(st.seq[m[1]] || 0, +m[2]); }
+    }
+    for (const c of ['journals', 'moves', 'log']) st[c].sort(by(x => x.at || ''));
+    st.accounts.sort(by(a => a.code));
+    return { st, count: rows.length };
+  },
+  /* ---------- الرفع ---------- */
+  pushSoon: debounce(function () { Cloud.push(); }, 400),
+  async push() {
+    if (!this.on || !SESSION.userId) return;
+    if (this.busy) { this.again = true; return; }
+    this.busy = true;
+    try {
+      const rows = this.diff();
+      if (!rows.length) { this.setStatus('ok'); return; }
+      this.setStatus('sync', rows.length);
+      for (let i = 0; i < rows.length; i += 300) {
+        const chunk = rows.slice(i, i + 300);
+        const { error } = await this.sb.rpc('commit_records', { p_rows: chunk.map(r => ({ coll: r.coll, id: r.id, data: r.data })) });
+        if (error) {
+          if (isNetErr(error)) { this.setStatus('offline', rows.length - i); this.persistDirty(); return; }
+          this.rollback(chunk);
+          toast('لم تُحفظ العملية في السحابة وتم التراجع عنها:\n' + cloudMsg(error), 'err');
+          logAct('رفض السحابة', cloudMsg(error));
+          this.setStatus('error'); this.refresh(true);
+          continue;
+        }
+        for (const r of chunk) this.synced.set(this.key(r.coll, r.id), r.json);
+      }
+      this.lastSync = new Date(); this.persistDirty();
+      if (this.status !== 'error') this.setStatus('ok');
+    } catch (e) {
+      if (isNetErr(e)) { this.setStatus('offline'); this.persistDirty(); } else { console.error(e); this.setStatus('error'); }
+    } finally {
+      this.busy = false;
+      if (this.again) { this.again = false; this.pushSoon(); }
+    }
+  },
+  async flush() { this.pushSoon.cancel ? this.pushSoon.cancel() : 0; await this.push(); while (this.busy) await new Promise(r => setTimeout(r, 100)); },
+  /** التراجع المحلي عن دفعة رفضها السيرفر (يرجع آخر نسخة مؤكدة) */
+  rollback(chunk) {
+    for (const r of chunk) {
+      const prev = this.synced.get(this.key(r.coll, r.id));
+      if (r.coll === 'meta') { if (prev) { if (r.id === 'settings') S.settings = JSON.parse(prev); else S.seq = JSON.parse(prev); } continue; }
+      const arr = S[r.coll], i = arr.findIndex(x => idOf(r.coll, x) === r.id);
+      if (prev && prev !== CLOUD_DEL) { const obj = JSON.parse(prev); if (i >= 0) arr[i] = obj; else arr.push(obj); }
+      else if (i >= 0) arr.splice(i, 1);
+    }
+    saveSoon();
+  },
+  persistDirty() { S._dirty = this.diff().map(r => this.key(r.coll, r.id)); S._cloudUser = SESSION.userId; saveSoon(); },
+  /* ---------- اللحظي ---------- */
+  subscribe() {
+    if (this.chan) this.sb.removeChannel(this.chan);
+    this.chan = this.sb.channel('records-' + uid())
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'records' }, p => this.onRemote(p.new))
+      .subscribe(st => { if (st === 'SUBSCRIBED') this.setStatus(this.status === 'idle' ? 'ok' : this.status); });
+  },
+  onRemote(row) {
+    if (!row || !row.coll) return;
+    const k = this.key(row.coll, row.id), json = row.data && row.data._deleted ? CLOUD_DEL : JSON.stringify(row.data);
+    const local = this.localJson(row.coll, row.id), base = this.synced.get(k);
+    if (local !== undefined && local !== base && local !== json) { this.synced.set(k, json); return; } // تعديل محلي لم يُرفع بعد: يفوز المحلي
+    this.place(S, row.coll, row.id, row.data);
+    this.synced.set(k, row.coll === 'meta' ? this.localJson('meta', row.id) : json);
+    saveSoon(); this.refresh();
+  },
+  refresh: debounce(function (force) {
+    const h = location.hash, ae = document.activeElement;
+    const busyUi = $('.modal-ov') || $('.viewer') || (ae && ae.closest && ae.closest('#view') && /INPUT|SELECT|TEXTAREA/.test(ae.tagName)) || /^#\/(doc|form|pos|stocktake|attendance|settings)/.test(h);
+    if (busyUi && !force) { Cloud.pendingRefresh = true; Cloud.setStatus(Cloud.status); return; }
+    Cloud.pendingRefresh = false; const y = window.scrollY; router(); setTimeout(() => window.scrollTo(0, y), 0);
+  }, 700),
+  setStatus(s, n) {
+    this.status = s; const el = $('#cloud-st'); if (!el) return;
+    const t = { ok: '☁ متزامن', sync: '⟳ جاري الحفظ' + (n ? ' (' + n + ')' : ''), offline: '⚠ بدون اتصال — يُرفع تلقائياً' + (n ? ' (' + n + ')' : ''), error: '✖ عملية مرفوضة', idle: '☁' }[s] || s;
+    el.className = 'cloud-st ' + s; el.textContent = t + (this.pendingRefresh ? ' · تحديثات جديدة ↻' : '');
+    el.title = this.lastSync ? 'آخر مزامنة ' + this.lastSync.toLocaleTimeString('ar-SA') : '';
+    el.onclick = () => { if (this.pendingRefresh) { this.refresh(true); } else this.push(); };
+  },
+  /* ---------- الدخول ---------- */
+  async boot() {
+    document.body.innerHTML = `<div class="login"><div class="login-card"><img src="${LOGO}" class="login-logo" alt=""><p>جاري الاتصال بالسحابة…</p></div></div>`;
+    const cache = await Store.load();
+    let session = null;
+    try { session = (await this.sb.auth.getSession()).data.session; } catch (e) { }
+    if (!session) return this.loginScreen();
+    await this.start(cache);
+  },
+  async start(cache) {
+    try {
+      const { st } = await this.pull();
+      S = st; seedBase();
+      if (cache && Array.isArray(cache._dirty) && cache._dirty.length) {   // عمليات تمت بدون اتصال
+        for (const k of cache._dirty) { const i = k.indexOf('|'), coll = k.slice(0, i), id = k.slice(i + 1); if (coll === 'meta') continue; const r = (cache[coll] || []).find(x => idOf(coll, x) === id); if (r) this.place(S, coll, id, r); }
+      }
+      const { data: who, error } = await this.sb.rpc('whoami');
+      if (error) throw error;
+      if (!who || !who.app_user_id || !S.users.some(u => u.id === who.app_user_id)) { await this.sb.auth.signOut(); toast('حساب الدخول غير مربوط بمستخدم نشط — راجع المالك', 'err'); return this.loginScreen(); }
+      SESSION.userId = who.app_user_id; sessionStorage.setItem('t-user', who.app_user_id);
+      await Store.save(S); this.subscribe();
+      renderShell(); router(); this.setStatus('ok'); this.pushSoon();
+      logAct('تسجيل دخول (سحابي)'); commit();
+    } catch (e) {
+      console.error(e);
+      if (isNetErr(e) && cache && cache._cloudUser) {
+        S = Object.assign(emptyState(), cache); SESSION.userId = cache._cloudUser;
+        rebuildSyncedFromCache(cache); renderShell(); router(); this.setStatus('offline', (cache._dirty || []).length);
+        toast('بدون اتصال — تعمل على النسخة المحلية، وكل العمليات تُرفع تلقائياً أول ما يرجع النت', 'warn');
+      } else { toast('تعذّر الاتصال بالسحابة: ' + cloudMsg(e), 'err'); this.loginScreen(); }
+    }
+  },
+  async loginScreen() {
+    document.body.className = '';
+    let init = true;
+    try { const { data } = await this.sb.rpc('cloud_status'); init = !!(data && data.initialized); }
+    catch (e) { }
+    const st = S && S.settings ? S.settings : emptyState().settings;
+    document.body.innerHTML = `<div class="login"><div class="login-card">
+      <img src="${LOGO}" alt="الشعار" class="login-logo"><h1>${esc(st.company)}</h1><h2>${esc(st.branchLine)}</h2>
+      <p class="badge ok">☁ متصل بالسحابة — كل الفروع على نفس البيانات</p>
+      ${init ? `${fld('اسم الدخول', '<input id="c-u" autocomplete="username" dir="ltr">')}${fld('كلمة المرور', '<input id="c-p" type="password" autocomplete="current-password" dir="ltr">')}<button class="btn primary block" id="c-go">دخول</button>`
+        : `<p class="muted">أول تشغيل على السحابة: أنشئ حساب المالك. هذا الحساب يدير المستخدمين والصلاحيات.</p>
+        ${fld('اسم المالك', '<input id="c-n" value="أبو علي">')}${fld('اسم الدخول (إنجليزي)', '<input id="c-u" dir="ltr" placeholder="owner">')}${fld('كلمة المرور (8 أحرف أو أكثر)', '<input id="c-p" type="password" dir="ltr" autocomplete="new-password">')}
+        ${fld('الرقم السري للتوقيع والاعتماد (4 أرقام أو أكثر)', '<input id="c-pin" type="password" inputmode="numeric" autocomplete="off">')}<button class="btn primary block" id="c-boot">إنشاء المالك والدخول</button>`}
+      <p class="small"><a href="#" id="c-off">فصل الربط بالسحابة والعمل محلياً</a></p></div></div>`;
+    const go = async () => {
+      const b = $('#c-go') || $('#c-boot'); b.disabled = true;
+      try {
+        const u = $('#c-u').value.trim(), p = $('#c-p').value;
+        if (!init) {
+          const pin = $('#c-pin').value; if (!/^\d{4,}$/.test(pin)) throw new Error('الرقم السري 4 أرقام أو أكثر');
+          const owner = { id: uid(), name: $('#c-n').value.trim() || 'المالك', username: u, role: 'owner', branches: [], approvalRoles: [], allowedForms: [], active: true };
+          await setPin(owner, pin);
+          const { error } = await this.sb.rpc('bootstrap_owner', { p_username: u, p_password: p, p_user: owner }); if (error) throw error;
+        }
+        const { error } = await this.sb.auth.signInWithPassword({ email: cloudEmail(u), password: p }); if (error) throw error;
+        const cache = await Store.load();
+        await this.start(cache);
+        if (!init) await this.offerUpload(cache);
+      } catch (e) { b.disabled = false; toast(cloudMsg(e), 'err'); }
+    };
+    ($('#c-go') || $('#c-boot')).onclick = go; $('#c-p').onkeydown = e => { if (e.key === 'Enter' && init) go(); };
+    $('#c-off').onclick = async e => { e.preventDefault(); if (await confirmBox('فصل الربط؟ يرجع النظام للعمل المحلي على هذا الجهاز فقط.')) { localStorage.removeItem('t-cloud'); location.reload(); } };
+  },
+  /** بعد إنشاء المالك: رفع بيانات الجهاز الحالية (إن وُجدت) */
+  async offerUpload(cache) {
+    const has = cache && ((cache.docs || []).length || (cache.items || []).length || (cache.customers || []).filter(c => !c.cash).length);
+    if (!has) { commit(); return; }
+    if (!(await confirmBox('لقيت بيانات محلية على هذا الجهاز (' + (cache.docs || []).length + ' مستند، ' + (cache.items || []).length + ' صنف). ترفعها للسحابة؟\n(المستخدمون القدامى ما يُرفعون — أضفهم من الإعدادات)', 'نعم ارفعها'))) { commit(); return; }
+    const owner = me();
+    const keep = { users: S.users, settings: S.settings };
+    for (const c of CLOUD_COLLS) if (c !== 'users') S[c] = (cache[c] || []).slice();
+    S.settings = Object.assign({}, cache.settings || keep.settings); S.seq = Object.assign({}, cache.seq || {}); S.users = keep.users; S.demo = false;
+    seedBase(); SESSION.userId = owner.id;
+    toast('جاري رفع البيانات…'); await this.flush();
+    toast(this.status === 'ok' ? 'تم رفع البيانات للسحابة ✔' : 'بعض البيانات لم تُرفع بعد — يكمل تلقائياً', this.status === 'ok' ? 'ok' : 'warn');
+    router();
+  },
+  async signOut() { try { if (this.chan) this.sb.removeChannel(this.chan); await this.flush(); await this.sb.auth.signOut(); } catch (e) { } SESSION.userId = null; sessionStorage.removeItem('t-user'); this.loginScreen(); },
+  async loadMembers() { if (!this.on) return []; const { data, error } = await this.sb.rpc('admin_members'); this.members = error ? [] : data || []; return this.members; },
+  async rpc(name, args) { const { data, error } = await this.sb.rpc(name, args); if (error) throw new Error(cloudMsg(error)); return data; }
+};
+function rebuildSyncedFromCache(cache) {
+  Cloud.synced = new Map(); const dirty = new Set(cache._dirty || []);
+  for (const r of Cloud.rows(S)) { const k = Cloud.key(r.coll, r.id); if (!dirty.has(k)) Cloud.synced.set(k, JSON.stringify(r.data)); }
+}
+
+/* ---------- إعدادات السحابة ---------- */
+function cloudTab(B) {
+  if (!Cloud.on) {
+    B.innerHTML = `<h3>الربط بالسحابة (Supabase)</h3>
+      <p>الربط يخلّي كل الفروع والأجهزة على نفس البيانات لحظياً، مع منع بيع نفس الرول مرتين ومنع تكرار الترقيم، والعمل بدون نت ثم الرفع تلقائياً.</p>
+      <ol class="small"><li>افتح مشروعك في Supabase ← <b>SQL Editor</b> ← الصق ملف الإعداد (زر التنزيل تحت) واضغط Run.</li>
+      <li>من <b>Project Settings ← API</b> انسخ <b>Project URL</b> و<b>anon public key</b> والصقهم هنا.</li>
+      <li>اضغط «ربط» — يطلب منك إنشاء حساب المالك، ثم يعرض رفع بيانات هذا الجهاز للسحابة.</li></ol>
+      <button class="btn" id="cl-sql">⬇ تنزيل ملف إعداد قاعدة البيانات (SQL)</button>
+      <div class="form-grid" style="margin-top:12px">${fld('Project URL', '<input id="cl-url" dir="ltr" placeholder="https://xxxx.supabase.co">')}${fld('anon public key', '<input id="cl-key" dir="ltr" placeholder="eyJhbGci...">')}</div>
+      <button class="btn primary" id="cl-go">ربط</button>
+      <p class="muted small">مفتاح anon عام بطبيعته؛ الحماية من صلاحيات الصفوف (RLS) في قاعدة البيانات. لا تضع أبداً مفتاح service_role هنا.</p>`;
+    $('#cl-sql').onclick = () => downloadFile('tadhamon-supabase-setup.sql', CLOUD_SQL, 'text/plain');
+    $('#cl-go').onclick = async () => {
+      const url = $('#cl-url').value.trim().replace(/\/+$/, ''), key = $('#cl-key').value.trim();
+      if (!/^https:\/\/[a-z0-9-]+\.supabase\.co$/.test(url)) return toast('الرابط لازم يكون بالشكل https://xxxx.supabase.co', 'err');
+      if (key.length < 40 || /service_role/.test(atob((key.split('.')[1] || '').replace(/-/g, '+').replace(/_/g, '/')) || '')) return toast('استخدم مفتاح anon public فقط', 'err');
+      await Store.save(S); localStorage.setItem('t-cloud', JSON.stringify({ url, key })); location.hash = '#/home'; location.reload();
+    };
+    return;
+  }
+  const pend = Cloud.diff().length;
+  B.innerHTML = `<h3>☁ متصل بالسحابة</h3>${kpis([{ t: 'الحالة', v: { ok: 'متزامن', sync: 'جاري الحفظ', offline: 'بدون اتصال', error: 'آخر عملية مرفوضة', idle: '—' }[Cloud.status] || Cloud.status, cls: Cloud.status === 'ok' ? 'ok' : 'warn' }, { t: 'غير مرفوع', v: pend }, { t: 'آخر مزامنة', v: Cloud.lastSync ? Cloud.lastSync.toLocaleTimeString('ar-SA') : '—' }, { t: 'السجلات', v: Cloud.synced.size }])}
+    <p class="small muted" dir="ltr">${esc(Cloud.cfg.url)}</p>
+    <div class="toolbar"><button class="btn primary" id="cl-now">مزامنة الآن</button><button class="btn" id="cl-reload">إعادة تحميل من السحابة</button><button class="btn" id="cl-sql">⬇ ملف إعداد قاعدة البيانات</button>${isOwner() ? '<button class="btn danger" id="cl-off">فصل هذا الجهاز عن السحابة</button>' : ''}</div>
+    <p class="small">النسخ الاحتياطي على السحابة من لوحة Supabase (Database ← Backups). زر «تنزيل نسخة احتياطية» في الإعدادات ما زال يعمل كنسخة إضافية.</p>`;
+  $('#cl-now').onclick = async () => { await Cloud.flush(); ROUTES.settings(); };
+  $('#cl-reload').onclick = async () => { await Cloud.flush(); await Cloud.start(await Store.load()); go('#/settings?tab=cloud'); };
+  $('#cl-sql').onclick = () => downloadFile('tadhamon-supabase-setup.sql', CLOUD_SQL, 'text/plain');
+  const off = $('#cl-off'); if (off) off.onclick = async () => { if (!(await confirmBox('فصل الجهاز؟ البيانات تبقى على السحابة، وهذا الجهاز يرجع للعمل المحلي.'))) return; await Cloud.flush(); await Cloud.sb.auth.signOut(); localStorage.removeItem('t-cloud'); location.reload(); };
+}

@@ -126,7 +126,7 @@ async function projectModal(p) {
 route('settings', () => {
   guard('settings'); setTitle('الإعدادات');
   const tab = CUR.q.get('tab') || 'company';
-  const tabs = [['company', 'بيانات الشركة'], ['branches', 'الفروع'], ['rules', 'القواعد'], ['users', 'المستخدمون'], ['excel', 'استيراد من Excel'], ['backup', 'النسخ الاحتياطي'], ['import', 'استيراد النظام السابق'], ['demo', 'البيانات التجريبية'], ['log', 'سجل النشاط']];
+  const tabs = [['company', 'بيانات الشركة'], ['branches', 'الفروع'], ['rules', 'القواعد'], ['users', 'المستخدمون'], ['cloud', '☁ السحابة'], ['excel', 'استيراد من Excel'], ['backup', 'النسخ الاحتياطي'], ['import', 'استيراد النظام السابق'], ['demo', 'البيانات التجريبية'], ['log', 'سجل النشاط']];
   view().innerHTML = `<div class="tabs">${tabs.map(([k, t]) => `<a class="tab ${k === tab ? 'on' : ''}" href="#/settings?tab=${k}">${t}</a>`).join('')}</div><div id="set-b" class="card"></div>`;
   const B = $('#set-b'), st = S.settings;
   if (tab === 'company') {
@@ -143,20 +143,23 @@ route('settings', () => {
     bindRows(B, S.branches, ed); $('#b-new').onclick = () => ed();
   }
   if (tab === 'users') {
-    B.innerHTML = table([{ k: 'name', t: 'الاسم' }, { k: 'r', t: 'الدور', v: u => ROLES[u.role] }, { k: 'b', t: 'الفروع', v: u => (u.branches || []).length ? u.branches.map(branchName).join('، ') : 'الكل' }, { k: 'ar', t: 'أدوار الاعتماد', v: u => (u.approvalRoles || []).map(a => APPROVAL_ROLES[a.role] + (a.branches.length ? ' (' + a.branches.map(branchName).join('، ') + ')' : '')).join(' | ') }, { k: 'sig', t: 'التوقيع', v: u => u.signature ? '✔' : '—' }, { k: 'a', t: 'نشط', v: u => u.active === false ? '✖' : '✔' }], S.users, { onRow: 1 }) + '<button class="btn primary" id="u-new">+ مستخدم</button>';
+    B.innerHTML = table([{ k: 'name', t: 'الاسم' }, { k: 'r', t: 'الدور', v: u => ROLES[u.role] }, { k: 'b', t: 'الفروع', v: u => (u.branches || []).length ? u.branches.map(branchName).join('، ') : 'الكل' }, { k: 'ar', t: 'أدوار الاعتماد', v: u => (u.approvalRoles || []).map(a => APPROVAL_ROLES[a.role] + (a.branches.length ? ' (' + a.branches.map(branchName).join('، ') + ')' : '')).join(' | ') }, { k: 'sig', t: 'التوقيع', v: u => u.signature ? '✔' : '—' }, ...(Cloud.on ? [{ k: 'cl', t: 'دخول السحابة', v: u => { const m = Cloud.members.find(x => x.app_user_id === u.id); return m ? m.username + (m.active ? '' : ' (موقوف)') : '— بدون حساب'; } }] : []), { k: 'a', t: 'نشط', v: u => u.active === false ? '✖' : '✔' }], S.users, { onRow: 1 }) + '<button class="btn primary" id="u-new">+ مستخدم</button>';
     bindRows(B, S.users, u => userModal(u)); $('#u-new').onclick = () => userModal();
+    if (Cloud.on && !Cloud._membersLoaded) { Cloud._membersLoaded = true; Cloud.loadMembers().then(() => { if (CUR.name === 'settings') ROUTES.settings(); Cloud._membersLoaded = false; }); }
   }
   if (tab === 'excel') excelTab(B);
+  if (tab === 'cloud') cloudTab(B);
   if (tab === 'backup') {
     B.innerHTML = `<p>آخر نسخة: <b>${esc(st.lastBackup ? st.lastBackup.replace('T', ' ').slice(0, 16) : 'لا يوجد')}</b></p><p class="muted small">النسخة ملف JSON فيه كل البيانات. احفظها خارج الجهاز (درايف/إيميل). يذكّرك النظام يومياً.</p>
       <button class="btn primary" id="bk-dl">تنزيل نسخة احتياطية</button> <label class="btn">استرجاع من نسخة<input type="file" id="bk-up" accept=".json" hidden></label>`;
     $('#bk-dl').onclick = () => { st.lastBackup = new Date().toISOString(); logAct('نسخة احتياطية'); commit(); downloadFile('tadhamon-backup-' + today() + '.json', JSON.stringify(S)); };
-    $('#bk-up').onchange = async e => { const f = e.target.files[0]; if (!f) return; try { const data = JSON.parse(await f.text()); if (!data.settings || !Array.isArray(data.journals)) throw new Error('ملف غير صالح'); if (!(await confirmBox('الاسترجاع يستبدل كل البيانات الحالية. متأكد؟'))) return; S = Object.assign(emptyState(), data); logAct('استرجاع نسخة احتياطية', f.name); await Store.save(S); location.reload(); } catch (err) { toast(err.message, 'err'); } };
+    $('#bk-up').onchange = async e => { const f = e.target.files[0]; if (!f) return; if (Cloud.on) return toast('في الوضع السحابي الاسترجاع من نسخ Supabase (Database ← Backups) حتى لا يُكتب فوق بيانات الفروع', 'err'); try { const data = JSON.parse(await f.text()); if (!data.settings || !Array.isArray(data.journals)) throw new Error('ملف غير صالح'); if (!(await confirmBox('الاسترجاع يستبدل كل البيانات الحالية. متأكد؟'))) return; S = Object.assign(emptyState(), data); logAct('استرجاع نسخة احتياطية', f.name); await Store.save(S); location.reload(); } catch (err) { toast(err.message, 'err'); } };
   }
   if (tab === 'import') {
     B.innerHTML = `<p>استيراد بيانات نظام النماذج السابق: ملف JSON نوعه <code>tadhamon-forms-import</code> (فروع، موظفين، طلبات).</p><ul class="small muted"><li>الطلبات تدخل بحالة "مؤرشف" وما تظهر في الموافقات.</li><li>يمنع التكرار بالرقم والنوع، والترقيم يكمل بعد آخر رقم مستورد.</li><li>كلمات المرور لا تُستورد — كل مستخدم يحط رقم سري جديد.</li></ul><label class="btn primary">اختر الملف<input type="file" id="im-f" accept=".json" hidden></label><div id="im-r"></div>`;
     $('#im-f').onchange = async e => { const f = e.target.files[0]; if (!f) return; try { const r = importLegacy(JSON.parse(await f.text())); commit(); $('#im-r').innerHTML = kpis([{ t: 'فروع', v: r.branches }, { t: 'موظفين', v: r.employees }, { t: 'طلبات', v: r.requests }, { t: 'مكرر تم تجاهله', v: r.dup }]); } catch (err) { toast(err.message, 'err'); } };
   }
+  if (tab === 'demo' && Cloud.on) { B.innerHTML = '<p>البيانات التجريبية ومسح البيانات غير متاحة في الوضع السحابي حتى لا تتأثر بيانات الفروع. للتجربة افتح النظام على جهاز غير مربوط بالسحابة.</p>'; return; }
   if (tab === 'demo') {
     B.innerHTML = `<p>${S.demo ? 'البيانات الحالية <b>تجريبية</b>.' : 'البيانات الحالية فعلية.'}</p>
       <button class="btn" id="dm-load">تحميل بيانات تجريبية</button> <button class="btn danger" id="dm-real">بدء الاستخدام الفعلي (مسح كل البيانات)</button>
@@ -182,7 +185,8 @@ async function userModal(u) {
     ${fld('الدور', `<select name="role">${Object.entries(ROLES).map(([k, v]) => opt(k, v, u.role)).join('')}</select>`)}${fld('الفرع الافتراضي', `<select name="branch">${opt('', '—', u.branch)}${S.branches.map(b => opt(b.id, b.name, u.branch)).join('')}</select>`)}
     ${fld('الفروع المسموحة (فاضي = الكل)', `<select name="branches" multiple size="4">${S.branches.map(b => `<option value="${b.id}" ${(u.branches || []).includes(b.id) ? 'selected' : ''}>${esc(b.name)}</option>`).join('')}</select>`)}
     ${fld('يشوف التكلفة والأرباح', `<input type="checkbox" name="canCost" ${u.canCost ? 'checked' : ''}>`, 'chk')}${fld('نشط', `<input type="checkbox" name="active" ${u.active !== false ? 'checked' : ''}>`, 'chk')}
-    ${fld(isNew ? 'الرقم السري (4 أرقام أو أكثر)' : 'رقم سري جديد (اتركه فاضي للإبقاء)', '<input name="pin" type="password" inputmode="numeric" autocomplete="new-password">')}</div>
+    ${fld(isNew ? 'الرقم السري للتوقيع (4 أرقام أو أكثر)' : 'رقم سري جديد للتوقيع (اتركه فاضي للإبقاء)', '<input name="pin" type="password" inputmode="numeric" autocomplete="new-password">')}
+    ${Cloud.on ? fld(Cloud.members.some(m => m.app_user_id === u.id) ? 'كلمة مرور دخول جديدة (اتركها فاضية للإبقاء)' : 'كلمة مرور دخول السحابة (8 أحرف أو أكثر)', '<input name="cpw" type="password" dir="ltr" autocomplete="new-password">') : ''}</div>
     <h4>أدوار الاعتماد في النماذج (بدون فروع = كل الفروع)</h4><div class="tbl-wrap"><table class="tbl"><tbody>${Object.entries(APPROVAL_ROLES).map(([k, v]) => `<tr><td><label><input type="checkbox" class="ar-c" data-r="${k}" ${ar(k) ? 'checked' : ''}> ${esc(v)}</label></td><td><select class="ar-b" data-r="${k}" multiple size="2">${S.branches.map(b => `<option value="${b.id}" ${ar(k) && ar(k).branches.includes(b.id) ? 'selected' : ''}>${esc(b.name)}</option>`).join('')}</select></td></tr>`).join('')}</tbody></table></div>
     ${fld('النماذج المسموح له يرفعها (فاضي = الكل)', `<select name="allowedForms" multiple size="6">${FORMS.map(f => `<option value="${f.key}" ${(u.allowedForms || []).includes(f.key) ? 'selected' : ''}>${esc(f.cat + ' — ' + f.name)}</option>`).join('')}</select>`, 'wide')}
     <h4>التوقيع (ارسمه بالإصبع)</h4>${u.signature ? `<img src="${esc(u.signature)}" class="sig-prev" alt="التوقيع الحالي">` : ''}<div id="u-sig"></div>`, {
@@ -200,7 +204,16 @@ async function userModal(u) {
         if (f.pin) await setPin(u, f.pin);
         const sg = ov._pad.data(); if (sg) u.signature = sg;
         if (isNew) S.users.push(u);
-        logAct(isNew ? 'إضافة مستخدم' : 'تعديل مستخدم', u.name + ' — ' + ROLES[u.role]); commit(); return u;
+        logAct(isNew ? 'إضافة مستخدم' : 'تعديل مستخدم', u.name + ' — ' + ROLES[u.role]); commit();
+        if (Cloud.on) {
+          await Cloud.flush();
+          const m = Cloud.members.find(x => x.app_user_id === u.id);
+          if (!m && f.cpw) { if (!/^[A-Za-z0-9._-]{3,30}$/.test(f.username || '')) throw new Error('اسم الدخول بالإنجليزي (حروف وأرقام) من 3 إلى 30'); await Cloud.rpc('admin_create_login', { p_username: f.username, p_password: f.cpw, p_app_user_id: u.id }); toast('تم إنشاء حساب الدخول: ' + f.username); }
+          else if (m && f.cpw) { await Cloud.rpc('admin_set_password', { p_app_user_id: u.id, p_password: f.cpw }); toast('تم تغيير كلمة المرور'); }
+          if (m && m.active !== (f.active !== false)) await Cloud.rpc('admin_set_active', { p_app_user_id: u.id, p_active: f.active !== false });
+          await Cloud.loadMembers();
+        }
+        return u;
       }
     }, { label: 'إلغاء', value: null }]
   });

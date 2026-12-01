@@ -128,7 +128,7 @@ const Store = {
   }
 };
 const saveSoon = debounce(() => Store.save(S), 250);
-function commit() { saveSoon(); }
+function commit() { saveSoon(); if (typeof Cloud !== 'undefined' && Cloud.on) Cloud.pushSoon(); }
 
 /* ---------- الترقيم التسلسلي ---------- */
 function nextNo(prefix, pad = 5) {

@@ -26,11 +26,12 @@ function renderShell() {
       <nav>${NAV.filter(n => can(n.mod)).map(n => n.items ? `<details ${location.hash.includes(n.items[0][0].split('/')[1]) ? 'open' : ''}><summary><i>${n.ic}</i>${esc(n.t)}</summary>${n.items.map(([h, t]) => `<a href="${h}">${esc(t)}</a>`).join('')}</details>` : `<a class="top" href="${n.href}"><i>${n.ic}</i>${esc(n.t)}</a>`).join('')}</nav>
       <div class="side-f">${S.demo ? '<span class="badge warn">بيانات تجريبية</span>' : ''}</div></aside>
     <div class="main"><header class="topbar"><button id="menu-btn" class="btn sm" aria-label="القائمة">☰</button><h1 id="page-title"></h1>
-      <div class="tb-r"><span class="who">${esc(u.name)} · ${esc(ROLES[u.role])}</span><button class="btn sm" id="logout">خروج</button></div></header>
+      <div class="tb-r"><span id="cloud-st" class="cloud-st"></span><span class="who">${esc(u.name)} · ${esc(ROLES[u.role])}</span><button class="btn sm" id="logout">خروج</button></div></header>
       <main id="view"></main></div><div id="side-ov"></div></div>`;
   $('#menu-btn').onclick = () => document.body.classList.toggle('nav-open');
   $('#side-ov').onclick = () => document.body.classList.remove('nav-open');
-  $('#logout').onclick = () => { logAct('تسجيل خروج'); commit(); SESSION.userId = null; sessionStorage.removeItem('t-user'); showLogin(); };
+  $('#logout').onclick = () => { logAct('تسجيل خروج'); commit(); if (Cloud.on) return Cloud.signOut(); SESSION.userId = null; sessionStorage.removeItem('t-user'); showLogin(); };
+  if (Cloud.on) Cloud.setStatus(Cloud.status);
 }
 function setTitle(t) { $('#page-title').textContent = t; document.title = t + ' — التضامن الأول'; }
 function view() { return $('#view'); }
@@ -52,6 +53,7 @@ const go = h => { if (location.hash === h) router(); else location.hash = h; };
 
 /* ---------- الدخول ---------- */
 function showLogin() {
+  if (Cloud.on) return Cloud.loginScreen();
   document.body.className = '';
   const first = !S.users.length;
   document.body.innerHTML = `<div class="login"><div class="login-card">
@@ -62,7 +64,8 @@ function showLogin() {
       : `${fld('المستخدم', `<select id="l-user">${S.users.filter(u => u.active !== false).map(u => opt(u.id, u.name + ' — ' + ROLES[u.role])).join('')}</select>`)}
       ${fld('الرقم السري', '<input id="l-pin" type="password" inputmode="numeric" autocomplete="current-password">')}<button class="btn primary block" id="l-go">دخول</button>
       ${S.demo ? '<p class="muted small">البيانات التجريبية: الرقم السري لكل المستخدمين 1234</p>' : ''}`}
-    <p class="small muted">${S.settings.phones.map(esc).join(' · ')}</p></div></div>`;
+    <p class="small muted">${S.settings.phones.map(esc).join(' · ')}</p><p class="small"><a href="#" id="l-cloud">☁ ربط بالسحابة (كل الفروع على نفس البيانات)</a></p></div></div>`;
+  $('#l-cloud').onclick = e => { e.preventDefault(); modal('الربط بالسحابة', '<div id="cl-box"></div>', { wide: true, onOpen: ov => cloudTab($('#cl-box', ov)) }); };
   const pin = $('#l-pin');
   if (first) {
     $('#l-create').onclick = async () => {

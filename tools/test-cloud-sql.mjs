@@ -1,0 +1,78 @@
+// اختبار قاعدة البيانات السحابية على PostgreSQL محلي (يحاكي auth في Supabase)
+// المتطلبات: PostgreSQL 16 يعمل محلياً. يعيد إنشاء قاعدة tdtest من الصفر.
+import { createRequire } from 'node:module';
+import { execSync } from 'node:child_process';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+const require = createRequire(import.meta.url);
+const { Client } = require('pg');
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const results = []; const ok = (n, p, i = '') => { results.push(p); console.log((p ? '✔' : '✖') + ' ' + n + (i ? ' — ' + i : '')); };
+
+export function resetDb() {
+  execSync(`su postgres -c "dropdb --if-exists tdtest; createdb tdtest"`);
+  execSync(`su postgres -c "psql -q -v ON_ERROR_STOP=1 -d tdtest -f ${ROOT}/tools/sql/auth-stub.sql -f ${ROOT}/supabase/migrations/20261201000000_tadhamon_cloud.sql"`, { stdio: 'pipe' });
+}
+export async function connect() { const c = new Client({ host: '127.0.0.1', user: 'postgres', password: 'pg', database: 'tdtest' }); await c.connect(); return c; }
+/** تنفيذ كمستخدم (anon أو authenticated) داخل معاملة مثل PostgREST */
+export async function as(c, uid, sql, params = []) {
+  await c.query('begin');
+  try {
+    await c.query(`set local role ${uid ? 'authenticated' : 'anon'}`);
+    await c.query(`select set_config('request.jwt.claim.sub', $1, true)`, [uid || '']);
+    const r = await c.query(sql, params); await c.query('commit'); return r;
+  } catch (e) { await c.query('rollback'); throw e; }
+}
+export async function signIn(c, username, password) {
+  const r = await c.query(`select id from auth.users where email = $1 and encrypted_password = extensions.crypt($2, encrypted_password)`, [username.toLowerCase() + '@tadhamon1st.app', password]);
+  if (!r.rows.length) throw new Error('Invalid login credentials'); return r.rows[0].id;
+}
+
+if (process.argv[1] && process.argv[1].endsWith('test-cloud-sql.mjs')) {
+  resetDb(); const c = await connect();
+  const tryErr = async f => { try { await f(); return ''; } catch (e) { return e.message; } };
+  const B1 = 'b1', B2 = 'b2';
+  const owner = { id: 'u-owner', name: 'المالك', role: 'owner', branches: [], active: true };
+  ok('حالة السحابة قبل التهيئة', (await as(c, null, 'select cloud_status() s')).rows[0].s.initialized === false);
+  ok('الزائر لا يقرأ السجلات', /permission denied/.test(await tryErr(() => as(c, null, 'select * from records'))));
+  await as(c, null, 'select bootstrap_owner($1,$2,$3)', ['owner', 'Owner#2026', owner]);
+  ok('إنشاء المالك أول مرة', (await as(c, null, 'select cloud_status() s')).rows[0].s.initialized === true);
+  ok('لا يمكن إنشاء مالك ثاني', /مهيأ مسبقاً/.test(await tryErr(() => as(c, null, 'select bootstrap_owner($1,$2,$3)', ['x2', 'Owner#2026x', { ...owner, id: 'u2' }]))));
+  const uO = await signIn(c, 'owner', 'Owner#2026');
+  ok('دخول المالك بكلمة المرور', !!uO);
+  ok('كلمة مرور خاطئة مرفوضة', /Invalid/.test(await tryErr(() => signIn(c, 'owner', 'wrong-pass'))));
+  const commit = (uid, rows) => as(c, uid, 'select commit_records($1::jsonb) r', [JSON.stringify(rows)]);
+  // المالك يرفع بيانات أساسية: بائع مقيد بفرع، صنف، رول، حركة وارد
+  const seller = { id: 'u-seller', name: 'بائع', role: 'seller', branches: [B1], active: true };
+  await commit(uO, [{ coll: 'users', id: seller.id, data: seller }, { coll: 'items', id: 'i1', data: { id: 'i1', name: 'موكيت' } }, { coll: 'rolls', id: 'r1', data: { id: 'r1', no: 'R1001-001', itemId: 'i1', branch: B1 } },
+    { coll: 'moves', id: 'm0', data: { id: 'm0', itemId: 'i1', branch: B1, rollId: 'r1', qty: 30 } }, { coll: 'meta', id: 'seq', data: { INV: 5 } }]);
+  await as(c, uO, 'select admin_create_login($1,$2,$3)', ['seller1', 'Seller#2026', seller.id]);
+  const uS = await signIn(c, 'seller1', 'Seller#2026');
+  ok('المالك ينشئ حساب دخول لبائع', !!uS);
+  ok('البائع يقرأ السجلات', (await as(c, uS, 'select count(*)::int n from records')).rows[0].n >= 5);
+  ok('البائع لا يقدر ينشئ حسابات', /FORBIDDEN/.test(await tryErr(() => as(c, uS, 'select admin_create_login($1,$2,$3)', ['hack', 'Hack#20266', 'u-x']))));
+  ok('البائع لا يكتب في فرع غير فرعه', /row-level security/.test(await tryErr(() => commit(uS, [{ coll: 'docs', id: 'd-x', data: { id: 'd-x', type: 'inv', no: 'INV-00099', branch: B2 } }]))));
+  ok('البائع لا يرفع صلاحيته', /صلاحياتك/.test(await tryErr(() => commit(uS, [{ coll: 'users', id: seller.id, data: { ...seller, role: 'owner' } }]))));
+  await commit(uS, [{ coll: 'users', id: seller.id, data: { ...seller, signature: 'data:image/png;base64,AAA' } }]);
+  ok('البائع يحفظ توقيعه فقط', (await as(c, uS, `select data->>'signature' s from records where coll='users' and id=$1`, [seller.id])).rows[0].s.startsWith('data:'));
+  ok('البائع لا يعدل الإعدادات', /row-level security/.test(await tryErr(() => commit(uS, [{ coll: 'meta', id: 'settings', data: { vat: 0 } }]))));
+  // بيع من الرول
+  await commit(uS, [{ coll: 'docs', id: 'd1', data: { id: 'd1', type: 'inv', no: 'INV-00006', branch: B1 } }, { coll: 'moves', id: 'm1', data: { id: 'm1', itemId: 'i1', branch: B1, rollId: 'r1', qty: -20 } }]);
+  ok('بيع 20 م من رول 30 م', true);
+  ok('منع بيع أكثر من المتبقي في الرول', /STOCK/.test(await tryErr(() => commit(uS, [{ coll: 'moves', id: 'm2', data: { id: 'm2', itemId: 'i1', branch: B1, rollId: 'r1', qty: -15 } }]))));
+  ok('الرفض يلغي الدفعة كلها', (await as(c, uO, `select count(*)::int n from records where id='m2'`)).rows[0].n === 0);
+  ok('منع تكرار رقم الفاتورة', /duplicate key/.test(await tryErr(() => commit(uS, [{ coll: 'docs', id: 'd2', data: { id: 'd2', type: 'inv', no: 'INV-00006', branch: B1 } }]))));
+  ok('حركات المخزون لا تُعدّل', /IMMUTABLE/.test(await tryErr(() => commit(uO, [{ coll: 'moves', id: 'm1', data: { id: 'm1', itemId: 'i1', branch: B1, rollId: 'r1', qty: -1 } }]))));
+  await commit(uS, [{ coll: 'meta', id: 'seq', data: { INV: 3, QT: 2 } }]);
+  const seq = (await as(c, uO, `select data from records where coll='meta' and id='seq'`)).rows[0].data;
+  ok('الترقيم لا يرجع للخلف (أخذ الأكبر)', seq.INV === 5 && seq.QT === 2, JSON.stringify(seq));
+  // تزامن: عمليتان على نفس الرول بنفس اللحظة — وحدة فقط تنجح
+  const c2 = await connect();
+  const tx = async (cl, id, q) => { try { await cl.query('begin'); await cl.query('set local role authenticated'); await cl.query(`select set_config('request.jwt.claim.sub',$1,true)`, [uS]); await cl.query('select commit_records($1::jsonb)', [JSON.stringify([{ coll: 'moves', id, data: { id, itemId: 'i1', branch: B1, rollId: 'r1', qty: q } }])]); await new Promise(r => setTimeout(r, 150)); await cl.query('commit'); return 'ok'; } catch (e) { await cl.query('rollback'); return e.message; } };
+  const [a, b] = await Promise.all([tx(c, 'm3', -8), tx(c2, 'm4', -8)]);
+  ok('بيع متزامن لنفس الرول: واحد ينجح والثاني يُرفض', [a, b].filter(x => x === 'ok').length === 1 && [a, b].some(x => /STOCK/.test(x)), a + ' / ' + b);
+  ok('إيقاف الحساب يمنع الوصول', await (async () => { await as(c, uO, 'select admin_set_active($1,false)', [seller.id]); return /NOT_MEMBER/.test(await tryErr(() => commit(uS, [{ coll: 'customers', id: 'c1', data: { id: 'c1' } }]))); })());
+  ok('لا حذف للسجلات', /permission denied/.test(await tryErr(() => as(c, uO, `delete from records where id='d1'`))));
+  await c.end(); await c2.end();
+  const f = results.filter(x => !x).length; console.log(`\n${results.length - f}/${results.length} نجح`); process.exit(f ? 1 : 0);
+}
