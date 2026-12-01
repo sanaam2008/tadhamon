@@ -163,7 +163,18 @@ function stockOut(d, branch, sign = -1, projectId) {
 const cogsOf = d => r2(sum(d.lines, l => { const it = item(l.itemId); return isStock(it) ? num(l.qty) * num(l.cost ?? it.cost) : 0; }));
 
 /* ---------- الترحيل حسب النوع ---------- */
+/** ترحيل ذرّي: أي خطأ في المنتصف يرجّع كل شيء (قيود، حركات، رولات، ترقيم، تكلفة) */
 function postDoc(d, opts = {}) {
+  const snap = { j: S.journals.length, m: S.moves.length, r: S.rolls.length, dc: S.docs.length, seq: { ...S.seq }, cost: S.items.map(i => [i, i.cost, i.lastCost]), no: d.no, st: d.status, je: (d.jeIds || []).slice(), mv: (d.moveIds || []).slice() };
+  try { return postDocInner(d, opts); }
+  catch (e) {
+    S.journals.length = snap.j; S.moves.length = snap.m; S.rolls.length = snap.r; S.docs.length = snap.dc; S.seq = snap.seq;
+    for (const [i, c, lc] of snap.cost) { i.cost = c; i.lastCost = lc; }
+    d.no = snap.no; d.status = snap.st === 'posted' ? 'draft' : snap.st; d.jeIds = snap.je; d.moveIds = snap.mv; delete d.autoRv; delete d.autoPv;
+    throw e;
+  }
+}
+function postDocInner(d, opts = {}) {
   if (d.status === 'posted' || d.status === 'cancelled') throw new Error('المستند مرحّل أو ملغي');
   const T = DOC_TYPES[d.type];
   d.no = d.no || nextNo(T.p);
@@ -186,7 +197,7 @@ function postDoc(d, opts = {}) {
     case 'inv': {
       const c0 = cust(d.partner);
       if (!c0) throw new Error('اختر العميل');
-      const t = docTotals(d), paid = r2(Math.min(num(d.paid), t.total));
+      const t = docTotals(d), paid = d.method === 'credit' ? 0 : r2(Math.max(0, Math.min(num(d.paid), t.total)));
       if (paid + 0.004 < t.total && c0.cash) throw new Error('الفاتورة الآجلة أو الجزئية تحتاج عميل بالاسم (مو "عميل نقدي")');
       const direct = d.lines.some(l => !l.src);
       if (direct) {
@@ -264,7 +275,7 @@ function postDoc(d, opts = {}) {
       if (!supp(d.partner)) throw new Error('اختر المورد');
       const t = docTotals(d);
       const fromGrn = d.lines.filter(l => l.src), direct = d.lines.filter(l => !l.src);
-      let grnVal = 0, directVal = 0;
+      let grnVal = 0, directVal = 0, directExp = 0;
       for (const l of fromGrn) { const g = doc(l.src.id); const gl = g && g.lines[l.src.i]; grnVal += num(l.qty) * num(gl ? gl.price : l.price); }
       for (const l of direct) {
         const it = item(l.itemId); if (!it) continue;
@@ -273,13 +284,14 @@ function postDoc(d, opts = {}) {
           const lens = isRollItem(it) ? parseRolls(l.rolls, q) : [q];
           for (const len of lens) { const r = isRollItem(it) ? newRoll(it.id, d.branch, len) : null; d.moveIds.push(addMove({ date: d.date, itemId: it.id, branch: d.branch, qty: len, cost: num(l.price), rollId: r ? r.id : '', refType: 'bill', refId: d.id, refNo: ref }).id); }
         }
-        directVal += lineTotal(l);
+        if (isStock(it)) directVal += lineTotal(l); else directExp += lineTotal(l);
       }
-      grnVal = r2(grnVal);
-      const diff = r2(t.net - grnVal - directVal);
+      grnVal = r2(grnVal); directVal = r2(directVal); directExp = r2(directExp);
+      // فرق السعر بين الاستلام والفاتورة (أو الخصم العام) يُقيد على فروقات المخزون حتى يبقى 1201 مطابقاً لدفتر الحركات
+      const diff = r2(t.net - grnVal - directVal - directExp);
       je('فاتورة مورد ' + ref + (d.supplierRef ? ' (' + d.supplierRef + ')' : ''), [
-        { acc: '2102', dr: grnVal }, { acc: '1201', dr: r2(directVal + Math.max(0, diff)) }, { acc: '1108', dr: t.vat },
-        { acc: '1201', cr: Math.max(0, -diff) }, { acc: '2101', cr: t.total, party: d.partner }]);
+        { acc: '2102', dr: grnVal }, { acc: '1201', dr: directVal }, { acc: '6199', dr: directExp }, { acc: '5102', dr: Math.max(0, diff) }, { acc: '1108', dr: t.vat },
+        { acc: '5102', cr: Math.max(0, -diff) }, { acc: '2101', cr: t.total, party: d.partner }]);
       d.dueDate = d.dueDate || addDays(d.date, (supp(d.partner) || {}).terms || 30);
       d.status = 'posted'; break;
     }
@@ -287,14 +299,15 @@ function postDoc(d, opts = {}) {
       const v = validateStockOut(d, d.branch); if (v.errs.length) throw new Error(v.errs.join('\n'));
       const t = docTotals(d);
       d.moveIds.push(...stockOut(d, d.branch, -1));
-      je('مرتجع مشتريات ' + ref, [{ acc: '2101', dr: t.total, party: d.partner }, { acc: '1201', cr: t.net }, { acc: '1108', cr: t.vat }]);
+      const cv = cogsOf(d), pdiff = r2(t.net - cv);
+      // المخزون يخرج بمتوسط التكلفة، والفرق مع سعر الإرجاع على فروقات المخزون
+      je('مرتجع مشتريات ' + ref, [{ acc: '2101', dr: t.total, party: d.partner }, { acc: '5102', dr: Math.max(0, -pdiff) }, { acc: '1201', cr: cv }, { acc: '5102', cr: Math.max(0, pdiff) }, { acc: '1108', cr: t.vat }]);
       d.status = 'posted'; break;
     }
     case 'trf': {
       if (!d.toBranch || d.toBranch === d.branch) throw new Error('اختر فرعاً مستلماً مختلفاً');
       const v = validateStockOut(d, d.branch); if (v.errs.length) throw new Error(v.errs.join('\n'));
       d.moveIds.push(...stockOut(d, d.branch, -1));
-      for (const l of d.lines) if (l.rollId) { const r = roll(l.rollId); if (r && Math.abs(rollRemaining(r.id) + num(l.qty)) < 0.0001 || (r && rollRemaining(r.id) <= 0.0001)) { /* الرول كاملاً */ } }
       d.status = 'sent'; d.sentAt = new Date().toISOString(); break;
     }
     case 'adj': {

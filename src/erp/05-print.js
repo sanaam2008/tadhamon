@@ -7,21 +7,26 @@ const QUOTE_TERMS = [
   'الزل يُستبدل أو يُسترجع خلال 24 ساعة إذا لم يُستخدم.',
   'العرض صالح 7 أيام.'
 ];
-function paperHeader(title, sub) {
+/** الترويسة الموحدة: الاسم الرسمي ← الفرع ← الجوالات، والشعار بالجهة الثانية، ثم اسم المستند بالأخضر وخط أخضر */
+function paperHeader(title, sub, kind) {
   const s = S.settings;
-  return `<div class="ph">
-    <div class="ph-co"><h1>${esc(s.company)}</h1><h2>${esc(s.branchLine)}</h2><p>جوال: ${s.phones.map(esc).join(' ، ')}</p>${s.vatNo ? `<p>الرقم الضريبي: ${esc(s.vatNo)}</p>` : ''}</div>
-    <img class="ph-logo" src="${LOGO}" alt="الشعار">
-  </div><div class="ph-title"><h3>${esc(title)}</h3>${sub ? `<span>${esc(sub)}</span>` : ''}</div>`;
+  const ids = [s.vatNo ? 'الرقم الضريبي: ' + s.vatNo : '', s.crNo ? 'السجل التجاري: ' + s.crNo : ''].filter(Boolean).join(' · ');
+  return `<header class="ph">
+    <div class="ph-co"><h1>${esc(s.company)}</h1><h2>${esc(s.branchLine)}</h2>
+      <p class="ph-ph">جوال: ${s.phones.map(p => `<span class="nw">${esc(p)}</span>`).join(" · ")}</p>
+      <p class="ph-ct">${esc(s.email)} · ${esc(s.social)}${ids ? ' · ' + esc(ids) : ''}</p></div>
+    <div class="ph-lw"><img class="ph-logo" src="${LOGO}" alt="شعار ${esc(s.company)}"></div>
+  </header><div class="ph-rule"><i></i><b></b></div>
+  <div class="ph-title"><div>${kind ? `<small>${esc(kind)}</small>` : ''}<h3>${esc(title)}</h3></div>${sub ? `<span>${esc(sub)}</span>` : ''}</div>`;
 }
 function paperFooter(sigs = [], opts = {}) {
   const u = me();
   const sigHtml = sigs.length ? `<div class="sigs">${sigs.map(sg => `<div class="sig">${sg.img ? `<img src="${esc(sg.img)}" alt="">` : '<div class="sig-blank"></div>'}${sg.stamp ? '<div class="stamp">ختم الشركة</div>' : ''}<b>${esc(sg.role)}</b><span>${esc(sg.name || '')}</span>${sg.at ? `<small>${esc(sg.at)}</small>` : ''}${sg.note ? `<small>${esc(sg.note)}</small>` : ''}</div>`).join('')}</div>` : '';
-  return `${sigHtml}<div class="pf">أُعد بواسطة: ${esc(opts.by || (u ? u.name : ''))} — ${esc(today())} ${esc(nowTime())}<span>${esc(S.settings.email)} · ${esc(S.settings.social)}</span></div>`;
+  return `${sigHtml}<footer class="pf"><span>أُعد بواسطة: <b>${esc(opts.by || (u ? u.name : ''))}</b> — ${esc(today())} ${esc(nowTime())}</span><span>${esc(S.settings.company)} · ${esc(S.settings.branchLine)}</span></footer>`;
 }
 const metaGrid = pairs => `<div class="meta">${pairs.filter(p => p && p[1] !== undefined && p[1] !== '').map(([k, v]) => `<div><span>${esc(k)}</span><b>${esc(v)}</b></div>`).join('')}</div>`;
-function paper(title, body, { sub, sigs, by } = {}) {
-  return `<div class="paper">${paperHeader(title, sub)}<div class="pb">${body}</div>${paperFooter(sigs || [], { by })}</div>`;
+function paper(title, body, { sub, sigs, by, kind } = {}) {
+  return `<div class="paper" data-title="${esc(title)}"><img class="wm" src="${LOGO}" alt="">${paperHeader(title, sub, kind)}<div class="pb">${body}</div>${paperFooter(sigs || [], { by })}</div>`;
 }
 
 /* ---------- عارض المخرجات ---------- */
@@ -50,28 +55,51 @@ function printPaper(p) {
   document.body.appendChild(holder); document.body.classList.add('printing');
   setTimeout(() => { window.print(); setTimeout(() => { holder.remove(); document.body.classList.remove('printing'); }, 300); }, 50);
 }
+/** PDF بمقاس A4: ترويسة مختصرة بالشعار تتكرر في كل صفحة، وتكرار رأس الجدول، وترقيم "صفحة س من ص" */
 async function toPdf(p) {
   if (!window.html2canvas || !window.jspdf) throw new Error('مكتبات PDF غير محمّلة (مجلد vendor)');
   await document.fonts.ready;
-  const clone = p.cloneNode(true); clone.classList.add('pdf-render');
-  const box = document.createElement('div'); box.className = 'pdf-box'; box.appendChild(clone); document.body.appendChild(box);
+  const SC = 2, W = 794;
+  const box = document.createElement('div'); box.className = 'pdf-box'; document.body.appendChild(box);
+  const clone = p.cloneNode(true); clone.classList.add('pdf-render'); box.appendChild(clone);
+  const run = document.createElement('div'); run.className = 'pdf-run';
+  run.innerHTML = `<img src="${LOGO}" alt=""><div><b>${esc(S.settings.company)}</b><span>${esc(S.settings.branchLine)}</span></div><em>${esc(p.dataset.title || '')} — تابع</em>`;
+  box.appendChild(run);
   try {
-    const canvas = await html2canvas(clone, { scale: 2, backgroundColor: '#ffffff', useCORS: false, logging: false, windowWidth: 794 });
-    const pdf = new jspdf.jsPDF({ unit: 'mm', format: 'a4', orientation: 'portrait' });
-    const pw = 210, ph = 297, margin = 0;
-    const pxPerMm = canvas.width / pw, pagePx = Math.floor(ph * pxPerMm);
-    // تجنب قطع السطور: ابحث عن حدود صفوف الجداول
-    const rowsY = $$('tr, .sigs, .meta, .terms', clone).map(el => (el.getBoundingClientRect().bottom - clone.getBoundingClientRect().top) * 2);
-    let y = 0, page = 0;
-    while (y < canvas.height - 2) {
-      let end = Math.min(canvas.height, y + pagePx);
-      if (end < canvas.height) { const cut = rowsY.filter(b => b > y + pagePx * 0.6 && b <= end).pop(); if (cut) end = Math.floor(cut); }
-      const slice = document.createElement('canvas'); slice.width = canvas.width; slice.height = end - y;
-      const sctx = slice.getContext('2d'); sctx.fillStyle = '#fff'; sctx.fillRect(0, 0, slice.width, slice.height); sctx.drawImage(canvas, 0, y, canvas.width, end - y, 0, 0, canvas.width, end - y);
-      if (page) pdf.addPage();
-      pdf.addImage(slice.toDataURL('image/jpeg', 0.92), 'JPEG', margin, margin, pw, (end - y) / pxPerMm);
-      y = end; page++;
+    const canvas = await html2canvas(clone, { scale: SC, backgroundColor: '#ffffff', logging: false, windowWidth: W });
+    const runCv = await html2canvas(run, { scale: SC, backgroundColor: '#ffffff', logging: false, windowWidth: W });
+    const pdf = new jspdf.jsPDF({ unit: 'mm', format: 'a4', orientation: 'portrait', compress: true });
+    const pw = 210, ph = 297, k = canvas.width / pw;
+    const footPx = Math.round(12 * k), runPx = runCv.height, botPad = Math.round(6 * k);
+    const top0 = clone.getBoundingClientRect().top;
+    const pos = el => { const r = el.getBoundingClientRect(); return { t: (r.top - top0) * SC, b: (r.bottom - top0) * SC }; };
+    const cuts = $$('tr, .sigs, .meta, .terms, .kpis, .totals, .field-row, .rnote, h4, p', clone).map(el => pos(el).b);
+    const tables = $$('table', clone).map(t => { const th = t.tHead; return { ...pos(t), head: th ? pos(th) : null }; });
+    const pages = []; let y = 0;
+    while (y < canvas.height - 4) {
+      const first = !pages.length;
+      const tb = first ? null : tables.find(t => t.head && y > t.head.b + 1 && y < t.b - 2);
+      const headH = tb ? Math.round(tb.head.b - tb.head.t) : 0;
+      const avail = Math.round(ph * k) - footPx - botPad - (first ? 0 : runPx + headH);
+      let end = Math.min(canvas.height, y + avail);
+      if (end < canvas.height) { const c = cuts.filter(b => b > y + avail * 0.55 && b <= end).pop(); if (c) end = Math.floor(c); }
+      pages.push({ y, end, tb, headH }); y = end;
     }
+    const n = pages.length;
+    pages.forEach((pg, i) => {
+      const cv = document.createElement('canvas'); cv.width = canvas.width; cv.height = Math.round(ph * k);
+      const x = cv.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, cv.width, cv.height);
+      let dy = 0;
+      if (i) { x.drawImage(runCv, 0, 0); dy = runPx; if (pg.tb) { x.drawImage(canvas, 0, pg.tb.head.t, canvas.width, pg.headH, 0, dy, canvas.width, pg.headH); dy += pg.headH; } }
+      x.drawImage(canvas, 0, pg.y, canvas.width, pg.end - pg.y, 0, dy, canvas.width, pg.end - pg.y);
+      const fy = cv.height - footPx; x.fillStyle = '#07740b'; x.fillRect(38 * SC, fy, canvas.width - 76 * SC, 2 * SC);
+      x.fillStyle = '#b8963e'; x.fillRect(38 * SC, fy + 3 * SC, canvas.width - 76 * SC, 1 * SC);
+      x.font = `${11 * SC}px 'IBM Plex Sans Arabic', Tahoma, sans-serif`; x.fillStyle = '#555'; x.textBaseline = 'middle'; x.direction = 'rtl';
+      x.textAlign = 'right'; x.fillText(S.settings.company + ' · ' + S.settings.branchLine + ' · ' + S.settings.phones[0], canvas.width - 38 * SC, fy + 14 * SC);
+      x.textAlign = 'left'; x.fillText('صفحة ' + (i + 1) + ' من ' + n, 38 * SC, fy + 14 * SC);
+      if (i) pdf.addPage();
+      pdf.addImage(cv.toDataURL('image/jpeg', 0.9), 'JPEG', 0, 0, pw, ph, undefined, 'FAST');
+    });
     return pdf.output('blob');
   } finally { box.remove(); }
 }
@@ -92,14 +120,16 @@ function tableToAoa(t) {
 function toExcel(p, name, title) {
   if (!window.XLSX) throw new Error('مكتبة Excel غير محمّلة (مجلد vendor)');
   const tables = $$('table', p).filter(t => !t.closest('.ph'));
-  const aoa = [[S.settings.company], [S.settings.branchLine], [title], []];
+  const aoa = [[S.settings.company], [S.settings.branchLine], ['جوال: ' + S.settings.phones.join(' ، ') + ' · ' + S.settings.email], [title], ['أُعد بواسطة: ' + ((me() || {}).name || '') + ' — ' + today() + ' ' + nowTime()], []];
   $$('.meta > div', p).forEach(d => aoa.push([d.children[0].innerText, d.children[1].innerText]));
   if ($$('.meta > div', p).length) aoa.push([]);
   $$('.kpi', p).forEach(k => aoa.push([k.children[0].innerText, k.children[1].innerText]));
   tables.forEach((t, i) => { if (i || $$('.kpi', p).length) aoa.push([]); aoa.push(...tableToAoa(t)); });
   if (!tables.length) $$('.pb p, .pb .field-row', p).forEach(x => aoa.push([x.innerText]));
   const ws = XLSX.utils.aoa_to_sheet(aoa);
-  ws['!cols'] = Array.from({ length: Math.max(...aoa.map(r => r.length)) }, () => ({ wch: 18 }));
+  const nc = Math.max(2, ...aoa.map(r => r.length));
+  ws['!cols'] = Array.from({ length: nc }, () => ({ wch: 18 }));
+  ws['!merges'] = [0, 1, 2, 3, 4].map(r => ({ s: { r, c: 0 }, e: { r, c: nc - 1 } }));
   const wb = XLSX.utils.book_new(); wb.Workbook = { Views: [{ RTL: true }] };
   XLSX.utils.book_append_sheet(wb, ws, 'تقرير');
   XLSX.writeFile(wb, name + '.xlsx');

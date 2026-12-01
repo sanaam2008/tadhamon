@@ -104,15 +104,19 @@ select[multiple]{min-height:80px}
 .filters{margin:10px 0}
 .doc-preview{overflow-x:auto;background:#eef0ee}.doc-preview .paper{margin:0 auto;box-shadow:0 4px 20px rgba(0,0,0,.08)}
 /* المستند الورقي A4 */
-.paper{background:#fff;width:794px;max-width:100%;min-height:400px;padding:34px 38px;color:#1a1a1a;font-size:13px;direction:rtl}
-.ph{display:flex;justify-content:space-between;align-items:center;gap:16px}
-.ph-co h1{font-size:19px;margin:0;color:#14532d}.ph-co h2{font-size:14px;margin:0 0 4px;font-weight:500}.ph-co p{margin:0;font-size:12px;color:#444}
-.ph-logo{width:84px;height:84px;object-fit:contain}
-.ph-title{border-bottom:3px solid var(--g);margin:14px 0 14px;padding-bottom:6px;display:flex;justify-content:space-between;align-items:baseline}
-.ph-title h3{margin:0;color:var(--g);font-size:20px}.ph-title span{color:#555}
+.paper{position:relative;overflow:hidden;background:#fff;width:794px;max-width:100%;min-height:400px;padding:30px 38px 28px;color:#1a1a1a;font-size:13px;direction:rtl}
+.paper>*{position:relative}.paper>.wm{position:absolute;top:50%;left:50%;width:420px;height:420px;margin:-160px 0 0 -210px;opacity:.035;pointer-events:none;z-index:0}
+.ph{display:flex;justify-content:space-between;align-items:center;gap:18px}
+.ph-co h1{font-size:21px;margin:0;color:var(--g);font-weight:700;line-height:1.35}.ph-co h2{font-size:14.5px;margin:1px 0 6px;font-weight:500;color:#2b2b2b}
+.ph-co p{margin:0;font-size:11.5px;color:#4a4a4a;line-height:1.7}.ph-co .ph-ph{font-weight:500;color:#2b2b2b}
+.ph-lw{flex-shrink:0;padding:4px;border-radius:50%;background:#fff;box-shadow:0 0 0 1px #e3ece3}
+.ph-logo{width:92px;height:92px;object-fit:contain;display:block}
+.ph-rule{margin:12px 0 0}.ph-rule i{display:block;height:3px;background:var(--g)}.ph-rule b{display:block;height:1px;background:var(--gold);margin-top:2px}
+.ph-title{margin:14px 0 14px;display:flex;justify-content:space-between;align-items:flex-end;gap:12px;flex-wrap:wrap;border-bottom:1px solid #e3ece3;padding-bottom:8px}
+.ph-title small{display:block;font-size:11px;color:var(--gold);letter-spacing:.04em}.ph-title h3{margin:0;color:var(--g);font-size:21px;line-height:1.3}.ph-title span{color:#555;font-size:12px;background:#f3f8f3;border:1px solid #dfeadf;border-radius:20px;padding:2px 12px}
 .meta{display:grid;grid-template-columns:repeat(3,1fr);gap:6px 14px;margin-bottom:12px;background:#f6f9f7;border:1px solid #e1eae4;border-radius:6px;padding:8px 10px}
 .meta div{display:flex;gap:6px;font-size:12.5px}.meta span{color:#666}.meta span::after{content:':'}
-.paper .tbl{font-size:12.5px}.paper .tbl th{background:#e7f2ea}
+.paper .tbl{font-size:12px}.paper .tbl th{background:var(--g);color:#fff;border-bottom:0;padding:7px 8px}.paper .tbl tbody tr:nth-child(even) td{background:#f7faf7}.paper .tbl tfoot td{background:#eaf3ea;border-top:2px solid var(--g)}.paper .kpis{grid-template-columns:repeat(auto-fill,minmax(150px,1fr))}.paper .kpi{padding:8px 10px;border-radius:6px}.paper .kpi b{font-size:15px}
 .paper .tbl-wrap{overflow:visible}
 .fgrid{display:grid;grid-template-columns:1fr 1fr;gap:6px 16px;margin-bottom:12px}
 .field-row{display:flex;gap:8px;border-bottom:1px dotted #ccc;padding:5px 0}.field-row span{color:#555;min-width:110px}.field-row.wide{grid-column:1/-1}
@@ -122,7 +126,7 @@ select[multiple]{min-height:80px}
 .sigs{display:flex;gap:12px;margin-top:86px;flex-wrap:wrap;page-break-inside:avoid}.sig{flex:1;min-width:120px;text-align:center;border-top:1px solid #999;padding-top:4px;position:relative}
 .sig img{max-height:56px;max-width:150px;display:block;margin:-62px auto 4px}.sig-blank{height:0}.sig b{display:block;font-size:12.5px}.sig span,.sig small{display:block;font-size:11px;color:#555}
 .stamp{position:absolute;top:-70px;left:10px;width:74px;height:74px;border:2px dashed #b8c9bd;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:10px;color:#9fb3a5;transform:rotate(-12deg)}
-.pf{margin-top:24px;border-top:1px solid #ddd;padding-top:6px;font-size:11px;color:#666;display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.pf{margin-top:22px;border-top:1px solid #e3ece3;padding-top:7px;font-size:10.5px;color:#666;display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap}.pf b{color:#333}
 /* العارض */
 .viewer{position:fixed;inset:0;background:#d9dfdb;z-index:150;display:flex;flex-direction:column}
 .viewer-bar{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 12px;background:#12301e;color:#fff;flex-wrap:wrap}
@@ -131,6 +135,7 @@ select[multiple]{min-height:80px}
 body.has-viewer{overflow:hidden}
 .pdf-box{position:fixed;top:0;left:-10000px;width:794px;background:#fff}
 .pdf-render{width:794px!important;max-width:none!important;box-shadow:none!important}
+.pdf-run{width:794px;padding:16px 38px 8px;display:flex;align-items:center;gap:12px;background:#fff;border-bottom:2px solid var(--g);font-family:'IBM Plex Sans Arabic',Tahoma,sans-serif}.pdf-run img{width:44px;height:44px}.pdf-run div{display:flex;flex-direction:column;line-height:1.35}.pdf-run b{color:var(--g);font-size:14px}.pdf-run span{font-size:11px;color:#555}.pdf-run em{margin-right:auto;font-style:normal;font-size:12px;color:#555}
 #print-root{display:none}
 @page{size:A4;margin:10mm}
 @media print{
@@ -158,3 +163,14 @@ body.has-viewer{overflow:hidden}
   .kpi b{font-size:16px}
 }
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+/* فهرس التقارير */
+.rcat h3{display:flex;align-items:center;gap:8px}.rcat h3 i{font-style:normal}
+.rlist{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:6px}
+.rlist a{display:flex;align-items:center;gap:10px;padding:8px 10px;border:1px solid var(--line);border-radius:8px;text-decoration:none;color:var(--ink);background:#fff}
+.rlist a:hover{border-color:var(--g2);background:var(--gl)}
+.rlist code{font-family:inherit;font-size:11.5px;color:var(--g);background:var(--gl);border-radius:5px;padding:1px 7px;direction:ltr;flex-shrink:0}
+.rlist span{flex:1}.rlist em{font-style:normal;color:var(--gold);font-size:10px}
+.report-paper{padding:18px;border-radius:var(--r)}
+.reports .rsel .toolbar input[type=search]{max-width:240px}
+@media (max-width:900px){.report-paper{padding:6px}}
+.nw{white-space:nowrap}

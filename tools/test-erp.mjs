@@ -50,7 +50,7 @@ for (const h of docIds) { const b = errors.length; await page.evaluate(h => { lo
 ok('فتح كل المستندات (' + docIds.length + ')', docErr === 0);
 // كل التقارير
 const reps = await page.evaluate(() => REPORTS.map(r => r.id));
-ok('عدد التقارير = 127', reps.length === 127, String(reps.length));
+ok('عدد التقارير ≥ 240', reps.length >= 240, String(reps.length));
 let repErr = 0;
 for (const id of reps) {
   const b = errors.length;
@@ -138,6 +138,17 @@ ok('استيراد Excel: أصناف/عملاء/موردون/موظفون', xl.p
 ok('استيراد Excel: رصيد مخزون بالرولات (ورفض سطر أطواله لا تساوي الكمية)', xl.stock === 55 && xl.rolls === 2);
 ok('استيراد Excel: أرصدة الحسابات الافتتاحية', xl.cust === 2500 && xl.supp === 4000 && !!xl.je);
 await bal('بعد استيراد Excel');
+const integ = await page.evaluate(() => REPORTS.find(x => x.id === 'acc-integrity').run({ from: '', to: today(), b: '' }).rows.filter(r => !r.s.startsWith('✔')).map(r => r.k + ' ' + r.d));
+ok('فحص سلامة النظام المحاسبي (8 فحوص)', !integ.length, integ.join(' | '));
+// تقرير طويل متعدد الصفحات: ترويسة متكررة + رأس الجدول + ترقيم
+await page.evaluate(() => { location.hash = '#/reports?r=acc-journal&from=2000-01-01'; }); await page.waitForSelector('#r-out');
+ok('التقرير على الشاشة بالترويسة والشعار', await page.evaluate(() => !!document.querySelector('.report-paper .ph-logo') && document.querySelector('.report-paper .ph-co h1').textContent.includes('التضامن')));
+await page.click('#r-out'); await page.waitForSelector('.viewer');
+const [lp] = await Promise.all([page.waitForEvent('download', { timeout: 60000 }), page.click('.viewer [data-a=pdf]')]);
+const lpp = path.join(OUT, 'journal-multipage.pdf'); await lp.saveAs(lpp);
+const pagesN = (fs.readFileSync(lpp, 'latin1').match(/\/Type\s*\/Page[^s]/g) || []).length;
+ok('PDF متعدد الصفحات', pagesN > 1, pagesN + ' صفحة');
+await page.click('.viewer [data-a=close]');
 
 // نقطة البيع عبر الواجهة
 await page.evaluate(() => { location.hash = '#/pos'; }); await page.waitForSelector('.pos-it');

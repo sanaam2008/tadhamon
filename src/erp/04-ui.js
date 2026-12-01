@@ -67,7 +67,7 @@ function fmtCell(v, f) {
     case 'pct': return pct(v);
     case 'date': return esc(v);
     case 'html': return v;
-    default: return esc(v);
+    default: { const t = esc(v); return /^(\d{4}-\d{2}(-\d{2})?( \d{2}:\d{2})?|[A-Z]{1,4}\d{0,2}-\d{2,6}(-[A-Z0-9]+)?)$/.test(String(v)) ? `<span class="nw">${t}</span>` : t; }
   }
 }
 /** cols: [{k, t, f, w}] ; rows: objects ; opts: {total:{k:val}, onRow, empty} */
