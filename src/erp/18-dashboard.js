@@ -70,17 +70,24 @@ route('home', () => {
     ks.push(dkpi('مجمل الربح', money(is.gross), { d: delta(is.gross, ip.gross), s: 'الهامش ' + pct(is.margin) }), dkpi('صافي الربح', money(is.net), { d: delta(is.net, ip.net), cls: is.net >= 0 ? 'ok' : 'bad' }), dkpi('قيمة المخزون (تكلفة)', money(stockV), { href: '#/reports' }));
   }
   h += `<div class="kpis dash-k">${ks.join('')}</div>`;
+  const P6 = dashProfile(u.role);
+  try { h += roleCard(u, B, R0); } catch (e) { console.warn(e); }
   // منحنى المبيعات اليومي
+  if (P6.sales) {
   const days = Math.max(14, Math.min(R0.n, 92)), d0 = addDays(t, -(days - 1));
   const daily = (f) => { const m = {}; for (const d of docsOf('inv', d => live(d) && d.date >= f && d.date <= addDays(f, days - 1) && inBr(d))) m[d.date] = (m[d.date] || 0) + docTotals(d).total; for (const d of docsOf('sret', d => live(d) && d.date >= f && d.date <= addDays(f, days - 1) && inBr(d))) m[d.date] = (m[d.date] || 0) - docTotals(d).total; return Array.from({ length: days }, (_, i) => r2(m[addDays(f, i)] || 0)); };
   const sc = daily(d0), sp = daily(addDays(d0, -days));
   h += `<div class="card"><div class="ch-h"><h3>المبيعات اليومية — آخر ${days} يوم</h3><span class="lg"><i class="cur"></i>الفترة الحالية <i class="prev"></i>الفترة السابقة</span></div>${dashLine(sc, sp, Array.from({ length: days }, (_, i) => addDays(d0, i).slice(5)))}</div>`;
+  }
   // الفروع والأقسام
+  if (P6.branches) {
   const byBr = bs.map(b => ({ k: b.name, id: b.id, v: r2(sum(docsOf('inv', d => live(d) && d.branch === b.id && d.date >= R0.from && d.date <= R0.to), d => docTotals(d).total)) })).filter(r => r.v).sort(by(r => r.v, true));
   const dm = {}; for (const d of invs) for (const l of d.lines || []) { const it = item(l.itemId); const k = (it && it.dept) || 'أخرى'; dm[k] = (dm[k] || 0) + lineTotal(l); }
   const byDept = Object.entries(dm).map(([k, v]) => ({ k, v: r2(v) })).sort(by(r => r.v, true)).slice(0, 8);
   h += `<div class="grid2"><div class="card"><h3>المبيعات حسب الفرع</h3>${dashBars(byBr, { link: r => '#/home?p=' + per + '&b=' + r.id })}</div><div class="card"><h3>المبيعات حسب القسم <small class="muted">قبل الضريبة</small></h3>${dashBars(byDept)}</div></div>`;
+  }
   // الأرباح الشهرية + أعمار الذمم
+  if (P6.finance) {
   const row2 = [];
   if (cost) {
     const ms = Array.from({ length: 12 }, (_, i) => { const d = new Date(t.slice(0, 7) + '-01'); d.setMonth(d.getMonth() - (11 - i)); return d.toISOString().slice(0, 7); });
@@ -90,7 +97,9 @@ route('home', () => {
   const ag = agingRows('c', { b: B }), agT = ['cur', 'b30', 'b60', 'b90', 'b90p'].map((k, i) => ({ k: ['غير مستحق', '١-٣٠', '٣١-٦٠', '٦١-٩٠', '+٩٠'][i], v: r2(sum(ag, k)), cls: ['', '', 'mid', 'hot', 'hot'][i] }));
   row2.push(`<div class="card"><h3>أعمار ذمم العملاء <small class="muted">بالأيام</small></h3>${dashBars(agT, { link: () => '#/reports?r=acc-aging-c', fmt: money })}${ag.length ? `<p class="small muted">أعلى مدين: ${esc(ag[0].name || '')} — ${money(ag[0].t)}</p>` : ''}</div>`);
   h += `<div class="grid2">${row2.join('')}</div>`;
+  }
   // المخزون والملصقات والجرد
+  if (P6.stock) {
   const low = S.items.filter(i => isStock(i) && num(i.minQty) > 0).map(i => ({ i, q: stockQty(i.id, B || undefined) })).filter(x => x.q < num(x.i.minQty)).slice(0, 8);
   const needCard = S.items.filter(i => i.priceChangedAt && (!i.labelPrintedAt || i.labelPrintedAt < i.priceChangedAt)).length;
   const openCounts = (S.counts || []).filter(c => !['posted', 'cancelled'].includes(c.status) && (!B || c.branch === B)).length;
@@ -98,11 +107,14 @@ route('home', () => {
   h += `<div class="grid2"><div class="card"><h3>أصناف تحت الحد الأدنى</h3>${table([{ k: 'c', t: 'الصنف', v: x => x.i.code + ' ' + x.i.name }, { k: 'q', t: 'الرصيد', f: 'num' }, { k: 'm', t: 'الحد', f: 'num', v: x => x.i.minQty }], low, { empty: 'كل الأصناف فوق الحد الأدنى 👍' })}</div>
     <div class="card"><h3>الباركود والجرد</h3><div class="kpis mini">${dkpi('بطاقات سعر تحتاج طباعة', needCard, { cls: needCard ? 'warn' : 'ok', href: '#/labels?t=price&chg=1' })}${dkpi('جلسات جرد مفتوحة', openCounts, { cls: openCounts ? 'warn' : '', href: '#/count' })}${dkpi('أصناف بباركود داخلي تلقائي', noBc, { s: 'EAN-13 يبدأ بـ20' })}</div>
     <div class="toolbar"><a class="btn sm" href="#/labels">🏷 الملصقات وبطاقات السعر</a><a class="btn sm" href="#/count">📋 الجرد</a><a class="btn sm" href="#/pos">🛒 نقطة البيع</a></div></div></div>`;
+  }
   // العملاء المحتملون + التركيبات
+  if (P6.leads) {
   const ld = S.leads.filter(l => !B || !l.branch || l.branch === B);
   const funnel = (typeof LEAD_STAGES !== 'undefined' ? LEAD_STAGES : []).map(s => ({ k: s, v: ld.filter(l => l.stage === s).length, cls: s === 'خاسر' ? 'hot' : s === 'مكسوب' ? 'ok' : '' }));
   const inst = S.installs.filter(i => i.date >= t && ['مجدول', 'جاري'].includes(i.status) && (!B || !i.branch || i.branch === B)).sort(by(i => i.date)).slice(0, 6);
   h += `<div class="grid2"><div class="card"><h3>مسار العملاء المحتملين</h3>${dashBars(funnel, { fmt: v => String(v), link: () => '#/leads' })}</div><div class="card"><h3>التركيبات القادمة</h3>${table([{ k: 'date', t: 'التاريخ' }, { k: 'period', t: 'الفترة' }, { k: 'customer', t: 'العميل', v: i => (cust(i.customerId) || {}).name || i.customerName }, { k: 'status', t: 'الحالة' }], inst, { empty: 'لا توجد تركيبات مجدولة' })}</div></div>`;
+  }
   // الموافقات والتنبيهات
   let alerts = [];
   if (['owner', 'gm', 'accountant', 'branch_manager'].includes(u.role)) { try { alerts = REPORTS.find(r => r.id === 'd-alerts').run({}).rows.filter(r => r.type !== 'النسخة الاحتياطية').slice(0, 8); } catch (e) { console.warn(e); } }

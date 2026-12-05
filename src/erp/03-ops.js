@@ -138,6 +138,10 @@ function validateStockOut(d, branch) {
       if (!l.rollId) { errs.push('اختر الرول للصنف ' + it.name); continue; }
       const r = roll(l.rollId);
       if (!r || r.branch !== branch) { errs.push('الرول غير موجود في هذا الفرع: ' + it.name); continue; }
+      if (d.type !== 'adj') {
+        if (r.damaged) errs.push('الرول ' + r.no + ' معلّم تالف — صرفه بتسوية «تالف»');
+        else if (resActive(r) && r.res.partner !== d.partner) errs.push('الرول ' + r.no + ' محجوز للعميل ' + partyName(r.res.partner) + ' حتى ' + r.res.until + (r.res.soNo ? ' (' + r.res.soNo + ')' : ''));
+      }
       perRoll[l.rollId] = (perRoll[l.rollId] || 0) + q;
     }
   }
@@ -150,6 +154,7 @@ function validateStockOut(d, branch) {
     if (q > rem + 0.0001) errs.push('الرول ' + r.no + ' متبقٍ منه ' + fmtQ(rem) + ' م فقط ولا يكفي المطلوب ' + fmtQ(q) + ' م (منع تكرار الرول بما يتجاوز طوله)');
     else { const left = r3(rem - q); if (left > 0.0001 && left < S.settings.minCut) warns.push('الرول ' + r.no + ' سيبقى منه ' + fmtQ(left) + ' م (أقل من ' + S.settings.minCut + ' م)'); }
   }
+  for (const x of lotMix(d.lines)) warns.push('الصنف ' + x.item.name + ' من تشغيلات مختلفة (' + x.lots.join('، ') + ') — ممكن يختلف اللون');
   return { errs, warns };
 }
 function stockOut(d, branch, sign = -1, projectId) {
@@ -167,7 +172,7 @@ const cogsOf = d => r2(sum(d.lines, l => { const it = item(l.itemId); return isS
 /** ترحيل ذرّي: أي خطأ في المنتصف يرجّع كل شيء (قيود، حركات، رولات، ترقيم، تكلفة) */
 function postDoc(d, opts = {}) {
   const snap = { j: S.journals.length, m: S.moves.length, r: S.rolls.length, dc: S.docs.length, seq: { ...S.seq }, cost: S.items.map(i => [i, i.cost, i.lastCost]), no: d.no, st: d.status, je: (d.jeIds || []).slice(), mv: (d.moveIds || []).slice() };
-  try { return postDocInner(d, opts); }
+  try { const res = postDocInner(d, opts); afterPostRolls(d); return res; }
   catch (e) {
     S.journals.length = snap.j; S.moves.length = snap.m; S.rolls.length = snap.r; S.docs.length = snap.dc; S.seq = snap.seq;
     for (const [i, c, lc] of snap.cost) { i.cost = c; i.lastCost = lc; }
@@ -262,7 +267,7 @@ function postDocInner(d, opts = {}) {
         l.rollIds = [];
         for (const len of lens) {
           const r = isRollItem(it) ? newRoll(it.id, d.branch, len) : null;
-          if (r) l.rollIds.push(r.id);
+          if (r) { l.rollIds.push(r.id); if (l.lot) r.lot = String(l.lot).trim(); if (l.loc && hasBins(d.branch)) setRollLoc(r, l.loc); }
           d.moveIds.push(addMove({ date: d.date, itemId: it.id, branch: d.branch, qty: len, cost, rollId: r ? r.id : '', refType: d.type, refId: d.id, refNo: ref }).id);
         }
         l.cost = cost; val += q * cost;
@@ -299,7 +304,7 @@ function postDocInner(d, opts = {}) {
         if (isStock(it)) {
           const q = num(l.qty); updateAvgCost(it.id, q, num(l.price));
           const lens = isRollItem(it) ? parseRolls(l.rolls, q) : [q];
-          for (const len of lens) { const r = isRollItem(it) ? newRoll(it.id, d.branch, len) : null; d.moveIds.push(addMove({ date: d.date, itemId: it.id, branch: d.branch, qty: len, cost: num(l.price), rollId: r ? r.id : '', refType: 'bill', refId: d.id, refNo: ref }).id); }
+          for (const len of lens) { const r = isRollItem(it) ? newRoll(it.id, d.branch, len) : null; if (r && l.lot) r.lot = String(l.lot).trim(); d.moveIds.push(addMove({ date: d.date, itemId: it.id, branch: d.branch, qty: len, cost: num(l.price), rollId: r ? r.id : '', refType: 'bill', refId: d.id, refNo: ref }).id); }
         }
         if (isStock(it)) { directVal += lineTotal(l); dInv.push([DL(it.dept, 'inv'), lineTotal(l)]); } else directExp += lineTotal(l);
       }
@@ -337,7 +342,7 @@ function postDocInner(d, opts = {}) {
     case 'adj': {
       if (!d.reason) throw new Error('اختر سبب التسوية');
       const outs = d.lines.filter(l => num(l.qty) < 0).map(l => ({ ...l, qty: -num(l.qty) }));
-      if (outs.length) { const v = validateStockOut({ lines: outs }, d.branch); if (v.errs.length) throw new Error(v.errs.join('\n')); }
+      if (outs.length) { const v = validateStockOut({ lines: outs, type: 'adj' }, d.branch); if (v.errs.length) throw new Error(v.errs.join('\n')); }
       let val = 0;
       for (const l of d.lines) {
         const it = item(l.itemId); if (!isStock(it)) continue;
@@ -414,8 +419,8 @@ function receiveTransfer(d) {
     if (l.rollId) {
       const r = roll(l.rollId);
       const remAtSource = rollRemaining(l.rollId);
-      if (remAtSource <= 0.0001 && r) { r.branch = d.toBranch; d.moveIds.push(addMove({ date: today(), itemId: it.id, branch: d.toBranch, qty: num(l.qty), cost: l.cost, rollId: r.id, refType: 'trf', refId: d.id, refNo: d.no }).id); l.toRoll = r.id; }
-      else { const nr = newRoll(it.id, d.toBranch, num(l.qty), (r ? r.no : 'R') + '-T'); d.moveIds.push(addMove({ date: today(), itemId: it.id, branch: d.toBranch, qty: num(l.qty), cost: l.cost, rollId: nr.id, refType: 'trf', refId: d.id, refNo: d.no }).id); l.toRoll = nr.id; }
+      if (remAtSource <= 0.0001 && r) { r.branch = d.toBranch; r.loc = ''; d.moveIds.push(addMove({ date: today(), itemId: it.id, branch: d.toBranch, qty: num(l.qty), cost: l.cost, rollId: r.id, refType: 'trf', refId: d.id, refNo: d.no }).id); l.toRoll = r.id; }
+      else { const nr = newRoll(it.id, d.toBranch, num(l.qty), (r ? r.no : 'R') + '-T'); if (r && r.lot) nr.lot = r.lot; d.moveIds.push(addMove({ date: today(), itemId: it.id, branch: d.toBranch, qty: num(l.qty), cost: l.cost, rollId: nr.id, refType: 'trf', refId: d.id, refNo: d.no }).id); l.toRoll = nr.id; }
     } else d.moveIds.push(addMove({ date: today(), itemId: it.id, branch: d.toBranch, qty: num(l.qty), cost: l.cost, refType: 'trf', refId: d.id, refNo: d.no }).id);
   }
   if (d.transitJe) {
@@ -435,6 +440,7 @@ function downstream(d) {
 }
 function cancelDoc(d, reason) {
   if (d.status === 'cancelled') return;
+  if (d.type === 'so') for (const r of S.rolls) if (r.res && r.res.soId === d.id) releaseRoll(r, 'إلغاء ' + d.no);
   const ds = downstream(d).filter(x => x.id !== d.autoRv && x.id !== d.autoPv);
   if (ds.length) throw new Error('لا يمكن الإلغاء: يوجد مستندات مرتبطة (' + ds.map(x => x.no).join('، ') + ')');
   if (d.autoRv) { const rv = doc(d.autoRv); if (rv && rv.status !== 'cancelled') cancelDoc(rv, 'إلغاء تلقائي مع ' + d.no); }

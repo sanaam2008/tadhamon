@@ -23,7 +23,7 @@ function newDoc(type, srcId) {
       d.lines = remainingLines(src, type).map(l => ({ ...l, rollId: type === 'pret' && src.type === 'bill' ? '' : (STOCK_OUT.includes(type) ? '' : l.rollId), rolls: '' }));
       if (type === 'inv') { d.method = 'credit'; d.paid = 0; }
       if (type === 'pret') d.lines.forEach(l => l.rollId = '');
-      if (STOCK_OUT.includes(type) && type !== 'inv') d.lines = autoRolls(d.lines, d.branch);
+      if (STOCK_OUT.includes(type) && type !== 'inv') d.lines = autoRolls(d.lines, d.branch, d.partner);
       if (type === 'sret') d.lines.forEach(l => l.rollId = '');
     }
     if (type === 'quote' || type === 'so') d.discount = src.discount;
@@ -33,15 +33,16 @@ function newDoc(type, srcId) {
   return d;
 }
 /** توزيع تلقائي على الرولات (وتقسيم السطر إذا ما كفى رول واحد) */
-function autoRolls(lines, branch) {
+function autoRolls(lines, branch, partner) {
   const used = {}, out = [];
   for (const l of lines) {
     const it = item(l.itemId);
     if (!isRollItem(it) || l.rollId) { out.push(l); if (l.rollId) used[l.rollId] = (used[l.rollId] || 0) + num(l.qty); continue; }
     let need = num(l.qty);
-    const s = suggestRoll(it.id, branch, need, used);
+    const lot = docLot(out, it.id, -1);
+    const s = suggestRoll(it.id, branch, need, used, { lot, partner });
     if (s) { out.push({ ...l, rollId: s.roll.id }); used[s.roll.id] = (used[s.roll.id] || 0) + need; continue; }
-    const rs = rollsOf(it.id, branch).map(r => ({ ...r, rem: r3(r.rem - (used[r.id] || 0)) })).filter(r => r.rem > 0).sort(by(r => r.rem, true));
+    const rs = rollsOf(it.id, branch).filter(r => rollFree(r, partner)).map(r => ({ ...r, rem: r3(r.rem - (used[r.id] || 0)) })).filter(r => r.rem > 0).sort((a, b) => (b.lot === lot) - (a.lot === lot) || b.rem - a.rem);
     for (const r of rs) { if (need <= 0) break; const q = r3(Math.min(need, r.rem)); out.push({ ...l, rollId: r.id, qty: q }); used[r.id] = (used[r.id] || 0) + q; need = r3(need - q); }
     if (need > 0) out.push({ ...l, qty: need, rollId: '' });
   }
@@ -68,10 +69,12 @@ function viewDoc(d) {
   if (d.type === 'so' && rem('dn')) acts.push(['dn', 'تسليم البضاعة', 'primary']);
   if (d.type === 'dn' && rem('inv')) acts.push(['inv', 'إصدار الفاتورة', 'primary']);
   if (d.type === 'inv' && L) { if (invDue(d) > 0.004) acts.push(['rv', 'سند قبض']); if (rem('sret')) acts.push(['sret', 'مرتجع']); }
+  if (d.type === 'so' && L && rem('dn') && d.lines.some(l => isRollItem(item(l.itemId)))) acts.push(['reserve', '🔒 حجز الرولات']);
   if (['so', 'inv'].includes(d.type) && L) acts.push(['install', 'جدولة تركيب']);
   if (d.type === 'po' && d.status === 'waiting') acts.push(['approve', 'اعتماد أمر الشراء', 'primary']);
   if (d.type === 'po' && d.status === 'confirmed' && rem('grn')) acts.push(['grn', 'استلام البضاعة', 'primary']);
   if (['grn', 'ob', 'bill'].includes(d.type) && L && d.lines.some(l => (l.rollIds || []).length)) acts.push(['labels', '🏷 ملصقات الرولات']);
+  if (d.type === 'grn' && L && canCost()) acts.push(['landed', '📦 تكاليف إضافية (شحن/جمارك)']);
   if (d.type === 'grn' && L) { if (rem('bill')) acts.push(['bill', 'فاتورة المورد', 'primary']); if (rem('pret')) acts.push(['pret', 'مرتجع للمورد']); }
   if (d.type === 'bill' && L) { if (billDue(d) > 0.004) acts.push(['pv', 'سند صرف']); if (rem('pret')) acts.push(['pret', 'مرتجع للمورد']); }
   if (d.type === 'trf' && d.status === 'sent') acts.push(['receive', 'استلام التحويل', 'primary']);
@@ -95,6 +98,8 @@ async function docAction(d, a) {
     if (['so', 'dn', 'inv', 'sret', 'grn', 'bill', 'pret'].includes(a)) return go(`#/doc/${a}/new?from=${d.id}`);
     if (a === 'rv' || a === 'pv') return go(`#/doc/${a}/new?from=${d.id}`);
     if (a === 'install') return go(`#/installs?new=1&ref=${d.id}`);
+    if (a === 'landed') { if (await landedDialog(d)) viewDoc(d); return; }
+    if (a === 'reserve') { const r = reserveForSO(d); commit(); toast('حُجز ' + r.n + ' رول للعميل' + (r.miss.length ? ' — ما يكفي: ' + r.miss.join('، ') : ''), r.miss.length ? 'warn' : 'ok'); return viewDoc(d); }
     if (a === 'labels') return openLabels('roll', d.lines.flatMap(l => (l.rollIds || []).map(id => ({ item: item(l.itemId), roll: roll(id), qty: 1 }))).filter(x => x.roll));
     if (a === 'approve') {
       const u = await managerPin('اعتماد أمر شراء فوق ' + money(S.settings.poApproval), x => ['owner', 'gm'].includes(x.role)); if (!u) return;
@@ -154,7 +159,7 @@ function editDoc(type, W) {
     if (sale && type !== 'sret' && typeof applyPricing === 'function') applyPricing(W);
     const out = STOCK_OUT.includes(type), rin = ROLL_IN.includes(type), price = !['trf', 'adj', 'dn'].includes(type);
     const cols = ['رقم الصنف', 'الصنف', 'المقاس'];
-    if (out) cols.push('الرول'); if (rin) cols.push('أطوال الرولات');
+    if (out) cols.push('الرول'); if (rin) cols.push('الرولات: الأطوال · التشغيلة');
     cols.push(type === 'adj' ? 'الكمية (+ زيادة / − نقص)' : 'الكمية'); if (price) cols.push(type === 'ob' ? 'التكلفة' : buy ? 'السعر (غير شامل)' : 'السعر (شامل)');
     if (sale && price) cols.push('خصم %'); if (price) cols.push('الإجمالي'); cols.push('');
     const rows = W.lines.map((l, i) => {
@@ -164,13 +169,14 @@ function editDoc(type, W) {
       if (out) {
         if (isRollItem(it) && !(type === 'inv' && l.src) && !(type === 'adj' && num(l.qty) > 0)) {
           const rs = rollsOf(it.id, W.branch);
-          rollCell = `<td><select class="l-roll">${opt('', '— اختر —', l.rollId)}${rs.map(r => opt(r.id, r.no + ' (متبقٍ ' + fmtQ(r.rem) + ' م)', l.rollId)).join('')}</select>${l.rollId ? '' : ' <button class="btn sm l-sug" title="اقتراح أنسب رول">⚡</button>'}</td>`;
+          const pl = docLot(W.lines, it.id, i);
+          rollCell = `<td><select class="l-roll">${opt('', '— اختر —', l.rollId)}${rs.filter(r => rollFree(r, W.partner) || r.id === l.rollId).map(r => opt(r.id, r.no + ' (متبقٍ ' + fmtQ(r.rem) + ' م)' + (r.lot ? ' · ت ' + r.lot + (pl && r.lot === pl ? ' ✓' : '') : '') + (r.loc ? ' · ' + r.loc : '') + (resActive(r) ? ' 🔒' : ''), l.rollId)).join('')}</select>${l.rollId ? '' : ' <button class="btn sm l-sug" title="اقتراح أنسب رول">⚡</button>'}</td>`;
         } else rollCell = `<td class="muted">${type === 'inv' && l.src ? 'من سند التسليم' : '—'}</td>`;
       }
       return `<tr data-i="${i}"><td><input class="l-code" list="dl-items" value="${esc(it ? it.code : '')}" ${l.src && type !== 'pret' ? 'readonly' : ''} placeholder="رقم أو اسم"></td>
         <td class="l-name">${it ? esc(it.name) + (it.color ? ' <small>' + esc(it.color) + '</small>' : '') + (stock != null ? ` <small class="muted">(الرصيد ${fmtQ(stock)} ${esc(it.unit)})</small>` : '') : '<span class="muted">—</span>'}</td>
         <td><input class="l-size" value="${esc(l.size || '')}" placeholder="مثال 4×5"></td>${rollCell}
-        ${rin ? `<td><input class="l-rolls" value="${esc(l.rolls || '')}" placeholder="${isRollItem(it) ? 'مثال: 30, 25' : '—'}" ${isRollItem(it) && !l.src ? '' : 'disabled'}></td>` : ''}
+        ${rin ? `<td>${isRollItem(it) && !(l.src && type === 'bill') ? `<input class="l-rolls" value="${esc(l.rolls || '')}" placeholder="مثال: 30, 25"><input class="l-lot" value="${esc(l.lot || '')}" placeholder="التشغيلة (الصبغة)" title="رقم التشغيلة للرولات">${hasBins(W.branch) && type !== 'bill' ? `<input class="l-loc" dir="ltr" value="${esc(l.loc || '')}" placeholder="الموقع A-03-2">` : ''}` : '<span class="muted">—</span>'}</td>` : ''}
         <td><input class="l-qty" type="number" step="0.01" value="${esc(l.qty)}"></td>
         ${price ? `<td><input class="l-price" type="number" step="0.01" value="${esc(type === 'ob' ? (l.cost ?? l.price) : l.price)}" ${type === 'sret' ? 'readonly' : ''}></td>` : ''}
         ${sale && price ? `<td><input class="l-disc" type="number" step="0.1" value="${esc(l.disc || '')}" ${type === 'sret' ? 'readonly' : ''}></td>` : ''}
@@ -185,13 +191,13 @@ function editDoc(type, W) {
         l.itemId = it.id; l.price = buy ? (it.lastCost || it.cost || 0) : type === 'ob' ? it.cost : it.price; l.cost = type === 'ob' ? (it.cost || 0) : l.cost; l.rollId = '';
         if (sc && sc.kind === 'piece') l.qty = sc.qty;
         if (sc && sc.kind === 'roll' && out && sc.roll.branch === W.branch) { l.rollId = sc.roll.id; if (sc.roll.piece) l.qty = rollRemaining(sc.roll.id); }
-        if (out && isRollItem(it) && type !== 'adj' && !l.rollId) { const s = suggestRoll(it.id, W.branch, num(l.qty), usedRolls(i)); if (s) l.rollId = s.roll.id; }
+        if (out && isRollItem(it) && type !== 'adj' && !l.rollId) { const s = suggestRoll(it.id, W.branch, num(l.qty), usedRolls(i), { lot: docLot(W.lines, it.id, i), partner: W.partner }); if (s) l.rollId = s.roll.id; }
         renderLines(); renderTotals();
       };
-      const set = (cls, k, f = num) => { const el = $(cls, tr); if (el) el.onchange = e => { l[k] = f(e.target.value); if (k === 'price' && type === 'ob') l.cost = l.price; if (k === 'qty' && out && isRollItem(item(l.itemId)) && !l.rollId && type !== 'adj') { const s = suggestRoll(l.itemId, W.branch, num(l.qty), usedRolls(i)); if (s) l.rollId = s.roll.id; } renderLines(); renderTotals(); }; };
-      set('.l-qty', 'qty'); set('.l-price', 'price'); set('.l-disc', 'disc'); set('.l-size', 'size', String); set('.l-rolls', 'rolls', String);
+      const set = (cls, k, f = num) => { const el = $(cls, tr); if (el) el.onchange = e => { l[k] = f(e.target.value); if (k === 'price' && type === 'ob') l.cost = l.price; if (k === 'qty' && out && isRollItem(item(l.itemId)) && !l.rollId && type !== 'adj') { const s = suggestRoll(l.itemId, W.branch, num(l.qty), usedRolls(i), { lot: docLot(W.lines, l.itemId, i), partner: W.partner }); if (s) l.rollId = s.roll.id; } renderLines(); renderTotals(); }; };
+      set('.l-qty', 'qty'); set('.l-price', 'price'); set('.l-disc', 'disc'); set('.l-size', 'size', String); set('.l-rolls', 'rolls', String); set('.l-lot', 'lot', String); set('.l-loc', 'loc', v => String(v).trim().toUpperCase());
       const rs = $('.l-roll', tr); if (rs) rs.onchange = e => { l.rollId = e.target.value; renderLines(); };
-      const sg = $('.l-sug', tr); if (sg) sg.onclick = () => { const s = suggestRoll(l.itemId, W.branch, num(l.qty), usedRolls(i)); if (!s) return toast('لا يوجد رول واحد يكفي — سيتم التقسيم على أكثر من رول', 'err'), (W.lines.splice(i, 1, ...autoRolls([l], W.branch)), renderLines()); l.rollId = s.roll.id; if (s.warn) toast('تنبيه: سيبقى من الرول ' + fmtQ(s.leftover) + ' م', 'err'); renderLines(); };
+      const sg = $('.l-sug', tr); if (sg) sg.onclick = () => { const s = suggestRoll(l.itemId, W.branch, num(l.qty), usedRolls(i), { lot: docLot(W.lines, l.itemId, i), partner: W.partner }); if (!s) return toast('لا يوجد رول واحد يكفي — سيتم التقسيم على أكثر من رول', 'err'), (W.lines.splice(i, 1, ...autoRolls([l], W.branch, W.partner)), renderLines()); l.rollId = s.roll.id; if (s.warn) toast('تنبيه: سيبقى من الرول ' + fmtQ(s.leftover) + ' م', 'err'); renderLines(); };
       $('.l-del', tr).onclick = () => { W.lines.splice(i, 1); renderLines(); renderTotals(); };
     });
   };
@@ -224,9 +230,9 @@ function editDoc(type, W) {
       }
       if (STOCK_OUT.includes(type) && type !== 'adj') {
         const lines = type === 'inv' ? W.lines.filter(l => !l.src) : W.lines;
-        const v = validateStockOut({ lines }, W.branch);
+        const v = validateStockOut({ lines, type, partner: W.partner }, W.branch);
         if (v.errs.length) throw new Error(v.errs.join('\n'));
-        if (v.warns.length && !(await confirmBox(v.warns.join('\n') + '\n\nسياسة القص: هل تؤكد المتابعة؟'))) return;
+        if (v.warns.length && !(await confirmBox(v.warns.join('\n') + '\n\nهل تؤكد المتابعة؟'))) return;
       }
       if (type === 'inv') {
         const c = cust(W.partner), t = docTotals(W), unpaid = r2(t.total - Math.min(num(W.paid), t.total));

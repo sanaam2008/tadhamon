@@ -468,6 +468,98 @@ ok('استلام التحويل: يقفل حساب الطريق والمطابق
 ok('مخصص انخفاض المخزون: 360 ومنع التكرار والتقرير مطابق', ph2.nrv1 === 360 && ph2.prov === -360 && ph2.dup === 'مُنع' && ph2.nrvRep[2].startsWith('0.00'), JSON.stringify(ph2));
 ok('قفل الفترة: يمنع الترحيل بتاريخ مقفل ولا يقبل اليوم', ph2.locked && ph2.lockPost.startsWith('مُنع') && ph2.future === 'مُنع' && ph2.unlocked === '', JSON.stringify(ph2));
 await bal('بعد قيود المرحلة 2');
+// ===== المرحلة 3: التشغيلة، المواقع، الحجز =====
+const ph3 = await page.evaluate(() => {
+  const P = d => { d.id = uid(); d.status = 'draft'; S.docs.push(d); postDoc(d); return d; };
+  const wh = S.branches.find(b => b.code === 'WH').id, br = S.branches.find(b => b.id !== wh && b.code !== 'WH').id, out = {};
+  const it = { id: uid(), code: '01-888-400NAV', name: 'موكيت اختبار المرحلة 3', dept: 'موكيت سادة', unit: 'م طولي', width: 4, price: 60, cost: 0 }; S.items.push(it);
+  const s = S.suppliers[0];
+  const g = P({ type: 'grn', date: today(), branch: wh, partner: s.id, lines: [{ itemId: it.id, qty: 50, price: 30, rolls: '30,20', lot: 'L1', loc: 'a-01-1' }, { itemId: it.id, qty: 40, price: 30, rolls: '40', lot: 'L2' }] });
+  const rs = S.rolls.filter(r => r.itemId === it.id);
+  out.lots = rs.map(r => r.lot).join(','); out.loc = rs.filter(r => r.loc).map(r => r.loc).join(',');
+  try { setRollLoc(rs[0], 'BAD'); out.badLoc = 'قُبل'; } catch (e) { out.badLoc = 'رُفض'; }
+  // تشغيلة مفضّلة: أول سطر من L2 ← الاقتراح للسطر الثاني من L2
+  const r40 = rs.find(r => r.lot === 'L2'), lines = [{ itemId: it.id, qty: 10, rollId: r40.id }, { itemId: it.id, qty: 5 }];
+  const sg = suggestRoll(it.id, wh, 5, { [r40.id]: 10 }, { lot: docLot(lines, it.id, 1) }); out.sameLot = sg && roll(sg.roll.id).lot;
+  const mix = validateStockOut({ type: 'trf', lines: [{ itemId: it.id, qty: 5, rollId: r40.id }, { itemId: it.id, qty: 5, rollId: rs.find(r => r.lot === 'L1').id }] }, wh);
+  out.mixWarn = mix.warns.some(w => w.includes('تشغيلات مختلفة'));
+  // الحجز
+  const [cA, cB] = S.customers.filter(c => !c.cash);
+  reserveRoll(rs[0], { partner: cA.id, until: addDays(today(), 3) });
+  const vB = validateStockOut({ type: 'inv', partner: cB.id, lines: [{ itemId: it.id, qty: 2, rollId: rs[0].id }] }, wh); out.blockOther = vB.errs.some(e => e.includes('محجوز'));
+  out.sugSkip = (suggestRoll(it.id, wh, 29, {}, { partner: cB.id }) || {}).roll?.id !== rs[0].id;
+  const inv = P({ type: 'inv', date: today(), branch: wh, partner: cA.id, method: 'cash', paid: 1e9, lines: [{ itemId: it.id, qty: 2, price: 60, rollId: rs[0].id }] });
+  out.released = !rs[0].res; out.st = rollStatus(rs[1]);
+  rs[1].damaged = true; out.dmg = validateStockOut({ type: 'trf', lines: [{ itemId: it.id, qty: 1, rollId: rs[1].id }] }, wh).errs.some(e => e.includes('تالف')); rs[1].damaged = false;
+  // أمر بيع ← حجز رولات ← الإلغاء يفك
+  const so = P({ type: 'so', date: today(), branch: wh, partner: cB.id, expected: addDays(today(), 5), lines: [{ itemId: it.id, qty: 35, price: 60 }] });
+  const rr = reserveForSO(so); out.soRes = rr.n; out.soResM = r3(sum(S.rolls.filter(r => r.res && r.res.soId === so.id), r => rollRemaining(r.id)));
+  cancelDoc(so, 'اختبار'); out.soRel = !S.rolls.some(r => r.res && r.res.soId === so.id);
+  out.trace = REPORTS.find(r => r.id === 'i-roll-trace').run({ text: rs[0].no }).rows.length;
+  commit(); return out;
+});
+ok('التشغيلة والموقع يُسجلان عند الاستلام، والموقع بصيغة منطقة-صف-رف', ph3.lots.split(',').sort().join() === 'L1,L1,L2' && ph3.loc === 'A-01-1,A-01-1' && ph3.badLoc === 'رُفض', JSON.stringify(ph3));
+ok('اقتراح الرول من نفس التشغيلة + تنبيه خلط التشغيلات', ph3.sameLot === 'L2' && ph3.mixWarn, JSON.stringify(ph3));
+ok('الحجز: يمنع البيع لعميل آخر، ويتخطاه الاقتراح، وينفك بعد البيع لصاحبه', ph3.blockOther && ph3.sugSkip && ph3.released, JSON.stringify(ph3));
+ok('الرول التالف ممنوع، وحجز أمر البيع ينفك بإلغائه', ph3.dmg && ph3.soRes >= 1 && ph3.soResM >= 35 && ph3.soRel && ph3.trace >= 2, JSON.stringify(ph3));
+// ===== المرحلة 4: إعادة العد وABC =====
+const ph4 = await page.evaluate(() => {
+  const wh = S.branches.find(b => b.code === 'WH').id, out = {};
+  const c = { id: uid(), no: nextNo('CNT', 4), branch: wh, dept: 'موكيت سادة', blind: true, status: 'open', createdAt: new Date().toISOString(), by: me().name, snap: countSnapshot(wh, 'موكيت سادة'), counted: {}, entries: [], extra: [] };
+  S.counts.push(c);
+  for (const sn of c.snap) c.counted[sn.key] = sn.book;
+  const k = c.snap.find(x => x.rollId && x.book > 10).key; c.counted[k] = 1;
+  out.n = requestRecount(c); out.cleared = c.counted[k] == null && c.first[k] === 1;
+  c.counted[k] = c.snap.find(x => x.key === k).book; out.after = countRows(c).filter(overLimit).length;
+  c.status = 'cancelled';
+  const abc = abcClass({ to: today() }); out.cls = [...new Set(abc.filter(r => r.v > 0).map(r => r.cls))].sort().join('');
+  const due = abcDue(wh); out.due = due.length; out.abcSnap = countSnapshot(wh, '', { abc: true }).length; out.zone = countSnapshot(wh, '', { zone: 'A-01' }).length;
+  commit(); return out;
+});
+ok('إعادة العد: الفروقات فوق الحد تُفرّغ ويُحفظ العد الأول', ph4.n >= 1 && ph4.cleared && ph4.after === 0, JSON.stringify(ph4));
+ok('الجرد الدوري ABC والمنطقة: لقطة بالمستحق فقط وبالرف', ph4.cls.includes('A') && ph4.due > 0 && ph4.abcSnap > 0 && ph4.zone >= 1, JSON.stringify(ph4));
+// ===== المرحلة 5: التكاليف الإضافية، إقفال السنة، رفض الترحيل، كل التقارير بالفلاتر =====
+const ph5 = await page.evaluate(() => {
+  const P = d => { d.id = uid(); d.status = 'draft'; S.docs.push(d); postDoc(d); return d; };
+  const wh = S.branches.find(b => b.code === 'WH').id, out = {}, kd = () => r2(invBalance() - moveValue() - transitValue()), d0 = kd();
+  const it = { id: uid(), code: '06-999-100150', name: 'قطعة التكاليف الإضافية', dept: 'قطع سجاد', unit: 'قطعة', price: 230, cost: 0 }; S.items.push(it);
+  const g = P({ type: 'grn', date: today(), branch: wh, partner: S.suppliers[0].id, lines: [{ itemId: it.id, qty: 10, price: 100 }] });
+  landedCost(g, { amount: 100, basis: 'value', credit: L('ap'), partner: S.suppliers[0].id, memo: 'شحن' });
+  out.cost = it.cost; out.recon = r2(kd() - d0); out.landedRep = REPORTS.find(r => r.id === 'p-landed').run({}).rows.length;
+  // إقفال السنة الماضية
+  const y = String(+yearOf(today()) - 1), b = S.branches[0].id;
+  postJE({ date: y + '-06-15', memo: 'إيراد سنة سابقة', branch: b, lines: [{ acc: branchCash(b), dr: 1000 }, { acc: L('otherRev'), cr: 1000 }] });
+  const before = incomeStatement({ from: y + '-01-01', to: y + '-12-31' }).net;
+  const r = closeYear(y); out.result = r.result; out.isAfter = incomeStatement({ from: y + '-01-01', to: y + '-12-31' }).net === before;
+  out.pnlZero = trialBalance({ to: y + '-12-31' }).filter(t => ['R', 'X'].includes((acc(t.acc) || {}).type)).every(t => Math.abs(t.bdr - t.bcr) < 0.01);
+  try { closeYear(y); out.dup = 'سُمح'; } catch (e) { out.dup = 'مُنع'; }
+  // محاولة ترحيل بفترة مقفلة تُسجّل
+  setLock(addDays(today(), -1)); try { postJE({ date: addDays(today(), -3), memo: 'محاولة', lines: [{ acc: L('miscExp'), dr: 1 }, { acc: branchCash(b), cr: 1 }] }); } catch (e) { } setLock('');
+  out.rej = REPORTS.find(r => r.id === 'c-lock').run({}).rows.some(x => x.action.startsWith('ترحيل مرفوض'));
+  out.close = REPORTS.find(r => r.id === 'c-close-list').run({ month: monthOf(today()) }).rows.length;
+  // كل التقارير بعدة فلاتر
+  const bad = [], combos = [{ from: '2000-01-01', to: today(), b: '' }, { from: '', to: today(), b: wh, item: it.id, n: '5', text: 'A', opt: 'A', dept: 'قطع سجاد' }, { from: monthOf(today()) + '-01', to: today(), b: S.branches[1].id, month: monthOf(today()), year: yearOf(today()) }];
+  for (const rp of REPORTS) for (const F0 of combos) { const F = { from: '', to: today(), b: '', item: '', account: '', customer: '', supplier: '', month: monthOf(today()), year: yearOf(today()), days: '', dept: '', list: '', cc: '', project: '', text: '', n: '', user: '', opt: '', ...F0 }; try { const o = rp.run(F); const txt = JSON.stringify(o.rows.slice(0, 50)) + JSON.stringify(o.kpis || []); if (/undefined|NaN|null,"/.test(txt.replace(/"[a-z]+":null/g, ''))) bad.push(rp.id + ':' + (txt.match(/.{0,30}(undefined|NaN).{0,20}/) || [''])[0]); } catch (e) { bad.push(rp.id + ' ERR ' + e.message); } }
+  out.bad = bad.slice(0, 6); out.nBad = bad.length; out.nRep = REPORTS.length; out.upg = REPORTS.filter(r => r.upgraded).length;
+  commit(); return out;
+});
+ok('التكاليف الإضافية: ترفع التكلفة (100 → 110) والمطابقة ما تتغير', ph5.cost === 110 && Math.abs(ph5.recon) < 0.02 && ph5.landedRep >= 1, JSON.stringify(ph5));
+ok('إقفال السنة: الإيرادات تصفر في الميزان، وقائمة الدخل ما تتأثر، ويمنع التكرار', ph5.result > 0 && ph5.isAfter && ph5.pnlZero && ph5.dup === 'مُنع', JSON.stringify(ph5));
+ok('محاولة الترحيل بفترة مقفلة تظهر في تقرير القفل + قائمة الإقفال 12 مهمة', ph5.rej && ph5.close === 12, JSON.stringify(ph5));
+ok('كل التقارير (' + ph5.nRep + ') تشتغل بثلاث مجموعات فلاتر بدون أخطاء أو undefined/NaN', ph5.nBad === 0, ph5.bad.join(' | '));
+ok('التقارير المطوّرة بنفس رموزها ≥ 14', ph5.upg >= 14, String(ph5.upg));
+await bal('بعد المراحل 3-5');
+// ===== المرحلة 6: لوحة التحكم لكل دور =====
+const ph6 = {};
+for (const role of ['owner', 'gm', 'accountant', 'branch_manager', 'seller', 'cashier', 'storekeeper', 'hr']) {
+  const b = errors.length;
+  const r = await page.evaluate(role => { const u = me(); u._r = u._r || u.role; u.role = role; location.hash = '#/home?x=' + role; return true; }, role);
+  await page.waitForTimeout(150);
+  ph6[role] = await page.evaluate(() => ({ card: !!document.querySelector('.role-card') || !!document.querySelector('.ages'), cards: document.querySelectorAll('#view .card').length }));
+  if (errors.length > b) ph6[role].err = errors.slice(b).join(' | ');
+}
+await page.evaluate(() => { const u = me(); u.role = u._r; delete u._r; location.hash = '#/home'; });
+ok('لوحة التحكم تختلف حسب الدور (8 أدوار) بدون أخطاء', Object.values(ph6).every(x => x.card && !x.err) && ph6.owner.cards > ph6.storekeeper.cards && ph6.storekeeper.cards > ph6.hr.cards - 1, JSON.stringify(ph6));
 // نقل بيانات على الدليل القديم ← الجديد والتحقق من الأرصدة
 const mig = await page.evaluate(() => {
   const keep = S;
@@ -513,7 +605,7 @@ await mp.goto(URL0); await mp.waitForTimeout(400);
 await mp.evaluate(async st => { S = JSON.parse(st); await Store.save(S); }, state);
 await mp.reload(); await mp.waitForSelector('#l-go'); await mp.fill('#l-pin', '1234'); await mp.click('#l-go'); await mp.waitForSelector('#menu-btn');
 let overflow = [];
-for (const h of ['#/home', '#/journals', '#/reports?r=i-nrv', '#/list/inv', '#/pos', '#/reports?r=acc-tb', '#/forms', '#/request/' + reqIds[0], '#/settings?tab=excel', '#/leads', '#/doc/quote/new', '#/settings?tab=users', '#/labels', '#/count', '#/count/' + cinfo.id, '#/pricing?t=bulk', '#/settings?tab=links', '#/reports?r=acc-tb-dim', '#/settings?tab=itemcode', '#/pricing?t=promos', '#/pricing?t=lists', '#/pricing?t=hist', '#/pricing?t=alerts']) {
+for (const h of ['#/home', '#/journals', '#/reports?r=i-nrv', '#/rolls', '#/count', '#/reports?r=k-abc-plan', '#/reports?r=i-rolls', '#/reports?r=c-close-list', '#/list/inv', '#/pos', '#/reports?r=acc-tb', '#/forms', '#/request/' + reqIds[0], '#/settings?tab=excel', '#/leads', '#/doc/quote/new', '#/settings?tab=users', '#/labels', '#/count', '#/count/' + cinfo.id, '#/pricing?t=bulk', '#/settings?tab=links', '#/reports?r=acc-tb-dim', '#/settings?tab=itemcode', '#/pricing?t=promos', '#/pricing?t=lists', '#/pricing?t=hist', '#/pricing?t=alerts']) {
   await mp.evaluate(h => { location.hash = h; }, h); await mp.waitForTimeout(200);
   const w = await mp.evaluate(() => document.documentElement.scrollWidth);
   if (w > 392) overflow.push(h + ':' + w);

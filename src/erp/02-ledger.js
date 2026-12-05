@@ -22,7 +22,7 @@ function postJE({ date, memo, ref, refType, refId, branch, lines, manual, projec
   // الأبعاد على كل سطر: الفرع (= المستودع)، مركز التكلفة، المشروع
   lines = lines.filter(l => r2(l.dr) || r2(l.cr)).map(l => ({ ...l, dr: r2(l.dr), cr: r2(l.cr), branch: l.branch || branch || '', cc: l.cc || cc || '', projectId: l.projectId || projectId || '' }));
   if (!lines.length) return null;
-  if (isLocked(date || today())) throw new Error('الفترة مقفلة حتى ' + S.settings.lockTo + ' — ما ينفع ترحيل قيد بتاريخ ' + (date || today()));
+  if (isLocked(date || today())) { logAct('ترحيل مرفوض (فترة مقفلة)', (memo || '') + ' بتاريخ ' + (date || today())); throw new Error('الفترة مقفلة حتى ' + S.settings.lockTo + ' — ما ينفع ترحيل قيد بتاريخ ' + (date || today())); }
   for (const l of lines) if (!acc(l.acc)) throw new Error('حساب غير موجود: ' + l.acc);
   const d = r2(sum(lines, 'dr')), c = r2(sum(lines, 'cr')), diff = r3(d - c);
   if (Math.abs(diff) > 0.001) {
@@ -57,10 +57,11 @@ function accBalance(code, { from, to, branch, party, prefix } = {}) {
   }
   return r2(d - c);
 }
-function trialBalance({ from, to, branch, cc, projectId } = {}) {
+function trialBalance({ from, to, branch, cc, projectId, noClose } = {}) {
   const map = {};
   for (const j of S.journals) {
     if (to && j.date > to) continue;
+    if (noClose && j.refType === 'yclose') continue; // قيد إقفال السنة لا يدخل قائمة الدخل
     for (const l of j.lines) {
       if (branch && (l.branch || j.branch) !== branch) continue;
       if (cc && (l.cc || j.cc || '') !== cc) continue;
@@ -76,7 +77,7 @@ function trialBalance({ from, to, branch, cc, projectId } = {}) {
 }
 /** قائمة الدخل */
 function incomeStatement({ from, to, branch } = {}) {
-  const tb = trialBalance({ to, branch, from });
+  const tb = trialBalance({ to, branch, from, noClose: true });
   const flow = a => { const x = tb.find(t => t.acc === a); return x ? r2(x.dr - x.cr) : 0; };
   const typeOf = code => (acc(code) || {}).type;
   const pf = p => r2(sum(tb.filter(t => t.acc.startsWith(p)), t => t.dr - t.cr));
@@ -157,9 +158,14 @@ function updateAvgCost(itemId, inQty, inCost) {
   it.lastCost = r2(inCost);
 }
 /** اقتراح أنسب رول: الأصغر الذي يكفي ويبقى منه صفر أو ≥ أقل قص */
-function suggestRoll(itemId, branch, qty, exclude = {}) {
+function suggestRoll(itemId, branch, qty, exclude = {}, o = {}) {
+  const base = rollsOf(itemId, branch).filter(r => rollFree(r, o.partner));
+  if (o.lot) { const s = pickRoll(base.filter(r => r.lot === o.lot), qty, exclude); if (s) return s; }
+  return pickRoll(base, qty, exclude);
+}
+function pickRoll(base, qty, exclude) {
   const min = S.settings.minCut;
-  const rs = rollsOf(itemId, branch).map(r => ({ ...r, rem: r3(r.rem - (exclude[r.id] || 0)) })).filter(r => r.rem >= qty - 0.0001);
+  const rs = base.map(r => ({ ...r, rem: r3(r.rem - (exclude[r.id] || 0)) })).filter(r => r.rem >= qty - 0.0001);
   if (!rs.length) return null;
   const exact = rs.filter(r => Math.abs(r.rem - qty) < 0.001);
   if (exact.length) return { roll: exact[0], leftover: 0, warn: false };

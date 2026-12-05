@@ -270,3 +270,10 @@ td.bad{color:#b91c1c;font-weight:700}
 @media (prefers-color-scheme:dark){tr.badrow td{background:#4c1d1d}tr.flagrow td{background:#3f3415}}
 @media (max-width:640px){.pf-row>b{min-width:100%;padding-top:0}table.pcmp input.pv-n{width:74px!important}}
 .row-in{display:flex;gap:6px;align-items:center}.row-in input{flex:1;min-width:0}.ib .form-grid{margin-bottom:6px}
+/* المرحلة 6: أعمار المخزون (أشرطة مكدّسة) وبطاقة الدور */
+.ages{display:flex;flex-direction:column;gap:7px}
+.hb-t.stack{display:flex;background:none;gap:1px}.hb-t.stack i{border-radius:0;flex:none}
+.hb-t.stack i:first-child{border-radius:0 4px 4px 0}.hb-t.stack i:last-child{border-radius:4px 0 0 4px}
+.a0{background:#2e9b51!important}.a1{background:#8cbf3f!important}.a2{background:#d39b16!important}.a3{background:#c0392b!important}
+.lg.small i{display:inline-block;width:10px;height:10px;border-radius:2px;margin:0 8px 0 3px;vertical-align:middle}
+.role-card .kpis.mini{grid-template-columns:repeat(auto-fit,minmax(140px,1fr))}

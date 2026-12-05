@@ -261,7 +261,7 @@ async function itemModal(it) {
     { k: 'code', t: 'رقم الصنف', req: 1 }, { k: 'name', t: 'الاسم', req: 1 }, { k: 'dept', t: 'القسم', type: 'select', opts: DEPTS },
     { k: 'color', t: 'اللون' }, { k: 'origin', t: 'المنشأ' }, { k: 'supplierId', t: 'المورد', type: 'select', opts: () => [['', '—']].concat(S.suppliers.map(s => [s.id, s.name])) },
     { k: 'width', t: 'العرض (م)', type: 'number' }, { k: 'size', t: 'المقاس (للزل والسجاد مثل 200×300)' }, { k: 'unit', t: 'الوحدة', type: 'select', opts: UNITS }, { k: 'price', t: 'سعر البيع (شامل الضريبة)', type: 'number' },
-    { k: 'oldPrice', t: 'السعر قبل العرض (اختياري)', type: 'number' }, { k: 'barcode', t: 'باركود المصنع (اختياري)' }, { k: 'minQty', t: 'الحد الأدنى', type: 'number' }, ...(canCost() ? [{ k: 'targetMargin', t: 'الهامش المستهدف % (اختياري)', type: 'number' }] : []), { k: 'noRolls', t: 'بدون تتبع رولات', type: 'checkbox' }, { k: 'web', t: 'يظهر في الموقع', type: 'checkbox' }, { k: 'desc', t: 'وصف للموقع', type: 'textarea' }
+    { k: 'oldPrice', t: 'السعر قبل العرض (اختياري)', type: 'number' }, { k: 'barcode', t: 'باركود المصنع (اختياري)' }, { k: 'minQty', t: 'الحد الأدنى', type: 'number' }, { k: 'maxQty', t: 'الحد الأعلى (لإعادة الطلب)', type: 'number' }, ...(canCost() ? [{ k: 'targetMargin', t: 'الهامش المستهدف % (اختياري)', type: 'number' }] : []), { k: 'noRolls', t: 'بدون تتبع رولات', type: 'checkbox' }, { k: 'web', t: 'يظهر في الموقع', type: 'checkbox' }, { k: 'desc', t: 'وصف للموقع', type: 'textarea' }
   ], it, { wide: true, pre: codeBuilderHtml(it, isNew), onOpen: ov => { codeCheck = bindCodeBuilder(ov, { isNew, hasMv: hasMvI }); }, onSave: async o => { o.code = String(o.code).trim(); if (S.items.some(x => x.id !== o.id && String(x.code) === String(o.code))) throw new Error('رقم الصنف مكرر'); if (codeCheck) await codeCheck(o); { const hasMv = !isNew && S.moves.some(m => m.itemId === o.id); const u0 = o.unit; const ic = applyItemCode(o); if (hasMv && o.unit !== u0) o.unit = u0; if (ic.notes.length) toast('من رقم الصنف: ' + ic.notes.join(' · '), 'warn'); } if (o.barcode && S.items.some(x => x.id !== o.id && (x.barcode === o.barcode || itemEan(x) === o.barcode))) throw new Error('الباركود مستخدم لصنف آخر'); if (isNew || num(before.price) !== num(o.price) || num(before.oldPrice) !== num(o.oldPrice)) { o.priceChangedAt = new Date().toISOString(); o.priceCost = num(o.cost); } if (!isNew && num(before.price) !== num(o.price)) priceHistAdd(o, before.price, o.price, 'تعديل يدوي من بطاقة الصنف'); if (isNew) S.items.push(o); logAct(isNew ? 'إضافة صنف' : 'تعديل صنف', o.code + ' ' + o.name); } });
   if (r) ROUTES.items();
 }
@@ -273,27 +273,38 @@ function exportWebProducts() {
 }
 function sectionKey(dept) { return { 'موكيت سادة': 'plain', 'موكيت سجاد': 'patterned', 'قطع سجاد': 'rugs', 'فينيل (مشمع)': 'vinyl', 'الإنجيلة الصناعية': 'grass', 'بلاطات الموكيت': 'tiles', 'سجاد المساجد': 'mosque', 'مصليات': 'mosque', 'المشاريع': 'projects', 'لباد وبراويز': 'underlay', 'خدمات التركيب': 'projects' }[dept] || 'plain'; }
 route('rolls', () => {
-  const br = CUR.q.get('b') || '';
-  const rows = S.rolls.map(r => ({ ...r, rem: rollRemaining(r.id) })).filter(r => r.rem > 0.0001 && (!br || r.branch === br)).sort(by(r => r.rem));
+  const br = CUR.q.get('b') || '', st = CUR.q.get('st') || '';
+  const rows = S.rolls.map(r => { const rem = rollRemaining(r.id); return { ...r, rem, st: rollStatus(r, rem) }; }).filter(r => r.rem > 0.0001 && (!br || r.branch === br) && (!st || r.st === st)).sort(by(r => r.rem));
   listPage({
     title: 'الرولات', mod: 'inventory', rows,
-    cols: [{ k: 'no', t: 'رقم الرول' }, { k: 'c', t: 'الصنف', v: r => (item(r.itemId) || {}).code + ' ' + (item(r.itemId) || {}).name }, { k: 'b', t: 'الفرع', v: r => r.branch === 'transit' ? 'في الطريق' : branchName(r.branch) }, { k: 'origLen', t: 'الطول الأصلي', f: 'num' }, { k: 'rem', t: 'المتبقي', f: 'num' }, { k: 'at', t: 'تاريخ الدخول' }, { k: 'age', t: 'العمر (يوم)', f: 'num', v: r => daysBetween(r.at, today()) }, { k: 'f', t: 'تنبيه', f: 'html', v: r => r.rem < S.settings.minCut ? badge('بواقي < ' + S.settings.minCut + ' م', 'warn') : '' }],
+    cols: [{ k: 'no', t: 'رقم الرول' }, { k: 'c', t: 'الصنف', v: r => (item(r.itemId) || {}).code + ' ' + (item(r.itemId) || {}).name }, { k: 'b', t: 'الفرع', v: r => r.branch === 'transit' ? 'في الطريق' : branchName(r.branch) }, { k: 'lot', t: 'التشغيلة' }, { k: 'loc', t: 'الموقع' }, { k: 'origLen', t: 'الأصلي', f: 'num' }, { k: 'rem', t: 'المتبقي', f: 'num' }, { k: 'age', t: 'العمر (يوم)', f: 'num', v: r => daysBetween(r.at, today()) }, { k: 'st', t: 'الحالة', f: 'html', v: r => badge(r.st, ROLL_ST_CLS[r.st]) + (resActive(r) ? ' <small>' + esc(partyName(r.res.partner)) + '</small>' : '') }],
     onRow: r => rollModal(roll(r.id)),
-    extra: `<select id="rl-b">${branchOptions(br, true)}</select><button class="btn" id="rl-lbl">🏷 ملصقات الرولات المعروضة</button><button class="btn" id="rl-scan">📷 مسح رول</button>`
+    extra: `<select id="rl-b">${branchOptions(br, true)}</select><select id="rl-st">${[['', 'كل الحالات'], ...['كامل', 'مفتوح', 'بواقي', 'محجوز', 'تالف'].map(x => [x, x])].map(([v, t]) => opt(v, t, st)).join('')}</select><button class="btn" id="rl-lbl">🏷 ملصقات الرولات المعروضة</button><button class="btn" id="rl-scan">📷 مسح رول</button>${myBranches().some(b => hasBins(b.id)) ? '<button class="btn" id="rl-pa">📍 تخزين في المواقع</button>' : ''}`
   });
-  $('#rl-b').onchange = e => go('#/rolls?b=' + e.target.value);
+  const nav = () => go('#/rolls?' + new URLSearchParams(Object.entries({ b: $('#rl-b').value, st: $('#rl-st').value }).filter(x => x[1])));
+  $('#rl-b').onchange = nav; $('#rl-st').onchange = nav;
   $('#rl-lbl').onclick = () => openLabels('roll', rows.map(r => ({ item: item(r.itemId), roll: roll(r.id), qty: 1 })));
   $('#rl-scan').onclick = async () => { const c = await scanCamera('امسح ملصق الرول'); const p = c && parseScan(c); if (p && p.roll) rollModal(p.roll); else if (c) toast('ليس رقم رول: ' + c, 'err'); };
+  const pa = $('#rl-pa'); if (pa) pa.onclick = async () => { const b = br && hasBins(br) ? br : binBranches().find(x => myBranches().some(m => m.id === x)); await putawayModal(b); ROUTES.rolls(); };
 });
 function rollModal(r) {
-  const it = item(r.itemId), rem = rollRemaining(r.id);
-  modal('الرول ' + r.no, `${kpis([{ t: 'الصنف', v: it.name }, { t: 'الأصلي', v: fmtQ(r.origLen) + ' م' }, { t: 'المتبقي', v: fmtQ(rem) + ' م' }, { t: 'الفرع', v: branchName(r.branch) }])}
-    <div class="form-grid">${fld('التشغيلة (الصبغة)', `<input id="rm-lot" value="${esc(r.lot || '')}">`)}${fld('الموقع (منطقة-صف-رف)', `<input id="rm-loc" dir="ltr" value="${esc(r.loc || '')}">`)}${r.piece ? '' : fld('قص قطعة بطول (م)', '<input id="rm-cut" type="number" step="0.01" min="0.1">')}</div>
-    <h4>الحركات</h4>${table([{ k: 'date', t: 'التاريخ' }, { k: 'refNo', t: 'المستند' }, { k: 'qty', t: 'الكمية', f: 'num' }, { k: 'note', t: 'ملاحظة' }], S.moves.filter(m => m.rollId === r.id))}`, {
+  const it = item(r.itemId), rem = rollRemaining(r.id), stt = rollStatus(r, rem), bins = hasBins(r.branch), mgr = isManager(me()) || ['storekeeper'].includes((me() || {}).role);
+  modal('الرول ' + r.no, `${kpis([{ t: 'الصنف', v: it.name }, { t: 'الأصلي', v: fmtQ(r.origLen) + ' م' }, { t: 'المتبقي', v: fmtQ(rem) + ' م' }, { t: 'الفرع', v: branchName(r.branch) }, { t: 'الحالة', v: stt, cls: ROLL_ST_CLS[stt] }])}
+    ${resActive(r) ? `<div class="alert info">🔒 محجوز لـ <b>${esc(partyName(r.res.partner))}</b> حتى ${esc(r.res.until)}${r.res.soNo ? ' — ' + esc(r.res.soNo) : ''} (بواسطة ${esc(r.res.by || '')})</div>` : r.res ? `<div class="alert warn">انتهى حجز ${esc(partyName(r.res.partner))} في ${esc(r.res.until)}</div>` : ''}
+    <div class="form-grid">${fld('التشغيلة (الصبغة)', `<input id="rm-lot" value="${esc(r.lot || '')}">`)}${fld(bins ? 'الموقع (منطقة-صف-رف)' : 'الموقع (للمستودع الرئيسي فقط)', `<input id="rm-loc" dir="ltr" value="${esc(r.loc || '')}" ${bins ? '' : 'disabled'} placeholder="A-03-2">`)}${r.piece ? '' : fld('قص قطعة بطول (م)', '<input id="rm-cut" type="number" step="0.01" min="0.1">')}
+      ${fld('حجز لعميل', `<select id="rm-cu">${opt('', '— بدون —', resActive(r) ? r.res.partner : '')}${custOptions(resActive(r) ? r.res.partner : '')}</select>`)}${fld('الحجز حتى', `<input id="rm-un" type="date" value="${esc(resActive(r) ? r.res.until : addDays(today(), 7))}">`)}
+      ${mgr ? fld('تالف (يمنع البيع والتحويل)', `<input type="checkbox" id="rm-dmg" ${r.damaged ? 'checked' : ''}>`, 'chk') : ''}</div>
+    <h4>الحركات</h4>${table([{ k: 'date', t: 'التاريخ' }, { k: 'refNo', t: 'المستند' }, { k: 'qty', t: 'الكمية', f: 'num' }, { k: 'note', t: 'ملاحظة' }], S.moves.filter(m => m.rollId === r.id))}
+    ${(r.locLog || []).length ? `<h4>سجل المواقع</h4>${table([{ k: 'at', t: 'الوقت', v: x => x.at.slice(0, 16).replace('T', ' ') }, { k: 'from', t: 'من' }, { k: 'to', t: 'إلى' }, { k: 'by', t: 'بواسطة' }], r.locLog.slice().reverse())}` : ''}`, {
     wide: true, actions: [
-      { label: 'حفظ التشغيلة والموقع', onClick: ov => { r.lot = $('#rm-lot', ov).value.trim(); r.loc = $('#rm-loc', ov).value.trim().toUpperCase(); logAct('تعديل بيانات رول', r.no); commit(); toast('تم الحفظ'); return false; } },
-      { label: '🏷 طباعة ملصق الرول', cls: 'primary', onClick: () => openLabels(r.piece ? 'piece' : 'roll', [{ item: it, roll: r, piece: r.piece ? r.origLen : 0, qty: 1 }]) },
+      { label: 'حفظ', cls: 'primary', onClick: ov => {
+        r.lot = $('#rm-lot', ov).value.trim(); if (bins) setRollLoc(r, $('#rm-loc', ov).value);
+        const cu = $('#rm-cu', ov).value; if (cu && (!resActive(r) || r.res.partner !== cu || r.res.until !== $('#rm-un', ov).value)) reserveRoll(r, { partner: cu, until: $('#rm-un', ov).value }); else if (!cu && r.res) releaseRoll(r, 'يدوي');
+        const dm = $('#rm-dmg', ov); if (dm && !!r.damaged !== dm.checked) { r.damaged = dm.checked; logAct(dm.checked ? 'تعليم رول تالف' : 'إلغاء تعليم تالف', r.no); }
+        logAct('تعديل بيانات رول', r.no); commit(); toast('تم الحفظ'); return true; } },
+      { label: '🏷 طباعة ملصق الرول', onClick: () => openLabels(r.piece ? 'piece' : 'roll', [{ item: it, roll: r, piece: r.piece ? r.origLen : 0, qty: 1 }]) },
       ...(r.piece ? [] : [{ label: '✂ قص وطباعة ملصق القطعة', onClick: ov => { const pr = cutPiece(r.id, $('#rm-cut', ov).value); toast('القطعة ' + pr.no + ' جاهزة'); openLabels('piece', [{ item: it, roll: pr, piece: pr.origLen, qty: 1 }]); } }]),
+      { label: '🔎 تتبّع', onClick: () => { go('#/reports?r=i-roll-trace&text=' + encodeURIComponent(r.no)); return true; } },
       { label: 'إغلاق', value: null }]
   });
 }
@@ -321,11 +332,12 @@ route('stocktake', () => {
 route('journals', () => {
   guard('accounting'); setTitle('القيود اليومية');
   const rows = S.journals.slice().reverse().slice(0, 500);
-  view().innerHTML = `<div class="toolbar"><a class="btn primary" href="#/doc/mj/new">+ قيد يدوي</a><button class="btn" id="dep">ترحيل الإهلاك الشهري</button><button class="btn" id="nrv">مخصص انخفاض المخزون</button>${['owner', 'gm'].includes((me() || {}).role) ? `<button class="btn" id="lock">🔒 قفل الفترة${S.settings.lockTo ? ' (' + esc(S.settings.lockTo) + ')' : ''}</button>` : ''}</div>
+  view().innerHTML = `<div class="toolbar"><a class="btn primary" href="#/doc/mj/new">+ قيد يدوي</a><button class="btn" id="dep">ترحيل الإهلاك الشهري</button><button class="btn" id="nrv">مخصص انخفاض المخزون</button>${(me() || {}).role === 'owner' ? '<button class="btn" id="yclose">إقفال السنة</button>' : ''}${['owner', 'gm'].includes((me() || {}).role) ? `<button class="btn" id="lock">🔒 قفل الفترة${S.settings.lockTo ? ' (' + esc(S.settings.lockTo) + ')' : ''}</button>` : ''}</div>
     <div class="card">${table([{ k: 'no', t: 'رقم القيد' }, { k: 'date', t: 'التاريخ' }, { k: 'time', t: 'الوقت' }, { k: 'memo', t: 'البيان' }, { k: 'ref', t: 'المرجع' }, { k: 't', t: 'النوع', v: j => j.manual ? 'يدوي' : 'تلقائي' }, { k: 'amt', t: 'المبلغ', f: 'money', v: j => sum(j.lines, 'dr') }, { k: 'r', t: '', f: 'html', v: j => j.reversedBy ? badge('معكوس', 'bad') : j.reversalOf ? badge('عكسي', 'muted') : '' }], rows, { onRow: 1 })}</div>`;
   bindRows(view(), rows, j => modal('قيد ' + j.no, `<p>${esc(j.date)} ${esc(j.time)} — ${esc(j.memo)} — بواسطة ${esc(j.by)}</p>` + table([{ k: 'acc', t: 'الحساب', v: l => accLabel(l.acc) }, { k: 'p', t: 'الطرف', v: l => l.party ? ((cust(l.party) || supp(l.party) || emp(l.party) || {}).name || '') : '' }, { k: 'b', t: 'الفرع', v: l => branchName(l.branch || j.branch) }, { k: 'dr', t: 'مدين', f: 'money' }, { k: 'cr', t: 'دائن', f: 'money' }], j.lines, { total: { dr: sum(j.lines, 'dr'), cr: sum(j.lines, 'cr') } }), { wide: true }));
   $('#dep').onclick = async () => { const m = await promptBox('الإهلاك الشهري', 'الشهر', monthOf(today()), 'month'); if (!m) return; try { const t = runDepreciation(m); commit(); toast('تم ترحيل إهلاك ' + money(t)); ROUTES.journals(); } catch (e) { toast(e.message, 'err'); } };
   $('#nrv').onclick = async () => { const m = await promptBox('مخصص انخفاض المخزون (صافي القيمة القابلة للتحقق)', 'الشهر', monthOf(addDays(today().slice(0, 8) + '01', -1)), 'month'); if (!m) return; try { const r = runNrv(m); commit(); toast((r.delta > 0 ? 'تكوين ' : 'رد ') + money(Math.abs(r.delta)) + ' — المخصص ' + money(r.target)); ROUTES.journals(); } catch (e) { toast(e.message, 'err'); } };
+  const yc = $('#yclose'); if (yc) yc.onclick = async () => { const y = await promptBox('إقفال السنة: الإيرادات والمصروفات ← نتيجة السنة ← الأرباح المرحلة', 'السنة', String(+yearOf(today()) - 1), 'number'); if (!y) return; const p = yearClosePreview(String(y)); if (!(await confirmBox('إقفال سنة ' + y + ' بصافي نتيجة ' + money(p.result) + '؟ (يمكن عكسه بإلغاء القيدين)'))) return; try { const r = closeYear(String(y)); commit(); toast('أُقفلت السنة — ' + r.j1.no + ' و ' + r.j2.no); ROUTES.journals(); } catch (e) { toast(e.message, 'err'); } };
   const lk = $('#lock'); if (lk) lk.onclick = async () => { try { if (await lockDialog()) ROUTES.journals(); } catch (e) { toast(e.message, 'err'); } };
 });
 route('accounts', () => {

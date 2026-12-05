@@ -4,17 +4,17 @@
    ===================================================================== */
 const COUNT_ST = { open: 'مفتوح للعد', posted: 'مرحّل', cancelled: 'ملغي' };
 const ckey = (rollId, itemId) => rollId ? 'r:' + rollId : 'i:' + itemId;
-function countSnapshot(branch, dept) {
-  const snap = [];
-  for (const it of S.items.filter(i => isStock(i) && (!dept || i.dept === dept))) {
-    if (isRollItem(it)) for (const r of rollsOf(it.id, branch)) snap.push({ key: ckey(r.id), itemId: it.id, rollId: r.id, rollNo: r.no, loc: r.loc || '', book: r.rem, cost: it.cost });
-    else { const q = stockQty(it.id, branch); snap.push({ key: ckey('', it.id), itemId: it.id, rollId: '', rollNo: '', loc: '', book: q, cost: it.cost }); }
+function countSnapshot(branch, dept, o = {}) {
+  const snap = [], due = o.abc ? new Set(abcDue(branch).map(x => x.it.id)) : null, zone = String(o.zone || '').toUpperCase();
+  for (const it of S.items.filter(i => isStock(i) && (!dept || i.dept === dept) && (!due || due.has(i.id)))) {
+    if (isRollItem(it)) for (const r of rollsOf(it.id, branch).filter(r => !zone || (r.loc || '').startsWith(zone))) snap.push({ key: ckey(r.id), itemId: it.id, rollId: r.id, rollNo: r.no, loc: r.loc || '', book: r.rem, cost: it.cost });
+    else if (!zone) { const q = stockQty(it.id, branch); snap.push({ key: ckey('', it.id), itemId: it.id, rollId: '', rollNo: '', loc: '', book: q, cost: it.cost }); }
   }
   return snap;
 }
 const countOf = id => S.counts.find(c => c.id === id);
 function countRows(c) {
-  const rows = c.snap.map(s => { const cnt = c.counted[s.key]; const it = item(s.itemId) || {}; const diff = cnt == null ? null : r3(cnt - s.book); return { ...s, code: it.code, name: it.name, unit: it.unit, counted: cnt, diff, value: diff == null ? null : r2(diff * s.cost), pct: diff == null || !s.book ? (diff ? 100 : 0) : r2(diff / s.book * 100) }; });
+  const rows = c.snap.map(s => { const cnt = c.counted[s.key]; const it = item(s.itemId) || {}; const diff = cnt == null ? null : r3(cnt - s.book); return { ...s, code: it.code, name: it.name, unit: it.unit, counted: cnt, first: (c.first || {})[s.key], rc: (c.recount || []).includes(s.key), diff, value: diff == null ? null : r2(diff * s.cost), pct: diff == null || !s.book ? (diff ? 100 : 0) : r2(diff / s.book * 100) }; });
   for (const x of c.extra || []) rows.push({ ...x, book: 0, diff: x.counted, value: r2(x.counted * x.cost), pct: 100, extra: true });
   return rows;
 }
@@ -29,11 +29,12 @@ route('count', id => {
     <div class="card">${table([{ k: 'no', t: 'الرقم' }, { k: 'b', t: 'الفرع', v: c => branchName(c.branch) }, { k: 'dept', t: 'النطاق', v: c => c.dept || 'كل الأصناف' }, { k: 'at', t: 'التجميد', v: c => c.createdAt.slice(0, 16).replace('T', ' ') }, { k: 'p', t: 'المعدود', v: c => Object.keys(c.counted).length + ' / ' + c.snap.length }, { k: 's', t: 'الحالة', f: 'html', v: c => badge(COUNT_ST[c.status], c.status === 'posted' ? 'ok' : c.status === 'open' ? 'warn' : 'muted') }], rows, { onRow: 1, empty: 'لا توجد جلسات جرد' })}</div>`;
   bindRows(view(), rows, c => go('#/count/' + c.id));
   $('#cn-new').onclick = async () => {
-    const r = await modal('جرد جديد', `${fld('الفرع', `<select id="cn-b">${branchOptions(defaultBranch())}</select>`)}${fld('النطاق', `<select id="cn-d">${opt('', 'كل الأصناف')}${DEPTS.map(d => opt(d, d)).join('')}</select>`)}${fld('عدّ أعمى (لا تظهر الكمية الدفترية للعدّاد)', '<input type="checkbox" id="cn-bl" checked>', 'chk')}<p class="muted small">يُجمَّد الرصيد الدفتري الآن. الفرق يُحسب على هذا التجميد، فالبيع أثناء الجرد لا يفسد النتيجة.</p>`, {
-      actions: [{ label: 'تجميد وبدء الجرد', cls: 'primary', onClick: ov => ({ b: $('#cn-b', ov).value, d: $('#cn-d', ov).value, bl: $('#cn-bl', ov).checked }) }, { label: 'إلغاء', value: null }]
+    const r = await modal('جرد جديد', `${fld('الفرع', `<select id="cn-b">${branchOptions(defaultBranch())}</select>`)}${fld('النطاق', `<select id="cn-d">${opt('', 'كل الأصناف')}${DEPTS.map(d => opt(d, d)).join('')}</select>`)}${fld('جرد دوري ABC: الأصناف المستحقة فقط', '<input type="checkbox" id="cn-abc">', 'chk')}${fld('المنطقة/الرف (للمستودع الرئيسي)', '<input id="cn-z" dir="ltr" placeholder="مثال A أو A-03">')}${fld('عدّ أعمى (لا تظهر الكمية الدفترية للعدّاد)', '<input type="checkbox" id="cn-bl" checked>', 'chk')}<p class="muted small">يُجمَّد الرصيد الدفتري الآن. الفرق يُحسب على هذا التجميد، فالبيع أثناء الجرد لا يفسد النتيجة.</p>`, {
+      actions: [{ label: 'تجميد وبدء الجرد', cls: 'primary', onClick: ov => ({ b: $('#cn-b', ov).value, d: $('#cn-d', ov).value, bl: $('#cn-bl', ov).checked, abc: $('#cn-abc', ov).checked, z: $('#cn-z', ov).value.trim().toUpperCase() }) }, { label: 'إلغاء', value: null }]
     });
     if (!r) return;
-    const c = { id: uid(), no: nextNo('CNT', 4), branch: r.b, dept: r.d, blind: r.bl, status: 'open', createdAt: new Date().toISOString(), by: me().name, snap: countSnapshot(r.b, r.d), counted: {}, entries: [], extra: [] };
+    const c = { id: uid(), no: nextNo('CNT', 4), branch: r.b, dept: r.d + (r.abc ? ' · دوري ABC' : '') + (r.z ? ' · ' + r.z : ''), blind: r.bl, abc: r.abc, zone: r.z, status: 'open', createdAt: new Date().toISOString(), by: me().name, snap: countSnapshot(r.b, r.d, { abc: r.abc, zone: r.z }), counted: {}, entries: [], extra: [] };
+    if (!c.snap.length) return toast('ما فيه أصناف في هذا النطاق' + (r.abc ? ' (لا يوجد مستحق للجرد الدوري)' : ''), 'warn');
     S.counts.push(c); logAct('تجميد جرد', c.no + ' — ' + branchName(c.branch)); commit(); go('#/count/' + c.id);
   };
 });
@@ -56,8 +57,8 @@ function countPage(c) {
     <div class="card"><div class="toolbar">${[['', 'الكل'], ['todo', 'لم يُعد'], ['diff', 'بفرق'], ['flag', 'فوق الحد']].map(([k, t]) => `<a class="btn sm ${flt === k ? 'primary' : ''}" href="#/count/${c.id}?f=${k}${showBook && c.blind ? '&book=1' : ''}">${t}</a>`).join('')}</div>
       <div class="tbl-wrap"><table class="tbl"><thead><tr><th>الصنف</th><th>الرول</th><th>الموقع</th>${showBook ? '<th>الدفتري</th>' : ''}<th>المعدود</th>${showBook ? '<th>الفرق</th>' : ''}${showBook && canCost() ? '<th>القيمة</th>' : ''}<th></th></tr></thead><tbody>
       ${shown.map(r => `<tr class="${overLimit(r) && showBook ? 'flagrow' : ''}"><td>${esc(r.code + ' ' + r.name)}${r.extra ? ' ' + badge('غير متوقع', 'bad') : ''}</td><td class="nw" dir="ltr">${esc(r.rollNo || '—')}</td><td class="nw" dir="ltr">${esc(r.loc || '')}</td>${showBook ? `<td class="n">${fmtQ(r.book)}</td>` : ''}
-        <td>${open && !r.extra ? `<input class="cs-q" data-k="${r.key}" type="number" step="0.01" value="${r.counted ?? ''}" style="width:96px">` : `<span class="n">${r.counted == null ? '—' : fmtQ(r.counted)}</span>`}</td>${showBook ? `<td class="n ${r.diff < 0 ? 'bad' : ''}">${r.diff == null ? '' : fmtQ(r.diff)}</td>` : ''}${showBook && canCost() ? `<td class="n">${r.value == null ? '' : fmt(r.value)}</td>` : ''}<td>${overLimit(r) && showBook ? badge('أعد العد', 'warn') : ''}</td></tr>`).join('') || '<tr><td colspan="8" class="empty">لا شيء</td></tr>'}</tbody></table></div></div>
-    ${open && priv ? `<div class="toolbar sticky-actions">${fld('غير المعدود', `<select id="cs-un">${opt('skip', 'يُستبعد من التسوية')}${opt('zero', 'يُعتبر صفراً (مفقود)')}</select>`)}<button class="btn primary" id="cs-post">اعتماد الجرد وترحيل الفروقات</button><button class="btn danger" id="cs-cancel">إلغاء الجلسة</button></div>` : ''}
+        <td>${open && !r.extra ? `<input class="cs-q" data-k="${r.key}" type="number" step="0.01" value="${r.counted ?? ''}" style="width:96px">` : `<span class="n">${r.counted == null ? '—' : fmtQ(r.counted)}</span>`}</td>${showBook ? `<td class="n ${r.diff < 0 ? 'bad' : ''}">${r.diff == null ? '' : fmtQ(r.diff)}</td>` : ''}${showBook && canCost() ? `<td class="n">${r.value == null ? '' : fmt(r.value)}</td>` : ''}<td>${r.rc ? badge(r.counted == null ? 'إعادة عد مطلوبة' : 'أُعيد العد', r.counted == null ? 'warn' : 'ok') + (showBook && r.first != null ? ' <small class="muted">العد الأول ' + fmtQ(r.first) + '</small>' : '') : overLimit(r) && showBook ? badge('أعد العد', 'warn') : ''}</td></tr>`).join('') || '<tr><td colspan="8" class="empty">لا شيء</td></tr>'}</tbody></table></div></div>
+    ${open && priv ? `<div class="toolbar sticky-actions">${fld('غير المعدود', `<select id="cs-un">${opt('skip', 'يُستبعد من التسوية')}${opt('zero', 'يُعتبر صفراً (مفقود)')}</select>`)}<button class="btn" id="cs-rc">🔁 إعادة عد للفروقات فوق الحد</button><button class="btn primary" id="cs-post">اعتماد الجرد وترحيل الفروقات</button><button class="btn danger" id="cs-cancel">إلغاء الجلسة</button></div>` : ''}
     ${c.adjNo ? `<div class="alert info">رُحّلت الفروقات بالتسوية <a href="#/doc/adj/${c.adjId}">${esc(c.adjNo)}</a> — اعتمدها ${esc(c.postedBy || '')}</div>` : ''}`;
   if (!open) return;
   const save = (key, q, method) => { if (q === '' || q == null) delete c.counted[key]; else c.counted[key] = r3(num(q)); c.entries.push({ at: new Date().toISOString(), by: me().name, method, key, qty: q }); commit(); };
@@ -110,6 +111,8 @@ function countPage(c) {
   };
   const pb = $('#cs-post'); if (pb) pb.onclick = async () => {
     try {
+      const pendRc = countRows(c).filter(r => r.rc && r.counted == null);
+      if (pendRc.length) throw new Error('باقي ' + pendRc.length + ' سطر ينتظر إعادة العد: ' + pendRc.slice(0, 5).map(r => r.rollNo || r.code).join('، '));
       const zero = $('#cs-un').value === 'zero';
       const rs = countRows(c).map(r => r.counted == null && zero ? { ...r, counted: 0, diff: -r.book, value: r2(-r.book * r.cost) } : r).filter(r => r.diff && !r.extra);
       if ((c.extra || []).length) toast('الرولات غير المتوقعة لا تُسوّى هنا — حوّلها بسند تحويل من فرعها', 'warn');
@@ -125,6 +128,14 @@ function countPage(c) {
       logAct('ترحيل جرد', c.no + ' ← ' + d.no); commit(); toast('تم ترحيل التسوية ' + d.no); countPage(c);
     } catch (e) { toast(e.message, 'err'); }
   };
+  const rcb = $('#cs-rc'); if (rcb) rcb.onclick = () => { const n = requestRecount(c); toast(n ? 'طُلبت إعادة عد ' + n + ' سطر — العد الأول محفوظ' : 'لا توجد فروقات فوق الحد تحتاج إعادة عد', n ? 'warn' : 'ok'); countPage(c); };
   const cb = $('#cs-cancel'); if (cb) cb.onclick = async () => { if (await confirmBox('إلغاء جلسة الجرد؟ (لا يغيّر المخزون)')) { c.status = 'cancelled'; commit(); go('#/count'); } };
 }
 route('stocktake', () => go('#/count'));
+/** إعادة العد: الفروقات فوق حد السماح تُفرّغ ويُحفظ عدها الأول، ولا يُعتمد الجرد قبل إعادة عدّها */
+function requestRecount(c) {
+  let n = 0; c.first = c.first || {}; c.recount = c.recount || [];
+  for (const r of countRows(c)) if (!r.extra && !r.rc && overLimit(r)) { c.first[r.key] = r.counted; delete c.counted[r.key]; c.recount.push(r.key); n++; }
+  if (n) { c.entries.push({ at: new Date().toISOString(), by: me().name, method: 'طلب إعادة عد', key: '', qty: n }); logAct('طلب إعادة عد', c.no + ' — ' + n + ' سطر'); commit(); }
+  return n;
+}

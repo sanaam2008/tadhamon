@@ -2,8 +2,8 @@
    التقارير (127 تقرير) — فلتر الفترة والفرع + مؤشرات + سطر إجمالي + ملاحظة الحساب
    ===================================================================== */
 const REPORTS = [];
-const RCATS = ['المبيعات', 'المشتريات', 'المخزون', 'نقطة البيع', 'المحاسبة', 'الموارد البشرية', 'المشاريع والتركيب', 'العملاء المحتملون', 'التسعير والعروض', 'النماذج', 'لوحة المدير العام'];
-function R(id, cat, t, run, o = {}) { REPORTS.push({ id, cat, t, run, cost: !!o.cost, f: o.f || [], asOf: !!o.asOf }); }
+const RCATS = ['المبيعات', 'المشتريات', 'المخزون', 'الجرد والرقابة', 'نقطة البيع', 'المحاسبة', 'الموارد البشرية', 'المشاريع والتركيب', 'العملاء المحتملون', 'التسعير والعروض', 'النماذج', 'لوحة المدير العام'];
+function R(id, cat, t, run, o = {}) { REPORTS.push({ id, cat, t, run, cost: !!o.cost, f: o.f || [], asOf: !!o.asOf, fn: o.fn, nd: o.nd, ft: o.ft, opts: o.opts }); }
 const inP = (d, F) => (!F.from || d >= F.from) && (!F.to || d <= F.to);
 const inB = (b, F) => !F.b || b === F.b;
 const C = (k, t, f, v) => ({ k, t, f, v });
@@ -280,8 +280,8 @@ R('d-branches', 'لوحة المدير العام', 'مقارنة الفروع',
 R('d-log', 'لوحة المدير العام', 'سجل النشاط', F => { const rows = S.log.filter(l => inP(l.at.slice(0, 10), F)).slice().reverse().slice(0, 3000).map(l => ({ at: l.at.replace('T', ' ').slice(0, 19), u: l.user, a: l.action, d: l.detail })); return { cols: [C('at', 'الوقت'), C('u', 'المستخدم'), C('a', 'العملية'), C('d', 'التفاصيل')], rows, note: 'كل عملية تنكتب في سجل النشاط.' }; });
 
 /* ---------- صفحة التقارير ---------- */
-const RCODE = { 'المبيعات': 'S', 'المشتريات': 'P', 'المخزون': 'I', 'نقطة البيع': 'N', 'المحاسبة': 'A', 'الموارد البشرية': 'H', 'المشاريع والتركيب': 'J', 'العملاء المحتملون': 'L', 'النماذج': 'F', 'لوحة المدير العام': 'D' };
-const RICON = { 'المبيعات': '🛒', 'المشتريات': '📦', 'المخزون': '🧶', 'نقطة البيع': '🧾', 'المحاسبة': '📒', 'الموارد البشرية': '👥', 'المشاريع والتركيب': '🛠', 'العملاء المحتملون': '🎯', 'النماذج': '📝', 'لوحة المدير العام': '📊' };
+const RCODE = { 'المبيعات': 'S', 'المشتريات': 'P', 'المخزون': 'I', 'الجرد والرقابة': 'K', 'نقطة البيع': 'N', 'المحاسبة': 'A', 'الموارد البشرية': 'H', 'المشاريع والتركيب': 'J', 'العملاء المحتملون': 'L', 'النماذج': 'F', 'لوحة المدير العام': 'D' };
+const RICON = { 'المبيعات': '🛒', 'المشتريات': '📦', 'المخزون': '🧶', 'الجرد والرقابة': '🔎', 'نقطة البيع': '🧾', 'المحاسبة': '📒', 'الموارد البشرية': '👥', 'المشاريع والتركيب': '🛠', 'العملاء المحتملون': '🎯', 'النماذج': '📝', 'لوحة المدير العام': '📊' };
 function reportCodes() { const n = {}; for (const r of REPORTS) { n[r.cat] = (n[r.cat] || 0) + 1; r.code = (RCODE[r.cat] || 'R') + '-' + String(n[r.cat]).padStart(2, '0'); } }
 const visibleReports = () => { if (!REPORTS[0].code) reportCodes(); return REPORTS.filter(r => !r.cost || canCost()).filter(r => { const u = me(); if (u.role === 'hr') return r.cat === 'الموارد البشرية' || r.cat === 'النماذج'; return true; }); };
 function reportsCatalog(reps) {
@@ -300,7 +300,8 @@ route('reports', () => {
   const rep = reps.find(r => r.id === CUR.q.get('r')) || reps[0];
   setTitle(rep.t);
   const q = CUR.q, m0 = monthOf(today()) + '-01';
-  const F = { from: q.get('from') ?? (rep.asOf ? '' : m0), to: q.get('to') || today(), b: q.get('b') || '', item: q.get('item') || '', account: q.get('account') || '', customer: q.get('customer') || '', supplier: q.get('supplier') || '', month: q.get('month') || monthOf(today()), year: q.get('year') || yearOf(today()), days: q.get('days') || '', dept: q.get('dept') || '', list: q.get('list') || '', cc: q.get('cc') || '', project: q.get('project') || '' };
+  const F = { from: q.get('from') ?? (rep.asOf ? '' : m0), to: q.get('to') || today(), b: q.get('b') || '', item: q.get('item') || '', account: q.get('account') || '', customer: q.get('customer') || '', supplier: q.get('supplier') || '', month: q.get('month') || monthOf(today()), year: q.get('year') || yearOf(today()), days: q.get('days') || '', dept: q.get('dept') || '', list: q.get('list') || '', cc: q.get('cc') || '', project: q.get('project') || '', text: q.get('text') || '', n: q.get('n') || '', user: q.get('user') || '', opt: q.get('opt') || '' };
+  if (F.n === '' && rep.nd != null) F.n = String(rep.nd);
   if (F.customer || F.account || F.supplier) F.from = q.get('from') || '';
   const extra = rep.f.map(k => ({
     item: fld('الصنف', `<select name="item">${opt('', '— اختر —', F.item)}${S.items.map(i => opt(i.id, i.code + ' ' + i.name, F.item)).join('')}</select>`),
@@ -312,7 +313,11 @@ route('reports', () => {
     project: fld('المشروع', `<select name="project">${opt('', 'كل المشاريع', F.project)}${S.projects.map(p => opt(p.id, p.name, F.project)).join('')}</select>`),
     dept: fld('القسم', `<select name="dept">${opt('', 'الكل', F.dept)}${DEPTS.map(d => opt(d, d, F.dept)).join('')}</select>`),
     list: fld('قائمة الأسعار', `<select name="list">${opt('', 'القطاعي', F.list)}${(S.priceLists || []).map(l => opt(l.id, l.name, F.list)).join('')}</select>`),
-    days: fld('أيام الركود', `<input type="number" name="days" value="${F.days || S.settings.staleDays}">`)
+    days: fld('أيام الركود', `<input type="number" name="days" value="${F.days || S.settings.staleDays}">`),
+    text: fld(rep.ft || 'بحث', `<input name="text" dir="auto" value="${esc(F.text)}">`),
+    n: fld(rep.fn || 'الحد', `<input type="number" step="any" name="n" value="${esc(F.n)}">`),
+    user: fld('المستخدم', `<select name="user">${opt('', 'الكل', F.user)}${S.users.map(u => opt(u.name, u.name, F.user)).join('')}</select>`),
+    opt: fld((rep.opts || [])[0] || 'الخيار', `<select name="opt">${((rep.opts || [])[1] || []).map(([v, t]) => opt(v, t, F.opt)).join('')}</select>`)
   }[k])).join('');
   let out;
   try { out = rep.run(F); } catch (e) { console.error(e); out = { cols: [C('e', 'خطأ')], rows: [{ e: e.message }], note: '' }; }
