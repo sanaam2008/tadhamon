@@ -37,9 +37,10 @@ const vatRate = () => (S.settings.vat || 15) / 100;
 function payAcc(method, branch) {
   switch (method) {
     case 'cash': return branchCash(branch);
-    case 'mada': return '110202';
-    case 'transfer': return '110201';
-    case 'tabby': case 'tamara': return '1105';
+    case 'mada': return L('mada');
+    case 'transfer': return L('bank');
+    case 'tabby': return L('tabby');
+    case 'tamara': return L('tamara');
     default: return null;
   }
 }
@@ -111,8 +112,8 @@ function billPaid(b) {
 }
 function billReturned(b) { return r2(sum(docsOf('pret', d => live(d) && d.srcId === b.id), d => docTotals(d).total)); }
 function billDue(b) { return r2(docTotals(b).total - billPaid(b) - billReturned(b)); }
-function custBalance(id, to) { return accBalance('1104', { party: id, to }); }
-function suppBalance(id, to) { return r2(-accBalance('2101', { party: id, to })); }
+function custBalance(id, to) { return accBalance(L('ar'), { party: id, to }); }
+function suppBalance(id, to) { return r2(-accBalance(L('ap'), { party: id, to })); }
 /** التوزيع على الفواتير بالأقدم أولاً */
 function allocateOldest(type, partner, amount, preferId) {
   const open = (type === 'customer' ? docsOf('inv', d => live(d) && d.partner === partner).map(d => ({ d, due: invDue(d) }))
@@ -183,7 +184,7 @@ function postDocInner(d, opts = {}) {
   d.by = d.by || (me() || {}).name;
   const ref = d.no;
   const pj = d.projectId || '';
-  const je = (memo, lines) => { const j = postJE({ date: d.date, memo, ref, refType: d.type, refId: d.id, branch: d.branch, lines, projectId: pj }); if (j) d.jeIds.push(j.id); return j; };
+  const je = (memo, lines) => { const j = postJE({ date: d.date, memo, ref, refType: d.type, refId: d.id, branch: d.branch, lines, projectId: pj, cc: d.cc || '' }); if (j) d.jeIds.push(j.id); return j; };
 
   switch (d.type) {
     case 'quote': d.status = 'confirmed'; d.validUntil = d.validUntil || addDays(d.date, 7); break;
@@ -191,7 +192,7 @@ function postDocInner(d, opts = {}) {
     case 'dn': {
       const v = validateStockOut(d, d.branch); if (v.errs.length) throw new Error(v.errs.join('\n'));
       d.moveIds.push(...stockOut(d, d.branch, -1, pj));
-      const c = cogsOf(d); je('تكلفة ' + T.t + ' ' + ref, [{ acc: '5101', dr: c }, { acc: '1201', cr: c }]);
+      je('تكلفة ' + T.t + ' ' + ref, [...byAcc(cogsPairs(d, 'cogs'), 'dr'), ...byAcc(cogsPairs(d, 'inv'), 'cr')]);
       d.status = 'posted'; break;
     }
     case 'inv': {
@@ -205,12 +206,12 @@ function postDocInner(d, opts = {}) {
         const v = validateStockOut(sd, d.branch); if (v.errs.length) throw new Error(v.errs.join('\n'));
       }
       const sp = splitNet(d);
-      je('فاتورة مبيعات ' + ref, [{ acc: '1104', dr: sp.total, party: d.partner }, { acc: '4101', cr: sp.goods }, { acc: '4102', cr: sp.services }, { acc: '2103', cr: sp.vat }]);
+      je('فاتورة مبيعات ' + ref, [{ acc: L('ar'), dr: sp.total, party: d.partner }, ...byAcc(salesPairs(d, sp.goods), 'cr'), { acc: L('services'), cr: sp.services }, { acc: L('vatOut'), cr: sp.vat }]);
       if (direct) {
         const sd = { ...d, lines: d.lines.filter(l => !l.src) };
         d.moveIds.push(...stockOut(sd, d.branch, -1, pj));
         d.lines.forEach(l => { if (!l.src) { const s = sd.lines.find(x => x === l); if (s) l.cost = s.cost; } });
-        const c = cogsOf(sd); je('تكلفة مبيعات ' + ref, [{ acc: '5101', dr: c }, { acc: '1201', cr: c }]);
+        je('تكلفة مبيعات ' + ref, [...byAcc(cogsPairs(sd, 'cogs'), 'dr'), ...byAcc(cogsPairs(sd, 'inv'), 'cr')]);
       } else {
         d.lines.forEach(l => { const dn = doc(l.src.id); const dl = dn && dn.lines[l.src.i]; if (dl) { l.cost = dl.cost; l.rollId = dl.rollId; } });
       }
@@ -227,7 +228,7 @@ function postDocInner(d, opts = {}) {
       const src = doc(d.srcId); if (!src) throw new Error('المرتجع لازم يكون من فاتورة');
       for (const l of d.lines) { const sl = src.lines[l.src.i]; const avail = r3(num(sl.qty) - consumed(src.id, l.src.i, ['sret'])); if (num(l.qty) > avail + 0.0001) throw new Error('كمية المرتجع أكبر من المتبقي في الفاتورة'); }
       const sp = splitNet(d);
-      je('مرتجع مبيعات ' + ref, [{ acc: '4103', dr: r2(sp.goods + sp.services) }, { acc: '2103', dr: sp.vat }, { acc: '1104', cr: sp.total, party: d.partner }]);
+      je('مرتجع مبيعات ' + ref, [{ acc: L('salesRet'), dr: r2(sp.goods + sp.services) }, { acc: L('vatOut'), dr: sp.vat }, { acc: L('ar'), cr: sp.total, party: d.partner }]);
       if (d.restock !== false) {
         for (const l of d.lines) {
           const it = item(l.itemId); if (!isStock(it)) continue;
@@ -237,11 +238,11 @@ function postDocInner(d, opts = {}) {
           d.moveIds.push(addMove({ date: d.date, itemId: it.id, branch: d.branch, qty: num(l.qty), cost: l.cost, rollId: rid, refType: 'sret', refId: d.id, refNo: ref }).id);
           l.rollId = rid;
         }
-        const c = cogsOf(d); je('إرجاع تكلفة ' + ref, [{ acc: '1201', dr: c }, { acc: '5101', cr: c }]);
+        je('إرجاع تكلفة ' + ref, [...byAcc(cogsPairs(d, 'inv'), 'dr'), ...byAcc(cogsPairs(d, 'cogs'), 'cr')]);
       }
       d.status = 'posted';
       if (d.refund && d.refund !== 'credit') {
-        const pv = { id: uid(), type: 'pv', date: d.date, branch: d.branch, partyType: 'customer', partner: d.partner, acc: '1104', amount: docTotals(d).total, method: d.refund, memo: 'رد مبلغ مرتجع ' + ref, auto: true, allocations: [] };
+        const pv = { id: uid(), type: 'pv', date: d.date, branch: d.branch, partyType: 'customer', partner: d.partner, acc: L('ar'), amount: docTotals(d).total, method: d.refund, memo: 'رد مبلغ مرتجع ' + ref, auto: true, allocations: [] };
         S.docs.push(pv); postDoc(pv); d.autoPv = pv.id;
       }
       break;
@@ -266,16 +267,16 @@ function postDocInner(d, opts = {}) {
         }
         l.cost = cost; val += q * cost;
       }
-      val = r2(val);
-      if (d.type === 'grn') je('استلام بضاعة ' + ref, [{ acc: '1201', dr: val }, { acc: '2102', cr: val }]);
-      else je('رصيد افتتاحي للمخزون ' + ref, [{ acc: '1201', dr: val }, { acc: '3104', cr: val }]);
+      val = r2(val); const invP = byAcc(cogsPairs(d, 'inv'), 'dr'); const dv = r2(val - sum(invP, 'dr')); if (invP.length && dv) invP[invP.length - 1].dr = r2(invP[invP.length - 1].dr + dv);
+      if (d.type === 'grn') je('استلام بضاعة ' + ref, [...invP, { acc: L('grni'), cr: val }]);
+      else je('رصيد افتتاحي للمخزون ' + ref, [...invP, { acc: L('openBal'), cr: val }]);
       d.status = 'posted'; break;
     }
     case 'bill': {
       if (!supp(d.partner)) throw new Error('اختر المورد');
       const t = docTotals(d);
       const fromGrn = d.lines.filter(l => l.src), direct = d.lines.filter(l => !l.src);
-      let grnVal = 0, directVal = 0, directExp = 0;
+      let grnVal = 0, directVal = 0, directExp = 0; const dInv = [];
       for (const l of fromGrn) { const g = doc(l.src.id); const gl = g && g.lines[l.src.i]; grnVal += num(l.qty) * num(gl ? gl.price : l.price); }
       for (const l of direct) {
         const it = item(l.itemId); if (!it) continue;
@@ -284,14 +285,14 @@ function postDocInner(d, opts = {}) {
           const lens = isRollItem(it) ? parseRolls(l.rolls, q) : [q];
           for (const len of lens) { const r = isRollItem(it) ? newRoll(it.id, d.branch, len) : null; d.moveIds.push(addMove({ date: d.date, itemId: it.id, branch: d.branch, qty: len, cost: num(l.price), rollId: r ? r.id : '', refType: 'bill', refId: d.id, refNo: ref }).id); }
         }
-        if (isStock(it)) directVal += lineTotal(l); else directExp += lineTotal(l);
+        if (isStock(it)) { directVal += lineTotal(l); dInv.push([DL(it.dept, 'inv'), lineTotal(l)]); } else directExp += lineTotal(l);
       }
       grnVal = r2(grnVal); directVal = r2(directVal); directExp = r2(directExp);
       // فرق السعر بين الاستلام والفاتورة (أو الخصم العام) يُقيد على فروقات المخزون حتى يبقى 1201 مطابقاً لدفتر الحركات
       const diff = r2(t.net - grnVal - directVal - directExp);
       je('فاتورة مورد ' + ref + (d.supplierRef ? ' (' + d.supplierRef + ')' : ''), [
-        { acc: '2102', dr: grnVal }, { acc: '1201', dr: directVal }, { acc: '6199', dr: directExp }, { acc: '5102', dr: Math.max(0, diff) }, { acc: '1108', dr: t.vat },
-        { acc: '5102', cr: Math.max(0, -diff) }, { acc: '2101', cr: t.total, party: d.partner }]);
+        { acc: L('grni'), dr: grnVal }, ...byAcc(dInv, 'dr'), { acc: L('miscExp'), dr: directExp }, { acc: L('priceDiff'), dr: Math.max(0, diff) }, { acc: L('vatIn'), dr: t.vat },
+        { acc: L('priceDiff'), cr: Math.max(0, -diff) }, { acc: L('ap'), cr: t.total, party: d.partner }]);
       d.dueDate = d.dueDate || addDays(d.date, (supp(d.partner) || {}).terms || 30);
       d.status = 'posted'; break;
     }
@@ -301,7 +302,7 @@ function postDocInner(d, opts = {}) {
       d.moveIds.push(...stockOut(d, d.branch, -1));
       const cv = cogsOf(d), pdiff = r2(t.net - cv);
       // المخزون يخرج بمتوسط التكلفة، والفرق مع سعر الإرجاع على فروقات المخزون
-      je('مرتجع مشتريات ' + ref, [{ acc: '2101', dr: t.total, party: d.partner }, { acc: '5102', dr: Math.max(0, -pdiff) }, { acc: '1201', cr: cv }, { acc: '5102', cr: Math.max(0, pdiff) }, { acc: '1108', cr: t.vat }]);
+      je('مرتجع مشتريات ' + ref, [{ acc: L('ap'), dr: t.total, party: d.partner }, { acc: L('priceDiff'), dr: Math.max(0, -pdiff) }, ...byAcc(cogsPairs(d, 'inv'), 'cr'), { acc: L('priceDiff'), cr: Math.max(0, pdiff) }, { acc: L('vatIn'), cr: t.vat }]);
       d.status = 'posted'; break;
     }
     case 'trf': {
@@ -323,8 +324,11 @@ function postDocInner(d, opts = {}) {
         l.cost = it.cost; val += q * it.cost;
       }
       val = r2(val);
-      if (val < 0) je('تسوية مخزنية (' + d.reason + ') ' + ref, [{ acc: '5102', dr: -val }, { acc: '1201', cr: -val }]);
-      else if (val > 0) je('تسوية مخزنية (' + d.reason + ') ' + ref, [{ acc: '1201', dr: val }, { acc: '5102', cr: val }]);
+      { const lossAcc = d.reason === 'تالف' ? L('invDamage') : d.reason === 'مفقود' ? L('invLost') : L('invShort');
+        const pr = d.lines.map(l => { const it = item(l.itemId); return isStock(it) ? [DL(it.dept, 'inv'), num(l.qty) * num(l.cost)] : null; }).filter(Boolean);
+        const inc = byAcc(pr.filter(p => p[1] > 0), 'dr'), dec = byAcc(pr.filter(p => p[1] < 0).map(([a, v]) => [a, -v]), 'cr');
+        const gain = r2(sum(inc, 'dr')), loss = r2(sum(dec, 'cr'));
+        if (gain || loss) je('تسوية مخزنية (' + d.reason + ') ' + ref, [...inc, { acc: lossAcc, dr: loss }, ...dec, { acc: L('invGain'), cr: gain }]); }
       d.status = 'posted'; break;
     }
     case 'rv': {
@@ -333,7 +337,7 @@ function postDocInner(d, opts = {}) {
       if (d.partyType === 'customer') {
         if (!cust(d.partner)) throw new Error('اختر العميل');
         d.allocations = allocateOldest('customer', d.partner, amt, opts.prefer);
-        je(d.memo || ('سند قبض من ' + cust(d.partner).name), [{ acc: a, dr: amt, memo: PAY[d.method] }, { acc: '1104', cr: amt, party: d.partner }]);
+        je(d.memo || ('سند قبض من ' + cust(d.partner).name), [{ acc: a, dr: amt, memo: PAY[d.method] }, { acc: L('ar'), cr: amt, party: d.partner }]);
       } else {
         if (!acc(d.acc)) throw new Error('اختر الحساب الدائن');
         je(d.memo || 'سند قبض', [{ acc: a, dr: amt }, { acc: d.acc, cr: amt }]);
@@ -346,12 +350,12 @@ function postDocInner(d, opts = {}) {
       if (d.partyType === 'supplier') {
         if (!supp(d.partner)) throw new Error('اختر المورد');
         d.allocations = allocateOldest('supplier', d.partner, amt);
-        je(d.memo || ('سند صرف للمورد ' + supp(d.partner).name), [{ acc: '2101', dr: amt, party: d.partner }, { acc: a, cr: amt }]);
+        je(d.memo || ('سند صرف للمورد ' + supp(d.partner).name), [{ acc: L('ap'), dr: amt, party: d.partner }, { acc: a, cr: amt }]);
       } else if (d.partyType === 'customer') {
-        je(d.memo || 'رد مبلغ لعميل', [{ acc: '1104', dr: amt, party: d.partner }, { acc: a, cr: amt }]);
+        je(d.memo || 'رد مبلغ لعميل', [{ acc: L('ar'), dr: amt, party: d.partner }, { acc: a, cr: amt }]);
       } else {
         if (!acc(d.acc)) throw new Error('اختر الحساب المدين');
-        if (d.vatIncluded) { const net = r2(amt / (1 + vatRate())); je(d.memo || 'سند صرف', [{ acc: d.acc, dr: net, party: d.empId || '' }, { acc: '1108', dr: r2(amt - net) }, { acc: a, cr: amt }]); }
+        if (d.vatIncluded) { const net = r2(amt / (1 + vatRate())); je(d.memo || 'سند صرف', [{ acc: d.acc, dr: net, party: d.empId || '' }, { acc: L('vatIn'), dr: r2(amt - net) }, { acc: a, cr: amt }]); }
         else je(d.memo || 'سند صرف', [{ acc: d.acc, dr: amt, party: d.empId || '' }, { acc: a, cr: amt }]);
       }
       d.status = 'posted'; break;
@@ -363,7 +367,7 @@ function postDocInner(d, opts = {}) {
       d.status = 'posted'; break;
     }
     case 'mj': {
-      const lines = d.jl.map(l => ({ acc: l.acc, dr: num(l.dr), cr: num(l.cr), memo: l.memo, party: l.party || '' }));
+      const lines = d.jl.map(l => ({ acc: l.acc, dr: num(l.dr), cr: num(l.cr), memo: l.memo, party: l.party || '', cc: l.cc || '', branch: l.branch || '' }));
       const dd = r2(sum(lines, 'dr')), cc = r2(sum(lines, 'cr'));
       if (Math.abs(dd - cc) > 0.001) throw new Error('القيد غير متوازن: مدين ' + fmt(dd) + ' / دائن ' + fmt(cc));
       const j = postJE({ date: d.date, memo: d.memo, ref, refType: 'mj', refId: d.id, branch: d.branch, lines, manual: true });
@@ -442,9 +446,9 @@ function runPayroll(month, branch) {
   const byBranch = groupBy(lines, l => l.branch);
   for (const [b, ls] of Object.entries(byBranch)) {
     const sal = r2(sum(ls, l => l.gross - l.absenceDed)), ot = r2(sum(ls, 'ot')), loan = r2(sum(ls, 'loanDed')), net = r2(sum(ls, 'net'));
-    const jl = [{ acc: '6101', dr: sal, branch: b }, { acc: '6113', dr: ot, branch: b }];
-    for (const l of ls) if (l.loanDed) jl.push({ acc: '1106', cr: l.loanDed, party: l.empId, branch: b });
-    jl.push({ acc: '2104', cr: net, branch: b });
+    const jl = [{ acc: L('salaryExp'), dr: sal, branch: b }, { acc: L('otExp'), dr: ot, branch: b }];
+    for (const l of ls) if (l.loanDed) jl.push({ acc: L('empAdv'), cr: l.loanDed, party: l.empId, branch: b });
+    jl.push({ acc: L('salaries'), cr: net, branch: b });
     const j = postJE({ date: today(), memo: 'مسير رواتب ' + monthName(month) + ' — ' + branchName(b), ref: pr.no, refType: 'pay', refId: pr.id, branch: b, lines: jl });
     if (j) pr.jeIds.push(j.id);
   }
@@ -464,7 +468,7 @@ function cancelPayroll(pr) {
 /** صرف السلفة: قيد مدين سلف الموظفين */
 function postLoan(l) {
   const e = emp(l.empId);
-  const j = postJE({ date: l.date || today(), memo: (l.kind || 'سلفة') + ' — ' + (e ? e.name : ''), ref: l.no, refType: 'loan', refId: l.id, branch: e && e.branch, lines: [{ acc: '1106', dr: num(l.amount), party: l.empId }, { acc: payAcc(l.method || 'cash', e && e.branch), cr: num(l.amount) }] });
+  const j = postJE({ date: l.date || today(), memo: (l.kind || 'سلفة') + ' — ' + (e ? e.name : ''), ref: l.no, refType: 'loan', refId: l.id, branch: e && e.branch, lines: [{ acc: L('empAdv'), dr: num(l.amount), party: l.empId }, { acc: payAcc(l.method || 'cash', e && e.branch), cr: num(l.amount) }] });
   l.jeId = j && j.id; l.status = 'posted';
 }
 
@@ -481,13 +485,13 @@ function runDepreciation(month) {
   }
   total = r2(total);
   if (!total) throw new Error('لا يوجد إهلاك مستحق لهذا الشهر');
-  const j = postJE({ date: month + '-28', memo: 'الإهلاك الشهري ' + monthName(month), ref: 'DEP-' + month, refType: 'dep', lines: [{ acc: '6110', dr: total }, { acc: '1309', cr: total }] });
+  const j = postJE({ date: month + '-28', memo: 'الإهلاك الشهري ' + monthName(month), ref: 'DEP-' + month, refType: 'dep', lines: [{ acc: L('depExp'), dr: total }, { acc: L('accumDep'), cr: total }] });
   for (const a of done) a.depr[a.depr.length - 1].jeId = j.id;
   logAct('ترحيل الإهلاك', monthName(month));
   return total;
 }
 function postAssetPurchase(a) {
-  const j = postJE({ date: a.date, memo: 'شراء أصل: ' + a.name, ref: a.no, refType: 'asset', refId: a.id, branch: a.branch, lines: [{ acc: a.acc, dr: num(a.cost) }, { acc: a.payAcc || '110201', cr: num(a.cost) }] });
+  const j = postJE({ date: a.date, memo: 'شراء أصل: ' + a.name, ref: a.no, refType: 'asset', refId: a.id, branch: a.branch, lines: [{ acc: a.acc, dr: num(a.cost) }, { acc: a.payAcc || L('bank'), cr: num(a.cost) }] });
   a.jeId = j && j.id;
 }
 
@@ -515,7 +519,7 @@ function closeShift(sh, counted) {
   sh.closeAt = new Date().toISOString(); sh.counted = r2(counted); sh.expected = c.expected; sh.diff = r2(counted - c.expected); sh.byMethod = c.byMethod; sh.status = 'closed';
   if (Math.abs(sh.diff) > 0.004) {
     const cash = branchCash(sh.branch);
-    const lines = sh.diff < 0 ? [{ acc: '6198', dr: -sh.diff }, { acc: cash, cr: -sh.diff }] : [{ acc: cash, dr: sh.diff }, { acc: '6198', cr: sh.diff }];
+    const lines = sh.diff < 0 ? [{ acc: L('cashDiff'), dr: -sh.diff }, { acc: cash, cr: -sh.diff }] : [{ acc: cash, dr: sh.diff }, { acc: L('cashDiff'), cr: sh.diff }];
     const j = postJE({ memo: 'فرق نقدية الوردية ' + sh.no, ref: sh.no, refType: 'shift', refId: sh.id, branch: sh.branch, lines }); sh.jeId = j.id;
   }
   logAct('إغلاق وردية', sh.no + ' — الفرق ' + fmt(sh.diff), sh.id);

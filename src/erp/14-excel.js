@@ -94,14 +94,14 @@ function xlPlan(wb) {
         o.branch = b.id; P.add.push(o);
       } else if (sh.key === 'balances') {
         const a = acc(o.acc); if (!a || a.group) return err('رمز حساب غير موجود أو تجميعي: ' + o.acc);
-        if (o.acc === '1201') return err('رصيد المخزون يُرفع من ورقة "رصيد المخزون الافتتاحي" وليس هنا');
-        if (o.acc === '3104') return err('حساب 3104 يُقفل عليه الفرق تلقائياً — لا تكتبه');
+        if (invAccs().includes(o.acc) || o.acc === L('transit')) return err('رصيد المخزون يُرفع من ورقة "رصيد المخزون الافتتاحي" وليس هنا');
+        if (o.acc === L('openBal')) return err('حساب ' + L('openBal') + ' يُقفل عليه الفرق تلقائياً — لا تكتبه');
         if (!(num(o.dr) > 0) && !(num(o.cr) > 0)) return err('اكتب مبلغ في مدين أو دائن');
         if (num(o.dr) > 0 && num(o.cr) > 0) return err('اكتب المبلغ في مدين أو دائن وليس الاثنين');
         if (o.branchName && !findBranch(o.branchName)) return err('فرع غير معروف: ' + o.branchName);
-        if (o.acc === '1104' || o.acc === '2101') {
-          const pool = o.acc === '1104' ? S.customers.concat((plan.sheets.customers || { add: [] }).add) : S.suppliers.concat((plan.sheets.suppliers || { add: [] }).add);
-          if (!o.party) return err((o.acc === '1104' ? 'اسم العميل' : 'اسم المورد') + ' مطلوب لهذا الحساب');
+        if (o.acc === L('ar') || o.acc === L('ap')) {
+          const pool = o.acc === L('ar') ? S.customers.concat((plan.sheets.customers || { add: [] }).add) : S.suppliers.concat((plan.sheets.suppliers || { add: [] }).add);
+          if (!o.party) return err((o.acc === L('ar') ? 'اسم العميل' : 'اسم المورد') + ' مطلوب لهذا الحساب');
           if (!pool.some(x => x.name === o.party)) return err('غير موجود: ' + o.party);
         }
         o.branch = o.branchName ? findBranch(o.branchName).id : ''; P.add.push(o);
@@ -134,10 +134,10 @@ function xlApply(plan) {
   }
   const bal = g('balances').add;
   if (bal.length) {
-    const party = o => o.acc === '1104' ? (S.customers.find(c => c.name === o.party) || {}).id : o.acc === '2101' ? (S.suppliers.find(c => c.name === o.party) || {}).id : '';
+    const party = o => o.acc === L('ar') ? (S.customers.find(c => c.name === o.party) || {}).id : o.acc === L('ap') ? (S.suppliers.find(c => c.name === o.party) || {}).id : '';
     const lines = bal.map(o => ({ acc: o.acc, dr: num(o.dr), cr: num(o.cr), party: party(o) || '', branch: o.branch, memo: o.memo || 'رصيد افتتاحي' }));
     const diff = r2(sum(lines, 'dr') - sum(lines, 'cr'));
-    if (diff > 0) lines.push({ acc: '3104', cr: diff }); else if (diff < 0) lines.push({ acc: '3104', dr: -diff });
+    if (diff > 0) lines.push({ acc: L('openBal'), cr: diff }); else if (diff < 0) lines.push({ acc: L('openBal'), dr: -diff });
     const j = postJE({ date: today(), memo: 'أرصدة الحسابات الافتتاحية (Excel)', ref: 'OB-ACC', refType: 'obacc', branch: defaultBranch(), lines });
     out.je = j && j.no;
   }

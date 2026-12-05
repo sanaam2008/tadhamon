@@ -126,9 +126,10 @@ async function projectModal(p) {
 route('settings', () => {
   guard('settings'); setTitle('الإعدادات');
   const tab = CUR.q.get('tab') || 'company';
-  const tabs = [['company', 'بيانات الشركة'], ['branches', 'الفروع'], ['rules', 'القواعد'], ['users', 'المستخدمون'], ['cloud', '☁ السحابة'], ['excel', 'استيراد من Excel'], ['backup', 'النسخ الاحتياطي'], ['import', 'استيراد النظام السابق'], ['demo', 'البيانات التجريبية'], ['log', 'سجل النشاط']];
+  const tabs = [['company', 'بيانات الشركة'], ['branches', 'الفروع'], ['rules', 'القواعد'], ['links', 'دليل الحسابات والربط'], ['users', 'المستخدمون'], ['cloud', '☁ السحابة'], ['excel', 'استيراد من Excel'], ['backup', 'النسخ الاحتياطي'], ['import', 'استيراد النظام السابق'], ['demo', 'البيانات التجريبية'], ['log', 'سجل النشاط']];
   view().innerHTML = `<div class="tabs">${tabs.map(([k, t]) => `<a class="tab ${k === tab ? 'on' : ''}" href="#/settings?tab=${k}">${t}</a>`).join('')}</div><div id="set-b" class="card"></div>`;
   const B = $('#set-b'), st = S.settings;
+  if (tab === 'links') return linksTab(B);
   if (tab === 'company') {
     B.innerHTML = `<div class="form-grid">${fld('الاسم الرسمي', `<input name="company" value="${esc(st.company)}">`)}${fld('سطر الفرع', `<input name="branchLine" value="${esc(st.branchLine)}">`)}${fld('الجوالات (مفصولة بفاصلة)', `<input name="phones" value="${esc(st.phones.join(', '))}">`)}${fld('البريد', `<input name="email" value="${esc(st.email)}">`)}${fld('الحسابات', `<input name="social" value="${esc(st.social)}">`)}${fld('الرقم الموحد (توظيف واعتراض فقط)', `<input name="unified" value="${esc(st.unified)}">`)}${fld('الرقم الضريبي', `<input name="vatNo" value="${esc(st.vatNo)}">`)}${fld('السجل التجاري', `<input name="crNo" value="${esc(st.crNo)}">`)}${fld('العنوان', `<input name="address" value="${esc(st.address)}">`)}${fld('رابط موقع العملاء (لرموز QR)', `<input name="siteUrl" dir="ltr" placeholder="https://..." value="${esc(st.siteUrl || '')}">`)}</div><button class="btn primary" id="s-save">حفظ</button>`;
     $('#s-save').onclick = () => { const f = readForm(B); Object.assign(st, f, { phones: f.phones.split(/[,،]/).map(x => x.trim()).filter(Boolean) }); logAct('تعديل بيانات الشركة'); commit(); toast('تم الحفظ'); };

@@ -100,10 +100,10 @@ const cyc = await page.evaluate(() => {
   // مسير رواتب لهذا الشهر
   try { runPayroll(monthOf(today()), S.branches[0].id); out.payroll = 'مرحّل'; } catch (e) { out.payroll = e.message; }
   // نموذج من الرفع للاعتماد للترحيل
-  const f = formDef('FI05'); const r = { id: uid(), formKey: 'FI05', no: nextNo('FI05'), title: f.name, cat: f.cat, branch: br, createdBy: SESSION.userId, createdAt: new Date().toISOString(), data: { f0: 'اختبار', f1: 500, f2: '6199', f3: 'اختبار' }, items: [], attachments: [], approvals: {}, notes: [], timeline: [], status: 'pending' };
+  const f = formDef('FI05'); const r = { id: uid(), formKey: 'FI05', no: nextNo('FI05'), title: f.name, cat: f.cat, branch: br, createdBy: SESSION.userId, createdAt: new Date().toISOString(), data: { f0: 'اختبار', f1: 500, f2: '65110009', f3: 'اختبار' }, items: [], attachments: [], approvals: {}, notes: [], timeline: [], status: 'pending' };
   S.requests.push(r);
   for (const role of PATHS[f.path]) applySignature(r, role, { userId: me().id, name: me().name, sig: me().signature, by: me().name });
-  const j = postJE({ date: today(), memo: 'test', ref: r.no, refType: 'req', refId: r.id, branch: br, lines: [{ acc: '6199', dr: 500 }, { acc: branchCash(br), cr: 500 }] }); r.posted = { jeId: j.id, no: j.no, amount: 500, dr: '6199', cr: branchCash(br) };
+  const j = postJE({ date: today(), memo: 'test', ref: r.no, refType: 'req', refId: r.id, branch: br, lines: [{ acc: '65110009', dr: 500 }, { acc: branchCash(br), cr: 500 }] }); r.posted = { jeId: j.id, no: j.no, amount: 500, dr: '65110009', cr: branchCash(br) };
   out.form = r.status;
   commit();
   return out;
@@ -127,7 +127,7 @@ const xl = await page.evaluate(() => {
   put('العملاء', [['عميل إكسل', '0500008888', '', 30, 10000, 'الطائف', 'الطائف']]);
   put('الموظفون', [['موظف إكسل', 'بائع', b, '', '2025-01-01', '2027-01-01', 4000, 1000, 400, 0, 21, 5]]);
   put('رصيد المخزون الافتتاحي', [[b, 'X100', 55, 33, '30,25'], [b, 'X100', 10, 33, '4,4']]);
-  put('أرصدة الحسابات الافتتاحية', [['1104', 'عميل إكسل', b, 2500, '', 'رصيد سابق'], ['2101', 'مورد إكسل', '', '', 4000, ''], ['110201', '', '', 1500, '', '']]);
+  put('أرصدة الحسابات الافتتاحية', [['11310001', 'عميل إكسل', b, 2500, '', 'رصيد سابق'], ['21110001', 'مورد إكسل', '', '', 4000, ''], ['11210001', '', '', 1500, '', '']]);
   const out = XLSX.write(wb, { type: 'array', bookType: 'xlsx' });
   const plan = xlPlan(XLSX.read(out, { type: 'array', cellDates: true }));
   const res = xlApply(plan);
@@ -374,6 +374,52 @@ await page.click('.modal-f .btn.primary'); await page.waitForTimeout(300);
 const npr = await page.evaluate(() => { const p = S.promos.find(x => x.name === 'بواقي الرولات'); return p && { t: p.type, v: p.value, m: p.leftoverM, d: p.scope.depts.length, no: p.no }; });
 ok('العروض: إنشاء عرض «بواقي الرولات» من الشاشة', npr && npr.t === 'leftover' && npr.v === 25 && npr.m === 6 && npr.d === 1 && /يشمل \d+/.test(ppn), JSON.stringify(npr) + ' ' + ppn);
 await page.screenshot({ path: path.join(OUT, 'erp-promos.png') });
+// ===== دليل الحسابات الجديد (المرحلة 1) =====
+const coa = await page.evaluate(() => {
+  const bad = S.journals.flatMap(j => j.lines).filter(l => !/^\d{8}$/.test(l.acc) || !acc(l.acc));
+  const byInv = {}; for (const m of S.moves) { const a = DL((item(m.itemId) || {}).dept, 'inv'); byInv[a] = (byInv[a] || 0) + m.qty * m.cost; }
+  for (const d of docsOf('trf', d => d.status === 'sent')) for (const l of d.lines) { const a = DL((item(l.itemId) || {}).dept, 'inv'); byInv[a] = (byInv[a] || 0) + num(l.qty) * num(l.cost); }
+  const deptDiff = invAccs().map(a => [a, r2(accBalance(a) - (byInv[a] || 0))]).filter(x => Math.abs(x[1]) > 1);
+  const sales = [...new Set(S.journals.flatMap(j => j.lines).filter(l => /^41/.test(l.acc)).map(l => l.acc))];
+  return { bad: bad.length, sample: bad.slice(0, 3).map(l => l.acc), deptDiff, sales: sales.length, ver: S.settings.coaVer, n: postable().length };
+});
+ok('الدليل الجديد: كل سطور القيود على حسابات 8 خانات موجودة', coa.bad === 0 && coa.ver === 2, JSON.stringify(coa));
+ok('المخزون لكل قسم = قيمة حركات أصنافه (حساب مخزون لكل قسم)', !coa.deptDiff.length && coa.sales >= 3, JSON.stringify(coa.deptDiff) + ' أقسام مبيعات: ' + coa.sales);
+// نقل بيانات على الدليل القديم ← الجديد والتحقق من الأرصدة
+const mig = await page.evaluate(() => {
+  const keep = S;
+  const O = (code, name, type, group) => ({ code, name, type, group: !!group });
+  S = emptyState();
+  S.accounts = [O('1', 'الأصول', 'A', 1), O('11', 'متداولة', 'A', 1), O('1101', 'الصناديق', 'A', 1), O('110101', 'صندوق الطائف', 'A'), O('110201', 'البنك', 'A'), O('1104', 'العملاء', 'A'), O('1201', 'المخزون', 'A'), O('2', 'الخصوم', 'L', 1), O('2101', 'الموردون', 'L'), O('2103', 'ضريبة المخرجات', 'L'), O('3', 'حقوق', 'E', 1), O('3101', 'رأس المال', 'E'), O('4', 'الإيرادات', 'R', 1), O('4101', 'المبيعات', 'R'), O('5', 'التكلفة', 'X', 1), O('5101', 'تكلفة المبيعات', 'X'), O('5102', 'فروقات', 'X'), O('6', 'المصروفات', 'X', 1), O('6101', 'الرواتب', 'X'), O('6150', 'مصروف خاص مضاف', 'X')];
+  S.branches = [{ id: 'b1', code: '91', name: 'الطائف', cashAcc: '110101' }];
+  S.items = [{ id: 'i1', code: 'A1', name: 'سجاد', dept: 'قطع سجاد', unit: 'قطعة', cost: 100, price: 200 }, { id: 'i2', code: 'A2', name: 'فينيل', dept: 'فينيل (مشمع)', unit: 'م طولي', cost: 50, price: 100 }];
+  const J = (id, refType, refId, lines) => ({ id, no: id, date: '2026-01-0' + (S.journals.length + 1), at: '', branch: 'b1', refType, refId, memo: id, lines: lines.map(([acc, dr, cr]) => ({ acc, dr, cr, branch: 'b1' })) });
+  S.docs = [{ id: 'g1', type: 'grn', branch: 'b1', lines: [{ itemId: 'i1', qty: 10, cost: 100 }, { itemId: 'i2', qty: 4, cost: 50 }] },
+    { id: 'd1', type: 'inv', branch: 'b1', discount: 0, lines: [{ itemId: 'i1', qty: 2, price: 200, disc: 0 }, { itemId: 'i2', qty: 2, price: 100, disc: 0 }] },
+    { id: 'a1', type: 'adj', branch: 'b1', reason: 'تالف', lines: [{ itemId: 'i1', qty: -0.5, cost: 100 }] }];
+  S.moves = [{ itemId: 'i1', qty: 10, cost: 100, refId: 'g1', branch: 'b1' }, { itemId: 'i2', qty: 4, cost: 50, refId: 'g1', branch: 'b1' }, { itemId: 'i1', qty: -2, cost: 100, refId: 'd1', branch: 'b1' }, { itemId: 'i2', qty: -2, cost: 50, refId: 'd1', branch: 'b1' }, { itemId: 'i1', qty: -0.5, cost: 100, refId: 'a1', branch: 'b1' }];
+  S.journals = [J('j0', 'mj', '', [['110101', 5000, 0], ['3101', 0, 5000]]), J('j1', 'grn', 'g1', [['1201', 1200, 0], ['2101', 0, 1200]]),
+    J('j2', 'inv', 'd1', [['110101', 690, 0], ['4101', 0, 600], ['2103', 0, 90], ['5101', 300, 0], ['1201', 0, 300]]),
+    J('j3', 'adj', 'a1', [['5102', 50, 0], ['1201', 0, 50]]), J('j4', 'pv', '', [['6101', 1000, 0], ['110201', 0, 1000]]), J('j5', 'pv', '', [['6150', 70, 0], ['110101', 0, 70]])];
+  const before = coaSnapshot();
+  const rep = coaUpgrade();
+  const after = coaSnapshot(), cb = checkBalanced();
+  const left = S.journals.flatMap(j => j.lines).filter(l => !/^\d{8}$/.test(l.acc));
+  const out = { ok: rep && rep.check && rep.check.ok, before, after, tb: cb.tbOk, bs: cb.bsOk, left: left.length, rug: accBalance(DL('قطع سجاد', 'inv')), vin: accBalance(DL('فينيل (مشمع)', 'inv')), srug: -accBalance(DL('قطع سجاد', 'sales')), dmg: accBalance(L('invDamage')), custom: rep && rep.custom, cash: S.branches[0].cashAcc, vat: -accBalance(L('vatOut')) };
+  S = keep;
+  return out;
+});
+ok('نقل الدليل القديم: ميزان المراجعة والميزانية وقيمة المخزون وصافي الربح نفسها قبل وبعد', mig.ok && mig.tb && mig.bs && mig.left === 0 && mig.before.inv === mig.after.inv && mig.before.pnl === mig.after.pnl, JSON.stringify({ b: mig.before, a: mig.after }));
+ok('نقل الدليل القديم: توزيع المخزون والمبيعات على الأقسام + التالف + الحسابات المضافة', mig.rug === 750 && mig.vin === 100 && mig.srug === 400 && mig.dmg === 50 && mig.vat === 90 && mig.cash === '11110001' && mig.custom.length === 1, JSON.stringify(mig));
+await page.evaluate(() => { location.hash = '#/settings?tab=links'; }); await page.waitForSelector('#lk-save');
+await page.selectOption('[name="lk_miscExp"]', '65110001'); await page.click('#lk-save'); await page.waitForTimeout(300);
+const lk = await page.evaluate(() => L('miscExp'));
+await page.click('#cc-new'); await page.waitForSelector('.modal [name=code]'); await page.fill('.modal [name=code]', 'CC1'); await page.fill('.modal [name=name]', 'معرض الطائف'); await page.click('.modal-f .btn.primary'); await page.waitForTimeout(300);
+const dim = await page.evaluate(() => { const b = S.branches[0].id; postJE({ date: today(), memo: 'اختبار بعد', branch: b, cc: 'CC1', lines: [{ acc: L('rentExp'), dr: 300 }, { acc: branchCash(b), cr: 300 }] }); const r = REPORTS.find(x => x.id === 'acc-tb-dim').run({ from: '2000-01-01', to: today(), b: '', cc: 'CC1', project: '' }); return { rows: r.rows.length, dr: r.total.dr }; });
+await page.evaluate(() => { S.settings.links = {}; commit(); });
+ok('شاشة حسابات الربط: تعديل الحساب يسري + مركز تكلفة + ميزان حسب البُعد', lk === '65110001' && dim.rows === 2 && dim.dr === 300, JSON.stringify({ lk, dim }));
+await page.screenshot({ path: path.join(OUT, 'erp-coa-links.png'), fullPage: false });
+await bal('بعد اختبارات الدليل');
 // لقطات الكمبيوتر
 for (const [h, n] of [['#/home', 'erp-home'], ['#/reports?r=d-gm&from=2000-01-01', 'erp-gm'], ['#/list/inv', 'erp-invoices'], ['#/forms', 'erp-forms'], ['#/leads', 'erp-leads']]) { await page.evaluate(h => { location.hash = h; }, h); await page.waitForTimeout(250); await page.screenshot({ path: path.join(OUT, n + '.png') }); }
 // الجوال 390
@@ -384,7 +430,7 @@ await mp.goto(URL0); await mp.waitForTimeout(400);
 await mp.evaluate(async st => { S = JSON.parse(st); await Store.save(S); }, state);
 await mp.reload(); await mp.waitForSelector('#l-go'); await mp.fill('#l-pin', '1234'); await mp.click('#l-go'); await mp.waitForSelector('#menu-btn');
 let overflow = [];
-for (const h of ['#/home', '#/list/inv', '#/pos', '#/reports?r=acc-tb', '#/forms', '#/request/' + reqIds[0], '#/settings?tab=excel', '#/leads', '#/doc/quote/new', '#/settings?tab=users', '#/labels', '#/count', '#/count/' + cinfo.id, '#/pricing?t=bulk', '#/pricing?t=promos', '#/pricing?t=lists', '#/pricing?t=hist', '#/pricing?t=alerts']) {
+for (const h of ['#/home', '#/list/inv', '#/pos', '#/reports?r=acc-tb', '#/forms', '#/request/' + reqIds[0], '#/settings?tab=excel', '#/leads', '#/doc/quote/new', '#/settings?tab=users', '#/labels', '#/count', '#/count/' + cinfo.id, '#/pricing?t=bulk', '#/settings?tab=links', '#/reports?r=acc-tb-dim', '#/pricing?t=promos', '#/pricing?t=lists', '#/pricing?t=hist', '#/pricing?t=alerts']) {
   await mp.evaluate(h => { location.hash = h; }, h); await mp.waitForTimeout(200);
   const w = await mp.evaluate(() => document.documentElement.scrollWidth);
   if (w > 392) overflow.push(h + ':' + w);

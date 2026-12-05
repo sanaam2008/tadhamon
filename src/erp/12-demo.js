@@ -4,7 +4,8 @@
    ===================================================================== */
 const BRANCHES_SEED = [['91', 'فرع الطائف (91)'], ['JED', 'فرع جدة'], ['HAW', 'الحوية مثملة'], ['MTB', 'الطائف شارع الامير متعب'], ['K7', 'فرع جدة كيلو 7'], ['MHS', 'فرع جدة محمدو سعيد'], ['SUL', 'فرع جدة السليمانية'], ['HRM', 'فرع جدة طريق الحرمين'], ['WH', 'مستودع قسم السجاد الرئيسي']];
 function seedBase() {
-  if (!S.accounts.length) S.accounts = baseChart();
+  coaUpgrade();
+  if (!S.accounts.length) { S.accounts = baseChart(); S.settings.coaVer = COA_VER; }
   if (!S.branches.length) S.branches = BRANCHES_SEED.map(([code, name]) => ({ id: uid(), code, name, city: /جدة/.test(name) ? 'جدة' : 'الطائف' }));
   S.branches.forEach((b, i) => ensureBranchCash(b, i));
   if (!S.customers.some(c => c.cash)) S.customers.unshift({ id: 'cash', no: 'C-0000', name: 'عميل نقدي', cash: true, terms: 0, limit: 0, active: true, createdAt: today() });
@@ -57,7 +58,7 @@ async function loadDemo() {
   };
   const P = (d) => { d.id = d.id || uid(); d.status = 'draft'; d.by = d.by || owner.name; S.docs.push(d); postDoc(d); return d; };
   // رأس المال
-  postJE({ date: D(90), memo: 'رأس المال — إيداع بنكي', ref: 'CAP', refType: 'mj', lines: [{ acc: '110201', dr: 400000 }, { acc: S.branches.find(b => b.id === TF).cashAcc, dr: 20000, branch: TF }, { acc: '3101', cr: 420000 }] });
+  postJE({ date: D(90), memo: 'رأس المال — إيداع بنكي', ref: 'CAP', refType: 'mj', lines: [{ acc: '11210001', dr: 400000 }, { acc: S.branches.find(b => b.id === TF).cashAcc, dr: 20000, branch: TF }, { acc: '31110001', cr: 420000 }] });
   // أرصدة افتتاحية للمخزون (المستودع + الطائف)
   const ob = (branch, list, n) => P({ type: 'ob', date: D(n), branch, lines: list.map(([it, rolls, cost]) => ({ itemId: it.id, qty: r3(sum(String(rolls).split(',').map(Number))), rolls: String(rolls), cost, price: cost })) });
   ob(WH, [[I.plainBeige, '30,30,30,25', 42], [I.plainGrey, '30,30,28', 36], [I.plainRed, '30,22', 38], [I.patTurk, '25,25,20', 78], [I.patMod, '25,25', 66], [I.vinyl, '30,30', 24], [I.vinylH, '25', 48], [I.grass, '25,25,25', 29], [I.mosque, '30,30,30,30', 88], [I.rug1, '12', 360], [I.rug2, '30', 85], [I.tiles, '40', 240], [I.felt, '600', 4], [I.frame, '400', 5]], 88);
@@ -81,12 +82,12 @@ async function loadDemo() {
   P({ type: 'trf', date: D(2), branch: WH, toBranch: TF, lines: autoRolls([{ itemId: I.plainGrey.id, qty: 30 }, { itemId: I.grass.id, qty: 25 }], WH) });
   // مصروفات
   const ex = (n, acc, amount, branch, memo, method = 'transfer', vat = false) => P({ type: 'pv', date: D(n), branch, partyType: 'account', acc, amount, method, memo, vatIncluded: vat });
-  for (const [n, b] of [[85, TF], [55, TF], [25, TF], [55, JD], [25, JD]]) ex(n, '6102', 8000, b, 'إيجار المعرض');
-  ex(50, '6103', 1450, TF, 'فاتورة الكهرباء', 'transfer', true); ex(20, '6103', 1380, TF, 'فاتورة الكهرباء', 'transfer', true);
-  ex(70, '6107', 3500, TF, 'إعلانات سناب شات'); ex(40, '6107', 2500, TF, 'إعلانات تيك توك'); ex(10, '6107', 2000, JD, 'إعلانات انستقرام');
-  ex(15, '6106', 420, TF, 'محروقات سيارة التوصيل', 'cash'); ex(8, '6112', 180, TF, 'ضيافة', 'cash');
+  for (const [n, b] of [[85, TF], [55, TF], [25, TF], [55, JD], [25, JD]]) ex(n, '62110001', 8000, b, 'إيجار المعرض');
+  ex(50, '62110002', 1450, TF, 'فاتورة الكهرباء', 'transfer', true); ex(20, '62110002', 1380, TF, 'فاتورة الكهرباء', 'transfer', true);
+  ex(70, '64110001', 3500, TF, 'إعلانات سناب شات'); ex(40, '64110001', 2500, TF, 'إعلانات تيك توك'); ex(10, '64110001', 2000, JD, 'إعلانات انستقرام');
+  ex(15, '63110001', 420, TF, 'محروقات سيارة التوصيل', 'cash'); ex(8, '62110004', 180, TF, 'ضيافة', 'cash');
   // الأصول والإهلاك
-  for (const [name, a, cost, life, n] of [['سيارة توصيل (تجريبي)', '1302', 85000, 60, 80], ['تجهيزات المعرض', '1301', 36000, 48, 80]]) { const as = { id: uid(), no: nextNo('AS', 3), name, acc: a, date: D(n), cost, salvage: 0, life, branch: TF, payAcc: '110201', depr: [] }; S.assets.push(as); postAssetPurchase(as); }
+  for (const [name, a, cost, life, n] of [['سيارة توصيل (تجريبي)', '12410001', 85000, 60, 80], ['تجهيزات المعرض', '12210001', 36000, 48, 80]]) { const as = { id: uid(), no: nextNo('AS', 3), name, acc: a, date: D(n), cost, salvage: 0, life, branch: TF, payAcc: '11210001', depr: [] }; S.assets.push(as); postAssetPurchase(as); }
   runDepreciation(monthOf(D(35))); runDepreciation(monthOf(D(5)));
   // مشروع فندق ومسجد
   const pj1 = { id: uid(), no: nextNo('PJ', 3), name: 'فرش فندق النخبة — 40 غرفة', customerId: cus[0].id, kind: 'فندق', contractValue: 98000, start: D(45), end: addDays(today(), 10), status: 'جاري', branch: TF, tasks: [{ title: 'قياس الغرف', owner: bm.id, due: D(40), status: 'منجزة' }, { title: 'توريد الموكيت', owner: sk.id, due: D(20), status: 'منجزة' }, { title: 'تركيب الدور الأول', owner: bm.id, due: D(5), status: 'جارية' }, { title: 'تركيب الدور الثاني', owner: bm.id, due: addDays(today(), 7), status: 'جديدة' }] };
@@ -131,10 +132,10 @@ async function loadDemo() {
   addLoan({ id: uid(), empId: emps[0].id, kind: 'سلفة', amount: 3000, installments: 3, startMonth: pm, method: 'cash', date: D(40) });
   addOvertime({ id: uid(), empId: emps[1].id, month: pm, hours: 12 });
   runPayroll(pm, '');
-  P({ type: 'pv', date: D(28), branch: TF, partyType: 'account', acc: '2104', amount: r2(sum(S.payruns[0].lines, 'net')), method: 'transfer', memo: 'صرف رواتب ' + monthName(pm) });
+  P({ type: 'pv', date: D(28), branch: TF, partyType: 'account', acc: '21410001', amount: r2(sum(S.payruns[0].lines, 'net')), method: 'transfer', memo: 'صرف رواتب ' + monthName(pm) });
   // الموازنات
   const y = yearOf(today());
-  S.budgets.push({ id: uid(), year: y, acc: '6107', branch: '', months: Array(12).fill(4000) }, { id: uid(), year: y, acc: '6102', branch: TF, months: Array(12).fill(8000) }, { id: uid(), year: y, acc: '4101', branch: '', months: Array(12).fill(60000) });
+  S.budgets.push({ id: uid(), year: y, acc: '64110001', branch: '', months: Array(12).fill(4000) }, { id: uid(), year: y, acc: '62110001', branch: TF, months: Array(12).fill(8000) }, { id: uid(), year: y, acc: '41210001', branch: '', months: Array(12).fill(60000) });
   // العملاء المحتملون
   const leadsData = [['أبو ناصر (تجريبي)', 'سناب شات', 'جديد'], ['أم عبدالله (تجريبي)', 'تيك توك', 'تم التواصل'], ['مؤسسة البناء (تجريبي)', 'جوجل', 'قياس / زيارة موقع'], ['أبو ريان (تجريبي)', 'انستقرام', 'عرض سعر'], ['فندق الضيافة (تجريبي)', 'إحالة', 'تفاوض'], ['أبو فهد (تجريبي)', 'زيارة المعرض', 'مكسوب'], ['أبو ماجد (تجريبي)', 'واتساب', 'خاسر'], ['أم سلطان (تجريبي)', 'سناب شات', 'خاسر'], ['مدرسة أهلية (تجريبي)', 'اتصال', 'عرض سعر'], ['أبو سعود (تجريبي)', 'تيك توك', 'مكسوب']];
   leadsData.forEach(([name, source, stage], i) => S.leads.push({ id: uid(), no: nextNo('LD', 4), name, phone: '0500001' + (100 + i), source, stage, branch: i % 3 ? TF : JD, ownerId: i % 2 ? seller.id : bm.id, value: 1500 + i * 1200, date: D(60 - i * 5), nextDate: ['مكسوب', 'خاسر'].includes(stage) ? '' : D(i % 4 - 1), lostReason: stage === 'خاسر' ? (i % 2 ? 'السعر' : 'اشترى من منافس') : '', customerId: name.startsWith('أبو فهد') ? cus[2].id : name.startsWith('أبو سعود') ? cus[6].id : '', followups: [{ date: D(58 - i * 5), note: 'تواصل أولي', by: seller.name }] }));
@@ -156,9 +157,9 @@ async function loadDemo() {
   mkReq('HR01', TF, hrU, { 'الموظف': emps[2].name, 'نوع الإجازة': 'سنوية', 'من': D(14), 'إلى': D(10), 'عدد الأيام': 5, 'السبب': 'ظرف عائلي' }, { at: D(20), sign: ['BM', 'EMP', 'HR', 'AC', 'GM'] });
   mkReq('HR02', TF, hrU, { 'الموظف': emps[1].name, 'المبلغ': 1500, 'عدد الأقساط': 3, 'بداية الخصم': monthOf(today()), 'السبب': 'ظروف خاصة' }, { at: D(3), sign: ['BM', 'EMP'] });
   mkReq('HR07', TF, bm, { 'الموظف': emps[0].name, 'الشهر': monthOf(today()), 'عدد الساعات': 10, 'الأعمال المنجزة': 'تركيب فندق النخبة' }, { at: D(2), sign: ['BM', 'EMP', 'HR'] });
-  const cashReq = mkReq('FI05', TF, bm, { 'المستفيد': 'محل الأدوات (تجريبي)', 'المبلغ': 850, 'البند': '6105', 'البيان': 'صيانة مكينة القص' }, { at: D(9), sign: ['BM', 'BA', 'AC', 'GM'] });
-  const j = postJE({ date: D(8), memo: cashReq.title + ' ' + cashReq.no, ref: cashReq.no, refType: 'req', refId: cashReq.id, branch: TF, lines: [{ acc: '6105', dr: 850 }, { acc: S.branches.find(b => b.id === TF).cashAcc, cr: 850 }] });
-  cashReq.posted = { jeId: j.id, no: j.no, at: new Date().toISOString(), amount: 850, dr: '6105', cr: S.branches.find(b => b.id === TF).cashAcc };
+  const cashReq = mkReq('FI05', TF, bm, { 'المستفيد': 'محل الأدوات (تجريبي)', 'المبلغ': 850, 'البند': '62110003', 'البيان': 'صيانة مكينة القص' }, { at: D(9), sign: ['BM', 'BA', 'AC', 'GM'] });
+  const j = postJE({ date: D(8), memo: cashReq.title + ' ' + cashReq.no, ref: cashReq.no, refType: 'req', refId: cashReq.id, branch: TF, lines: [{ acc: '62110003', dr: 850 }, { acc: S.branches.find(b => b.id === TF).cashAcc, cr: 850 }] });
+  cashReq.posted = { jeId: j.id, no: j.no, at: new Date().toISOString(), amount: 850, dr: '62110003', cr: S.branches.find(b => b.id === TF).cashAcc };
   mkReq('FI01', TF, bm, { 'المستفيد': 'مكتب الدعاية (تجريبي)', 'المبلغ': 2300, 'الغرض': 'تصوير منتجات للموقع' }, { at: D(4), sign: ['BM', 'BA', 'AC', 'GM'] });
   mkReq('IN10', TF, sk, { 'رقم الصنف': '1004', 'اسم الصنف': 'موكيت سادة أخضر زيتي', 'القسم': 'موكيت سادة', 'اللون': 'أخضر زيتي', 'المنشأ': 'السعودية', 'العرض': 4, 'الوحدة': 'م طولي', 'سعر البيع': 82, 'المورد': sup[0].name }, { at: D(6), sign: ['BM', 'BA'] });
   mkReq('IN02', WH, sk, { 'المورد': sup[1].name, 'رقم الشحنة / الفاتورة': 'TR-5521' }, { at: D(19), sign: ['SK', 'BM', 'AC', 'GM'], items: [{ code: '2001', name: I.patTurk.name, written: 25, actual: 24.4 }] });

@@ -4,27 +4,8 @@
 
 /* ---------- دليل الحسابات ---------- */
 const ACC_TYPES = { A: 'أصول', L: 'خصوم', E: 'حقوق ملكية', R: 'إيرادات', X: 'مصروفات' };
-function baseChart() {
-  const A = [
-    ['1', 'الأصول', 'A', 1], ['11', 'الأصول المتداولة', 'A', 1], ['1101', 'الصناديق', 'A', 1], ['1102', 'البنوك', 'A', 1],
-    ['110201', 'البنك', 'A'], ['110202', 'مدى (نقاط البيع)', 'A'], ['1104', 'العملاء', 'A'], ['1105', 'شركات التقسيط (تابي / تمارا)', 'A'],
-    ['1106', 'سلف الموظفين', 'A'], ['1107', 'العهد', 'A'], ['1108', 'ضريبة القيمة المضافة - المدخلات', 'A'],
-    ['12', 'المخزون', 'A', 1], ['1201', 'المخزون', 'A'],
-    ['13', 'الأصول الثابتة', 'A', 1], ['1301', 'الأثاث والتجهيزات', 'A'], ['1302', 'السيارات', 'A'], ['1303', 'الأجهزة والمعدات', 'A'], ['1304', 'الديكورات والتحسينات', 'A'], ['1309', 'مجمع الإهلاك', 'A'],
-    ['2', 'الخصوم', 'L', 1], ['21', 'الخصوم المتداولة', 'L', 1], ['2101', 'الموردون', 'L'], ['2102', 'بضاعة مستلمة لم تفوتر', 'L'],
-    ['2103', 'ضريبة القيمة المضافة - المخرجات', 'L'], ['2104', 'الرواتب المستحقة', 'L'], ['2105', 'القروض', 'L'],
-    ['3', 'حقوق الملكية', 'E', 1], ['3101', 'رأس المال', 'E'], ['3102', 'جاري المالك', 'E'], ['3103', 'الأرباح المبقاة', 'E'], ['3104', 'الأرصدة الافتتاحية', 'E'],
-    ['4', 'الإيرادات', 'R', 1], ['4101', 'المبيعات', 'R'], ['4102', 'إيراد الخدمات (التركيب)', 'R'], ['4103', 'مرتجعات المبيعات', 'R'], ['4104', 'إيرادات أخرى', 'R'],
-    ['5', 'تكلفة المبيعات', 'X', 1], ['5101', 'تكلفة المبيعات', 'X'], ['5102', 'فروقات المخزون', 'X'],
-    ['6', 'المصروفات', 'X', 1], ['6101', 'الرواتب والأجور', 'X'], ['6102', 'الإيجارات', 'X'], ['6103', 'الكهرباء والمياه', 'X'], ['6104', 'الاتصالات والإنترنت', 'X'],
-    ['6105', 'الصيانة', 'X'], ['6106', 'النقل والمحروقات', 'X'], ['6107', 'التسويق والإعلان', 'X'], ['6108', 'القرطاسية والمستلزمات', 'X'],
-    ['6109', 'الرسوم الحكومية', 'X'], ['6110', 'مصروف الإهلاك', 'X'], ['6111', 'العمولات البنكية', 'X'], ['6112', 'الضيافة والنظافة', 'X'],
-    ['6113', 'العمل الإضافي والبدلات', 'X'], ['6114', 'أجور التركيب الخارجية', 'X'], ['6198', 'فروقات الصندوق', 'X'], ['6199', 'مصروفات متنوعة', 'X']
-  ];
-  return A.map(([code, name, type, group]) => ({ code, name, type, group: !!group }));
-}
 function ensureBranchCash(b, idx) {
-  b.cashAcc = b.cashAcc || ('1101' + String(idx + 1).padStart(2, '0'));
+  b.cashAcc = b.cashAcc || (L('cashGroup') + String(idx + 1).padStart(4, '0'));
   if (!S.accounts.find(a => a.code === b.cashAcc)) S.accounts.push({ code: b.cashAcc, name: 'صندوق ' + b.name, type: 'A' });
 }
 const acc = code => S.accounts.find(a => a.code === code);
@@ -37,8 +18,9 @@ const accLabel = code => code + ' - ' + accName(code);
  * ترحيل قيد: lines = [{acc, dr, cr, memo, party, partyType, branch}]
  * يتحقق من التوازن، ويسوّي فرق التقريب (> 0.001) في آخر سطر.
  */
-function postJE({ date, memo, ref, refType, refId, branch, lines, manual, projectId }) {
-  lines = lines.filter(l => r2(l.dr) || r2(l.cr)).map(l => ({ ...l, dr: r2(l.dr), cr: r2(l.cr) }));
+function postJE({ date, memo, ref, refType, refId, branch, lines, manual, projectId, cc }) {
+  // الأبعاد على كل سطر: الفرع (= المستودع)، مركز التكلفة، المشروع
+  lines = lines.filter(l => r2(l.dr) || r2(l.cr)).map(l => ({ ...l, dr: r2(l.dr), cr: r2(l.cr), branch: l.branch || branch || '', cc: l.cc || cc || '', projectId: l.projectId || projectId || '' }));
   if (!lines.length) return null;
   for (const l of lines) if (!acc(l.acc)) throw new Error('حساب غير موجود: ' + l.acc);
   const d = r2(sum(lines, 'dr')), c = r2(sum(lines, 'cr')), diff = r3(d - c);
@@ -47,7 +29,7 @@ function postJE({ date, memo, ref, refType, refId, branch, lines, manual, projec
     const last = lines[lines.length - 1];
     if (last.cr) last.cr = r2(last.cr + diff); else last.dr = r2(last.dr - diff);
   }
-  const je = { id: uid(), no: nextNo('JE', 6), date: date || today(), time: nowTime(), at: new Date().toISOString(), memo: memo || '', ref: ref || '', refType: refType || '', refId: refId || '', branch: branch || '', lines, manual: !!manual, projectId: projectId || '', by: (me() || {}).name || 'النظام' };
+  const je = { id: uid(), no: nextNo('JE', 6), date: date || today(), time: nowTime(), at: new Date().toISOString(), memo: memo || '', ref: ref || '', refType: refType || '', refId: refId || '', branch: branch || '', lines, manual: !!manual, projectId: projectId || '', cc: cc || '', by: (me() || {}).name || 'النظام' };
   S.journals.push(je);
   return je;
 }
@@ -56,7 +38,7 @@ function reverseJE(jeId, memo) {
   const je = S.journals.find(j => j.id === jeId);
   if (!je || je.reversedBy) return null;
   const rev = postJE({ date: today(), memo: memo || ('عكس القيد ' + je.no), ref: je.ref, refType: je.refType, refId: je.refId, branch: je.branch, projectId: je.projectId,
-    lines: je.lines.map(l => ({ ...l, dr: l.cr, cr: l.dr })) });
+    cc: je.cc, lines: je.lines.map(l => ({ ...l, dr: l.cr, cr: l.dr })) });
   if (rev) { rev.reversalOf = je.id; je.reversedBy = rev.id; }
   return rev;
 }
@@ -74,12 +56,14 @@ function accBalance(code, { from, to, branch, party, prefix } = {}) {
   }
   return r2(d - c);
 }
-function trialBalance({ from, to, branch } = {}) {
+function trialBalance({ from, to, branch, cc, projectId } = {}) {
   const map = {};
   for (const j of S.journals) {
     if (to && j.date > to) continue;
     for (const l of j.lines) {
       if (branch && (l.branch || j.branch) !== branch) continue;
+      if (cc && (l.cc || j.cc || '') !== cc) continue;
+      if (projectId && (l.projectId || j.projectId || '') !== projectId) continue;
       const m = map[l.acc] || (map[l.acc] = { acc: l.acc, odr: 0, ocr: 0, dr: 0, cr: 0 });
       if (from && j.date < from) { m.odr += l.dr; m.ocr += l.cr; } else { m.dr += l.dr; m.cr += l.cr; }
     }
@@ -94,11 +78,12 @@ function incomeStatement({ from, to, branch } = {}) {
   const tb = trialBalance({ to, branch, from });
   const flow = a => { const x = tb.find(t => t.acc === a); return x ? r2(x.dr - x.cr) : 0; };
   const typeOf = code => (acc(code) || {}).type;
-  const sales = -flow('4101'), services = -flow('4102'), returns = flow('4103'), other = -flow('4104');
+  const pf = p => r2(sum(tb.filter(t => t.acc.startsWith(p)), t => t.dr - t.cr));
+  const sales = -pf('41'), services = -pf('42'), returns = pf('44'), other = r2(-pf('43') - pf('8'));
   const netSales = r2(sales + services - returns);
-  const cogs = r2(flow('5101') + flow('5102'));
+  const cogs = pf('5');
   const gross = r2(netSales - cogs);
-  const expenses = tb.filter(t => t.acc.startsWith('6') && typeOf(t.acc) === 'X').map(t => ({ acc: t.acc, name: accName(t.acc), amount: r2(t.dr - t.cr) })).filter(e => e.amount);
+  const expenses = tb.filter(t => /^[67]/.test(t.acc) && typeOf(t.acc) === 'X').map(t => ({ acc: t.acc, name: accName(t.acc), amount: r2(t.dr - t.cr) })).filter(e => e.amount);
   const totalExp = r2(sum(expenses, 'amount'));
   return { sales, services, returns, other, netSales, cogs, gross, expenses, totalExp, net: r2(gross - totalExp + other), margin: netSales ? r2(gross / netSales * 100) : 0 };
 }
@@ -112,7 +97,7 @@ function balanceSheet({ to, branch } = {}) {
     if (ty === 'A') rows.A.push({ acc: t.acc, name: accName(t.acc), amount: bal(t) });
     else if (ty === 'L') rows.L.push({ acc: t.acc, name: accName(t.acc), amount: -bal(t) });
     else if (ty === 'E') rows.E.push({ acc: t.acc, name: accName(t.acc), amount: -bal(t) });
-    else pnl -= bal(t);
+    else if (ty !== 'O') pnl -= bal(t);
   }
   pnl = r2(pnl);
   rows.E.push({ acc: '—', name: 'صافي ربح / خسارة الفترة', amount: pnl });

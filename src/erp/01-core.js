@@ -115,6 +115,17 @@ const Store = {
     try { const t = localStorage.getItem(DB_NAME); if (t) return JSON.parse(t); } catch (e) { }
     return null;
   },
+  /** تخزين نص خام بمفتاح مستقل (نسخ احتياطية داخلية) */
+  async putRaw(key, text) {
+    await this.open();
+    if (this.db) return new Promise(res => { const tx = this.db.transaction(DB_STORE, 'readwrite'); tx.objectStore(DB_STORE).put(text, key); tx.oncomplete = () => res(true); tx.onerror = () => res(false); });
+    try { localStorage.setItem(DB_NAME + ':' + key, text); return true; } catch (e) { return false; }
+  },
+  async getRaw(key) {
+    await this.open();
+    if (this.db) return new Promise(res => { const g = this.db.transaction(DB_STORE, 'readonly').objectStore(DB_STORE).get(key); g.onsuccess = () => res(g.result || null); g.onerror = () => res(null); });
+    try { return localStorage.getItem(DB_NAME + ':' + key); } catch (e) { return null; }
+  },
   async save(state) {
     const json = JSON.stringify(state);
     if (this.db) {
@@ -193,4 +204,4 @@ function logAct(action, detail, ref) {
 
 /* ---------- الفروع ---------- */
 const branchName = id => (S.branches.find(b => b.id === id) || {}).name || '—';
-const branchCash = id => (S.branches.find(b => b.id === id) || {}).cashAcc || '110101';
+const branchCash = id => (S.branches.find(b => b.id === id) || {}).cashAcc || (L('cashGroup') + '0001');

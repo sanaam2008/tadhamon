@@ -9,8 +9,8 @@ function newDoc(type, srcId) {
   const d = { id: uid(), type, date: today(), branch: defaultBranch(), lines: [], status: 'draft', seller: SESSION.userId, by: (me() || {}).name };
   if (type === 'inv') { d.method = 'cash'; d.partner = (cashCustomer() || {}).id; }
   if (type === 'rv') { d.partyType = 'customer'; d.method = 'cash'; }
-  if (type === 'pv') { d.partyType = 'account'; d.method = 'cash'; d.acc = '6199'; }
-  if (type === 'tv') { d.fromAcc = branchCash(d.branch); d.toAcc = '110201'; }
+  if (type === 'pv') { d.partyType = 'account'; d.method = 'cash'; d.acc = L('miscExp'); }
+  if (type === 'tv') { d.fromAcc = branchCash(d.branch); d.toAcc = L('bank'); }
   if (type === 'mj') d.jl = [{ acc: '', dr: '', cr: '' }, { acc: '', dr: '', cr: '' }];
   if (type === 'adj') d.reason = ADJ_REASONS[0];
   if (type === 'sret') { d.reason = ''; d.refund = 'credit'; d.restock = true; }
@@ -207,9 +207,9 @@ function editDoc(type, W) {
     if (type === 'inv' && W.method !== 'credit' && !$('#hdr [name=paid]').dataset.touched) { W.paid = t.total; $('#hdr [name=paid]').value = t.total; }
   };
   const renderJL = () => {
-    $('#jl').innerHTML = `<div class="tbl-wrap"><table class="tbl lines"><thead><tr><th>الحساب</th><th>البيان</th><th>مدين</th><th>دائن</th><th></th></tr></thead><tbody>${W.jl.map((l, i) => `<tr data-i="${i}"><td><select class="j-acc">${opt('', '— اختر —', l.acc)}${accOptions(l.acc)}</select></td><td><input class="j-memo" value="${esc(l.memo || '')}"></td><td><input class="j-dr" type="number" step="0.01" value="${esc(l.dr)}"></td><td><input class="j-cr" type="number" step="0.01" value="${esc(l.cr)}"></td><td><button class="btn sm danger j-del">×</button></td></tr>`).join('')}</tbody>
+    $('#jl').innerHTML = `<div class="tbl-wrap"><table class="tbl lines"><thead><tr><th>الحساب</th><th>البيان</th>${costCenters().length ? '<th>مركز التكلفة</th>' : ''}<th>مدين</th><th>دائن</th><th></th></tr></thead><tbody>${W.jl.map((l, i) => `<tr data-i="${i}"><td><select class="j-acc">${opt('', '— اختر —', l.acc)}${accOptions(l.acc)}</select></td><td><input class="j-memo" value="${esc(l.memo || '')}"></td>${costCenters().length ? `<td><select class="j-cc">${ccOptions(l.cc)}</select></td>` : ''}<td><input class="j-dr" type="number" step="0.01" value="${esc(l.dr)}"></td><td><input class="j-cr" type="number" step="0.01" value="${esc(l.cr)}"></td><td><button class="btn sm danger j-del">×</button></td></tr>`).join('')}</tbody>
       <tfoot><tr><td colspan="2">الإجمالي</td><td class="n">${fmt(sum(W.jl, l => num(l.dr)))}</td><td class="n">${fmt(sum(W.jl, l => num(l.cr)))}</td><td>${Math.abs(sum(W.jl, l => num(l.dr)) - sum(W.jl, l => num(l.cr))) < 0.001 ? '✔️' : '⚠️'}</td></tr></tfoot></table></div>`;
-    $$('#jl tr[data-i]').forEach(tr => { const l = W.jl[+tr.dataset.i]; $('.j-acc', tr).onchange = e => l.acc = e.target.value; $('.j-memo', tr).onchange = e => l.memo = e.target.value; $('.j-dr', tr).onchange = e => { l.dr = e.target.value; renderJL(); }; $('.j-cr', tr).onchange = e => { l.cr = e.target.value; renderJL(); }; $('.j-del', tr).onclick = () => { W.jl.splice(+tr.dataset.i, 1); renderJL(); }; });
+    $$('#jl tr[data-i]').forEach(tr => { const l = W.jl[+tr.dataset.i]; $('.j-acc', tr).onchange = e => l.acc = e.target.value; $('.j-memo', tr).onchange = e => l.memo = e.target.value; if ($('.j-cc', tr)) $('.j-cc', tr).onchange = e => l.cc = e.target.value; $('.j-dr', tr).onchange = e => { l.dr = e.target.value; renderJL(); }; $('.j-cr', tr).onchange = e => { l.cr = e.target.value; renderJL(); }; $('.j-del', tr).onclick = () => { W.jl.splice(+tr.dataset.i, 1); renderJL(); }; });
   };
   const doPost = async () => {
     try {
@@ -255,6 +255,7 @@ function headerFields(type, W) {
   if (type === 'sret') h.push(fld('سبب الإرجاع', `<select name="reason">${opt('', '— اختر —', W.reason)}${RETURN_REASONS.map(r => opt(r, r, W.reason)).join('')}</select>`), fld('رد المبلغ', `<select name="refund">${opt('credit', 'رصيد دائن للعميل', W.refund)}${payOptions(W.refund, true)}</select>`), fld('إرجاع للمخزون', `<input type="checkbox" name="restock" ${W.restock !== false ? 'checked' : ''}>`, 'chk'));
   if (type === 'trf') h.push(fld('إلى فرع', `<select name="toBranch">${S.branches.map(b => opt(b.id, b.name, W.toBranch)).join('')}</select>`));
   if (type === 'adj') h.push(fld('السبب', `<select name="reason">${ADJ_REASONS.map(r => opt(r, r, W.reason)).join('')}</select>`));
+  if (['inv', 'pv', 'rv', 'bill', 'mj', 'sret'].includes(type) && costCenters().length) h.push(fld('مركز التكلفة', `<select name="cc">${ccOptions(W.cc)}</select>`));
   if (['quote', 'so', 'inv', 'pv', 'rv'].includes(type) && S.projects.length) h.push(fld('المشروع', `<select name="projectId">${opt('', '— بدون —', W.projectId)}${S.projects.map(p => opt(p.id, p.name, W.projectId)).join('')}</select>`));
   if (type === 'rv') {
     h.push(fld('من', `<select name="partyType">${opt('customer', 'عميل', W.partyType)}${opt('account', 'حساب آخر', W.partyType)}</select>`));
@@ -269,7 +270,7 @@ function headerFields(type, W) {
   }
   if (['rv', 'pv'].includes(type)) h.push(fld('طريقة الدفع', `<select name="method">${payOptions(W.method, true)}</select>`));
   if (['rv', 'pv', 'tv'].includes(type)) h.push(fld('المبلغ', `<input type="number" step="0.01" name="amount" value="${esc(W.amount || '')}">`));
-  if (type === 'tv') h.push(fld('من حساب', `<select name="fromAcc">${accOptions(W.fromAcc, a => a.code.startsWith('110'))}</select>`), fld('إلى حساب', `<select name="toAcc">${accOptions(W.toAcc, a => a.code.startsWith('110') || a.code === '1107')}</select>`));
+  if (type === 'tv') h.push(fld('من حساب', `<select name="fromAcc">${accOptions(W.fromAcc, a => isCashAcc(a.code))}</select>`), fld('إلى حساب', `<select name="toAcc">${accOptions(W.toAcc, a => isCashAcc(a.code) || a.code === L('custody'))}</select>`));
   if (['rv', 'pv', 'tv', 'mj'].includes(type)) h.push(fld('البيان', `<input name="memo" value="${esc(W.memo || '')}">`, 'wide'));
   else h.push(fld('ملاحظات', `<input name="notes" value="${esc(W.notes || '')}">`, 'wide'));
   return h.join('');

@@ -193,7 +193,7 @@ route('form', (key, rid) => {
       case 'supp': return fld(fd.label, `<input ${n} list="dl-supp" value="${esc(v)}">`);
       case 'item': return fld(fd.label, `<input ${n} list="dl-items" value="${esc(v)}">`);
       case 'br': return fld(fd.label, `<select ${n}>${S.branches.map(b => opt(b.name, b.name, v)).join('')}</select>`);
-      case 'acc': return fld(fd.label, `<select ${n}>${accOptions(v, a => /^[56]|^110|^1107|^1106/.test(a.code))}</select>`);
+      case 'acc': return fld(fd.label, `<select ${n}>${accOptions(v, a => /^[567]/.test(a.code) || isCashAcc(a.code) || [L('custody'), L('empAdv')].includes(a.code))}</select>`);
       case 'sig': return `<div class="fld wide"><span>${esc(fd.label)} (ارسم داخل المربع)</span><div class="sig-in" data-k="${fd.k}"></div></div>`;
       default: return fld(fd.label, `<input ${n} value="${esc(v)}">`);
     }
@@ -346,13 +346,13 @@ async function postRequest(r) {
   const f = formDef(r.formKey);
   const amtDef = reqAmount(r), bandK = f.fields.find(x => x.type === 'acc');
   const res = await modal('ترحيل محاسبي — ' + r.no, `<div class="form-grid">${fld('التاريخ', `<input type="date" id="pp-d" value="${today()}">`)}${fld('المبلغ', `<input type="number" step="0.01" id="pp-a" value="${amtDef}">`)}
-    ${fld('الحساب المدين', `<select id="pp-dr">${accOptions(bandK ? r.data[bandK.k] : (r.formKey === 'FI07' ? branchCash(r.branch) : '6199'))}</select>`)}${fld('الحساب الدائن', `<select id="pp-cr">${accOptions(r.formKey === 'FI07' ? '4104' : branchCash(r.branch))}</select>`)}
+    ${fld('الحساب المدين', `<select id="pp-dr">${accOptions(bandK ? r.data[bandK.k] : (r.formKey === 'FI07' ? branchCash(r.branch) : L('miscExp')))}</select>`)}${fld('الحساب الدائن', `<select id="pp-cr">${accOptions(r.formKey === 'FI07' ? L('otherRev') : branchCash(r.branch))}</select>`)}
     ${fld('شامل الضريبة', '<input type="checkbox" id="pp-v">', 'chk')}</div>`, {
     actions: [{ label: 'ترحيل', cls: 'primary', onClick: ov => {
       const a = num($('#pp-a', ov).value), dr = $('#pp-dr', ov).value, cr = $('#pp-cr', ov).value, vatIn = $('#pp-v', ov).checked;
       if (a <= 0) throw new Error('المبلغ غير صحيح'); if (dr === cr) throw new Error('المدين والدائن نفس الحساب');
       const net = vatIn ? r2(a / (1 + vatRate())) : a;
-      const lines = vatIn ? [{ acc: dr, dr: net, party: r.empId }, { acc: '1108', dr: r2(a - net) }, { acc: cr, cr: a }] : [{ acc: dr, dr: a, party: r.empId }, { acc: cr, cr: a }];
+      const lines = vatIn ? [{ acc: dr, dr: net, party: r.empId }, { acc: L('vatIn'), dr: r2(a - net) }, { acc: cr, cr: a }] : [{ acc: dr, dr: a, party: r.empId }, { acc: cr, cr: a }];
       const j = postJE({ date: $('#pp-d', ov).value, memo: r.title + ' ' + r.no, ref: r.no, refType: 'req', refId: r.id, branch: r.branch, lines });
       r.posted = { jeId: j.id, no: j.no, at: new Date().toISOString(), amount: a, dr, cr };
       r.timeline.push({ at: new Date().toISOString(), by: me().name, action: 'ترحيل محاسبي ' + j.no });
