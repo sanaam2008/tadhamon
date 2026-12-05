@@ -271,7 +271,7 @@ function exportWebProducts() {
   downloadFile('products-' + today() + '.js', txt, 'text/javascript');
   logAct('تصدير أصناف الموقع', lines.length + ' صنف');
 }
-function sectionKey(dept) { return { 'موكيت سادة': 'plain', 'موكيت سجاد': 'patterned', 'قطع سجاد': 'rugs', 'فينيل (مشمع)': 'vinyl', 'الإنجيلة الصناعية': 'grass', 'بلاطات الموكيت': 'tiles', 'سجاد المساجد': 'mosque', 'المشاريع': 'projects', 'لباد وبراويز': 'underlay', 'خدمات التركيب': 'projects' }[dept] || 'plain'; }
+function sectionKey(dept) { return { 'موكيت سادة': 'plain', 'موكيت سجاد': 'patterned', 'قطع سجاد': 'rugs', 'فينيل (مشمع)': 'vinyl', 'الإنجيلة الصناعية': 'grass', 'بلاطات الموكيت': 'tiles', 'سجاد المساجد': 'mosque', 'مصليات': 'mosque', 'المشاريع': 'projects', 'لباد وبراويز': 'underlay', 'خدمات التركيب': 'projects' }[dept] || 'plain'; }
 route('rolls', () => {
   const br = CUR.q.get('b') || '';
   const rows = S.rolls.map(r => ({ ...r, rem: rollRemaining(r.id) })).filter(r => r.rem > 0.0001 && (!br || r.branch === br)).sort(by(r => r.rem));
