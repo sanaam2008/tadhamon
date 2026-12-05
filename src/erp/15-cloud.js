@@ -268,12 +268,13 @@ function cloudTab(B) {
       <button class="btn" id="cl-sql">⬇ تنزيل ملف إعداد قاعدة البيانات (SQL)</button>
       <div class="form-grid" style="margin-top:12px">${fld('Project URL', '<input id="cl-url" dir="ltr" placeholder="https://xxxx.supabase.co">')}${fld('anon public key', '<input id="cl-key" dir="ltr" placeholder="eyJhbGci...">')}</div>
       <button class="btn primary" id="cl-go">ربط</button>
-      <p class="muted small">مفتاح anon عام بطبيعته؛ الحماية من صلاحيات الصفوف (RLS) في قاعدة البيانات. لا تضع أبداً مفتاح service_role هنا.</p>`;
+      <p class="muted small">مفتاح anon عام بطبيعته؛ الحماية من صلاحيات الصفوف (RLS) في قاعدة البيانات. لا تضع أبداً المفتاح السري (service_role أو sb_secret_…) هنا.</p>`;
     $('#cl-sql').onclick = () => downloadFile('tadhamon-supabase-setup.sql', CLOUD_SQL, 'text/plain');
     $('#cl-go').onclick = async () => {
       const url = $('#cl-url').value.trim().replace(/\/+$/, ''), key = $('#cl-key').value.trim();
       if (!/^https:\/\/[a-z0-9-]+\.supabase\.co$/.test(url)) return toast('الرابط لازم يكون بالشكل https://xxxx.supabase.co', 'err');
-      if (key.length < 40 || /service_role/.test(atob((key.split('.')[1] || '').replace(/-/g, '+').replace(/_/g, '/')) || '')) return toast('استخدم مفتاح anon public فقط', 'err');
+      let jwt = ''; try { jwt = atob((key.split('.')[1] || '').replace(/-/g, '+').replace(/_/g, '/')); } catch (e) { }
+      if (key.length < 40 || /^sb_secret_/i.test(key) || /service_role/.test(jwt) || !(/^sb_publishable_/.test(key) || /"role":"anon"/.test(jwt))) return toast('استخدم المفتاح العام فقط (anon public أو sb_publishable_…) — لا تضع المفتاح السري أبداً', 'err');
       await Store.save(S); localStorage.setItem('t-cloud', JSON.stringify({ url, key })); location.hash = '#/home'; location.reload();
     };
     return;
