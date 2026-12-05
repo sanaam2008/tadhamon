@@ -213,26 +213,30 @@ const Cloud = {
       <p class="badge ok">☁ متصل بالسحابة — كل الفروع على نفس البيانات</p>
       ${init ? `${fld('اسم الدخول', '<input id="c-u" autocomplete="username" dir="ltr">')}${fld('كلمة المرور', '<input id="c-p" type="password" autocomplete="current-password" dir="ltr">')}<button class="btn primary block" id="c-go">دخول</button>`
         : `<p class="muted">أول تشغيل على السحابة: أنشئ حساب المالك. هذا الحساب يدير المستخدمين والصلاحيات.</p>
-        ${fld('اسم المالك', '<input id="c-n" value="أبو علي">')}${fld('اسم الدخول (إنجليزي)', '<input id="c-u" dir="ltr" placeholder="owner">')}${fld('كلمة المرور (8 أحرف أو أكثر)', '<input id="c-p" type="password" dir="ltr" autocomplete="new-password">')}
-        ${fld('الرقم السري للتوقيع والاعتماد (4 أرقام أو أكثر)', '<input id="c-pin" type="password" inputmode="numeric" autocomplete="off">')}${needCode ? fld('رمز التهيئة (لمرة وحدة)', '<input id="c-code" dir="ltr" autocomplete="off">') : ''}<button class="btn primary block" id="c-boot">إنشاء المالك والدخول</button>`}
+        ${fld('اسم المالك', '<input id="c-n" value="أبو علي">')}${fld('اسم الدخول (حروف إنجليزية وأرقام، مثل owner)', '<input id="c-u" dir="ltr" placeholder="owner" autocapitalize="off" spellcheck="false">')}${fld('كلمة المرور للدخول (8 أحرف أو أكثر) — غير الرقم السري', '<input id="c-p" type="password" dir="ltr" autocomplete="new-password"><small class="muted" id="c-pn">0 / 8</small>')}
+        ${fld('الرقم السري للتوقيع والاعتماد (4 أرقام أو أكثر)', '<input id="c-pin" type="password" inputmode="numeric" autocomplete="off">')}${needCode ? fld('رمز التهيئة (لمرة وحدة)', '<input id="c-code" dir="ltr" autocomplete="off">') : ''}<p class="badge bad" id="c-err" hidden></p><button class="btn primary block" id="c-boot">إنشاء المالك والدخول</button>`}
       <p class="small"><a href="#" id="c-off">فصل الربط بالسحابة والعمل محلياً</a></p></div></div>`;
     const go = async () => {
       const b = $('#c-go') || $('#c-boot'); b.disabled = true;
       try {
-        const u = $('#c-u').value.trim(), p = $('#c-p').value;
+        const u = normPin($('#c-u').value).trim(), p = $('#c-p').value;
         if (!init) {
+          if (!/^[A-Za-z0-9._-]{3,30}$/.test(u)) throw new Error('اسم الدخول لازم يكون بالحروف الإنجليزية أو الأرقام (3 أحرف أو أكثر، بدون مسافات) مثل owner');
+          if (p.length < 8) throw new Error('كلمة المرور للدخول لازم 8 أحرف أو أكثر (كتبت ' + p.length + '). هذي غير الرقم السري');
           const pin = $('#c-pin').value; if (!pinOk(pin)) throw new Error('الرقم السري 4 أرقام أو أكثر');
+          if (needCode && !(($('#c-code') || {}).value || '').trim()) throw new Error('اكتب رمز التهيئة');
           const owner = { id: uid(), name: $('#c-n').value.trim() || 'المالك', username: u, role: 'owner', branches: [], approvalRoles: [], allowedForms: [], active: true };
           await setPin(owner, pin);
-          const { error } = await this.sb.rpc('bootstrap_owner', { p_username: u, p_password: p, p_user: owner, p_code: ($('#c-code') || {}).value || null }); if (error) throw error;
+          const { error } = await this.sb.rpc('bootstrap_owner', { p_username: u, p_password: p, p_user: owner, p_code: (($('#c-code') || {}).value || '').trim().toUpperCase() || null }); if (error) throw error;
         }
         const { error } = await this.sb.auth.signInWithPassword({ email: cloudEmail(u), password: p }); if (error) throw error;
         const cache = await Store.load();
         await this.start(cache);
         if (!init) await this.offerUpload(cache);
-      } catch (e) { b.disabled = false; toast(cloudMsg(e), 'err'); }
+      } catch (e) { b.disabled = false; const m = cloudMsg(e); toast(m, 'err'); const er = $('#c-err'); if (er) { er.textContent = m; er.hidden = false; } }
     };
-    ($('#c-go') || $('#c-boot')).onclick = go; $('#c-p').onkeydown = e => { if (e.key === 'Enter' && init) go(); };
+    ($('#c-go') || $('#c-boot')).onclick = go;
+    const pn = $('#c-pn'); if (pn) $('#c-p').oninput = () => { const n = $('#c-p').value.length; pn.textContent = n + ' / 8' + (n >= 8 ? ' ✔' : ''); }; $('#c-p').onkeydown = e => { if (e.key === 'Enter' && init) go(); };
     $('#c-off').onclick = async e => { e.preventDefault(); if (await confirmBox('فصل الربط؟ يرجع النظام للعمل المحلي على هذا الجهاز فقط.')) { localStorage.removeItem('t-cloud'); localStorage.setItem('t-cloud-off', '1'); location.reload(); } };
   },
   /** بعد إنشاء المالك: رفع بيانات الجهاز الحالية (إن وُجدت) */
