@@ -10,6 +10,7 @@ const cloudEmail = u => String(u || '').trim().toLowerCase() + '@tadhamon1st.app
 const idOf = (coll, r) => coll === 'accounts' ? r.code : r.id;
 function cloudConfig() {
   try { const c = JSON.parse(localStorage.getItem('t-cloud') || 'null'); if (c && c.url && c.key) return c; } catch (e) { }
+  try { if (localStorage.getItem('t-cloud-off') === '1') return null; } catch (e) { }
   return (typeof CLOUD_BUILD !== 'undefined' && CLOUD_BUILD && CLOUD_BUILD.url && CLOUD_BUILD.key) ? CLOUD_BUILD : null;
 }
 const isNetErr = e => !e || /fetch|network|Failed to|timeout|ECONN|Load failed|offline/i.test(String(e.message || e));
@@ -203,8 +204,8 @@ const Cloud = {
   },
   async loginScreen() {
     document.body.className = '';
-    let init = true;
-    try { const { data } = await this.sb.rpc('cloud_status'); init = !!(data && data.initialized); }
+    let init = true, needCode = false;
+    try { const { data } = await this.sb.rpc('cloud_status'); init = !!(data && data.initialized); needCode = !!(data && data.code); }
     catch (e) { }
     const st = S && S.settings ? S.settings : emptyState().settings;
     document.body.innerHTML = `<div class="login"><div class="login-card">
@@ -213,7 +214,7 @@ const Cloud = {
       ${init ? `${fld('اسم الدخول', '<input id="c-u" autocomplete="username" dir="ltr">')}${fld('كلمة المرور', '<input id="c-p" type="password" autocomplete="current-password" dir="ltr">')}<button class="btn primary block" id="c-go">دخول</button>`
         : `<p class="muted">أول تشغيل على السحابة: أنشئ حساب المالك. هذا الحساب يدير المستخدمين والصلاحيات.</p>
         ${fld('اسم المالك', '<input id="c-n" value="أبو علي">')}${fld('اسم الدخول (إنجليزي)', '<input id="c-u" dir="ltr" placeholder="owner">')}${fld('كلمة المرور (8 أحرف أو أكثر)', '<input id="c-p" type="password" dir="ltr" autocomplete="new-password">')}
-        ${fld('الرقم السري للتوقيع والاعتماد (4 أرقام أو أكثر)', '<input id="c-pin" type="password" inputmode="numeric" autocomplete="off">')}<button class="btn primary block" id="c-boot">إنشاء المالك والدخول</button>`}
+        ${fld('الرقم السري للتوقيع والاعتماد (4 أرقام أو أكثر)', '<input id="c-pin" type="password" inputmode="numeric" autocomplete="off">')}${needCode ? fld('رمز التهيئة (لمرة وحدة)', '<input id="c-code" dir="ltr" autocomplete="off">') : ''}<button class="btn primary block" id="c-boot">إنشاء المالك والدخول</button>`}
       <p class="small"><a href="#" id="c-off">فصل الربط بالسحابة والعمل محلياً</a></p></div></div>`;
     const go = async () => {
       const b = $('#c-go') || $('#c-boot'); b.disabled = true;
@@ -223,7 +224,7 @@ const Cloud = {
           const pin = $('#c-pin').value; if (!/^\d{4,}$/.test(pin)) throw new Error('الرقم السري 4 أرقام أو أكثر');
           const owner = { id: uid(), name: $('#c-n').value.trim() || 'المالك', username: u, role: 'owner', branches: [], approvalRoles: [], allowedForms: [], active: true };
           await setPin(owner, pin);
-          const { error } = await this.sb.rpc('bootstrap_owner', { p_username: u, p_password: p, p_user: owner }); if (error) throw error;
+          const { error } = await this.sb.rpc('bootstrap_owner', { p_username: u, p_password: p, p_user: owner, p_code: ($('#c-code') || {}).value || null }); if (error) throw error;
         }
         const { error } = await this.sb.auth.signInWithPassword({ email: cloudEmail(u), password: p }); if (error) throw error;
         const cache = await Store.load();
@@ -232,7 +233,7 @@ const Cloud = {
       } catch (e) { b.disabled = false; toast(cloudMsg(e), 'err'); }
     };
     ($('#c-go') || $('#c-boot')).onclick = go; $('#c-p').onkeydown = e => { if (e.key === 'Enter' && init) go(); };
-    $('#c-off').onclick = async e => { e.preventDefault(); if (await confirmBox('فصل الربط؟ يرجع النظام للعمل المحلي على هذا الجهاز فقط.')) { localStorage.removeItem('t-cloud'); location.reload(); } };
+    $('#c-off').onclick = async e => { e.preventDefault(); if (await confirmBox('فصل الربط؟ يرجع النظام للعمل المحلي على هذا الجهاز فقط.')) { localStorage.removeItem('t-cloud'); localStorage.setItem('t-cloud-off', '1'); location.reload(); } };
   },
   /** بعد إنشاء المالك: رفع بيانات الجهاز الحالية (إن وُجدت) */
   async offerUpload(cache) {
@@ -275,7 +276,7 @@ function cloudTab(B) {
       if (!/^https:\/\/[a-z0-9-]+\.supabase\.co$/.test(url)) return toast('الرابط لازم يكون بالشكل https://xxxx.supabase.co', 'err');
       let jwt = ''; try { jwt = atob((key.split('.')[1] || '').replace(/-/g, '+').replace(/_/g, '/')); } catch (e) { }
       if (key.length < 40 || /^sb_secret_/i.test(key) || /service_role/.test(jwt) || !(/^sb_publishable_/.test(key) || /"role":"anon"/.test(jwt))) return toast('استخدم المفتاح العام فقط (anon public أو sb_publishable_…) — لا تضع المفتاح السري أبداً', 'err');
-      await Store.save(S); localStorage.setItem('t-cloud', JSON.stringify({ url, key })); location.hash = '#/home'; location.reload();
+      await Store.save(S); localStorage.setItem('t-cloud', JSON.stringify({ url, key })); localStorage.removeItem('t-cloud-off'); location.hash = '#/home'; location.reload();
     };
     return;
   }
@@ -287,5 +288,5 @@ function cloudTab(B) {
   $('#cl-now').onclick = async () => { await Cloud.flush(); ROUTES.settings(); };
   $('#cl-reload').onclick = async () => { await Cloud.flush(); await Cloud.start(await Store.load()); go('#/settings?tab=cloud'); };
   $('#cl-sql').onclick = () => downloadFile('tadhamon-supabase-setup.sql', CLOUD_SQL, 'text/plain');
-  const off = $('#cl-off'); if (off) off.onclick = async () => { if (!(await confirmBox('فصل الجهاز؟ البيانات تبقى على السحابة، وهذا الجهاز يرجع للعمل المحلي.'))) return; await Cloud.flush(); await Cloud.sb.auth.signOut(); localStorage.removeItem('t-cloud'); location.reload(); };
+  const off = $('#cl-off'); if (off) off.onclick = async () => { if (!(await confirmBox('فصل الجهاز؟ البيانات تبقى على السحابة، وهذا الجهاز يرجع للعمل المحلي.'))) return; await Cloud.flush(); await Cloud.sb.auth.signOut(); localStorage.removeItem('t-cloud'); localStorage.setItem('t-cloud-off', '1'); location.reload(); };
 }

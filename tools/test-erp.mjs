@@ -15,6 +15,7 @@ const URL0 = `http://127.0.0.1:${srv.address().port}/`;
 const results = []; const ok = (name, pass, info = '') => { results.push({ name, pass, info }); console.log((pass ? '✔' : '✖') + ' ' + name + (info ? ' — ' + info : '')); };
 const browser = await chromium.launch();
 const ctx = await browser.newContext({ acceptDownloads: true, viewport: { width: 1366, height: 900 } });
+await ctx.addInitScript(() => { try { if (!sessionStorage.getItem('t-test-init')) { localStorage.setItem('t-cloud-off', '1'); sessionStorage.setItem('t-test-init', '1'); } } catch (e) { } });
 const page = await ctx.newPage();
 const errors = [];
 page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
@@ -599,6 +600,7 @@ await bal('بعد اختبارات الدليل');
 for (const [h, n] of [['#/home', 'erp-home'], ['#/reports?r=d-gm&from=2000-01-01', 'erp-gm'], ['#/list/inv', 'erp-invoices'], ['#/forms', 'erp-forms'], ['#/leads', 'erp-leads']]) { await page.evaluate(h => { location.hash = h; }, h); await page.waitForTimeout(250); await page.screenshot({ path: path.join(OUT, n + '.png') }); }
 // الجوال 390
 const m = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, isMobile: true, hasTouch: true });
+await m.addInitScript(() => { try { localStorage.setItem('t-cloud-off', '1'); } catch (e) { } });
 const mp = await m.newPage(); mp.on('pageerror', e => errors.push('mobile: ' + e.message));
 const state = await page.evaluate(() => JSON.stringify(S));
 await mp.goto(URL0); await mp.waitForTimeout(400);

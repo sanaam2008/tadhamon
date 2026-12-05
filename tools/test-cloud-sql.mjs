@@ -35,7 +35,11 @@ if (process.argv[1] && process.argv[1].endsWith('test-cloud-sql.mjs')) {
   const owner = { id: 'u-owner', name: 'المالك', role: 'owner', branches: [], active: true };
   ok('حالة السحابة قبل التهيئة', (await as(c, null, 'select cloud_status() s')).rows[0].s.initialized === false);
   ok('الزائر لا يقرأ السجلات', /permission denied/.test(await tryErr(() => as(c, null, 'select * from records'))));
-  await as(c, null, 'select bootstrap_owner($1,$2,$3)', ['owner', 'Owner#2026', owner]);
+  await c.query("insert into public.setup_code (hash) values (extensions.crypt('ABCD-1234', extensions.gen_salt('bf')))");
+  ok('رمز التهيئة: بدونه أو برمز خطأ ما ينشأ المالك', /رمز التهيئة/.test(await tryErr(() => as(c, null, 'select bootstrap_owner($1,$2,$3)', ['owner', 'Owner#2026', owner]))) && /رمز التهيئة/.test(await tryErr(() => as(c, null, 'select bootstrap_owner($1,$2,$3,$4)', ['owner', 'Owner#2026', owner, 'WRONG']))));
+  ok('الزائر ما يقدر يستدعي دوال الإدارة', /permission denied/.test(await tryErr(() => as(c, null, 'select admin_members()'))));
+  await as(c, null, 'select bootstrap_owner($1,$2,$3,$4)', ['owner', 'Owner#2026', owner, 'ABCD-1234']);
+  ok('الرمز ينحذف بعد إنشاء المالك', (await c.query('select count(*)::int n from public.setup_code')).rows[0].n === 0);
   ok('إنشاء المالك أول مرة', (await as(c, null, 'select cloud_status() s')).rows[0].s.initialized === true);
   ok('لا يمكن إنشاء مالك ثاني', /مهيأ مسبقاً/.test(await tryErr(() => as(c, null, 'select bootstrap_owner($1,$2,$3)', ['x2', 'Owner#2026x', { ...owner, id: 'u2' }]))));
   const uO = await signIn(c, 'owner', 'Owner#2026');

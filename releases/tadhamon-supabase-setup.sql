@@ -32,6 +32,11 @@ create table if not exists public.members (
   created_at timestamptz not null default now()
 );
 
+/* رمز التهيئة لمرة وحدة: إذا وُضع، لا يُنشأ المالك إلا به (يمنع أي أحد يسبقك على قاعدة جديدة) */
+create table if not exists public.setup_code (id int primary key default 1 check (id = 1), hash text not null);
+alter table public.setup_code enable row level security;
+revoke all on public.setup_code from public, anon, authenticated;
+
 -- ---------- دوال الصلاحيات ----------
 create or replace function public.app_user_id() returns text
 language sql stable security definer set search_path = public as $$
@@ -186,24 +191,29 @@ revoke execute on function public._create_login(text, text, text) from public, a
 
 create or replace function public.cloud_status() returns jsonb
 language sql stable security definer set search_path = public as $$
-  select jsonb_build_object('initialized', exists (select 1 from public.members), 'version', 1)
+  select jsonb_build_object('initialized', exists (select 1 from public.members), 'version', 2, 'code', exists (select 1 from public.setup_code))
 $$;
 grant execute on function public.cloud_status() to anon, authenticated;
 
 /* أول تشغيل فقط: إنشاء المالك (يتعطل تلقائياً بعد أول عضو) */
-create or replace function public.bootstrap_owner(p_username text, p_password text, p_user jsonb) returns jsonb
-language plpgsql security definer set search_path = public as $$
+drop function if exists public.bootstrap_owner(text, text, jsonb);
+create or replace function public.bootstrap_owner(p_username text, p_password text, p_user jsonb, p_code text default null) returns jsonb
+language plpgsql security definer set search_path = public, extensions as $$
+declare h text;
 begin
   perform pg_advisory_xact_lock(hashtext('bootstrap'));
   if exists (select 1 from public.members) then raise exception 'FORBIDDEN: النظام مهيأ مسبقاً'; end if;
+  select hash into h from public.setup_code where id = 1;
+  if h is not null and (coalesce(p_code, '') = '' or crypt(p_code, h) <> h) then raise exception 'FORBIDDEN: رمز التهيئة غير صحيح'; end if;
   if p_user->>'role' <> 'owner' or coalesce(p_user->>'id', '') = '' then raise exception 'بيانات المالك غير صحيحة'; end if;
   perform set_config('app.bypass', 'on', true);
   insert into public.records (coll, id, data) values ('users', p_user->>'id', p_user)
     on conflict (coll, id) do update set data = excluded.data;
   perform public._create_login(p_username, p_password, p_user->>'id');
+  delete from public.setup_code;
   return jsonb_build_object('ok', true);
 end $$;
-grant execute on function public.bootstrap_owner(text, text, jsonb) to anon, authenticated;
+grant execute on function public.bootstrap_owner(text, text, jsonb, text) to anon, authenticated;
 
 create or replace function public.admin_create_login(p_username text, p_password text, p_app_user_id text) returns jsonb
 language plpgsql security definer set search_path = public as $$
@@ -256,3 +266,15 @@ do $$ begin
     alter publication supabase_realtime add table public.records;
   end if;
 end $$;
+
+-- ---------- تشديد الصلاحيات (توصيات فاحص Supabase) ----------
+alter function public.is_member() set search_path = public;
+alter function public.is_admin() set search_path = public;
+alter function public.is_priv() set search_path = public;
+-- الدوال لا تُستدعى إلا بمن يحتاجها: الزائر يرى حالة التهيئة وإنشاء المالك الأول فقط
+revoke execute on all functions in schema public from public, anon;
+grant execute on function public.cloud_status() to anon, authenticated;
+grant execute on function public.bootstrap_owner(text, text, jsonb, text) to anon, authenticated;
+grant execute on function public.app_user_id(), public.app_role(), public.app_branches(), public.is_member(), public.is_admin(), public.is_priv(), public.can_write(text, text, text, text) to authenticated;
+grant execute on function public.commit_records(jsonb), public.admin_create_login(text, text, text), public.admin_set_password(text, text), public.admin_set_active(text, boolean), public.admin_members(), public.whoami() to authenticated;
+revoke execute on function public._create_login(text, text, text) from authenticated;
