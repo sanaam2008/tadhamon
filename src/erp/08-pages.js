@@ -46,6 +46,7 @@ route('pos', () => {
   if (me().role === 'cashier' && !sh) { view().innerHTML = `<div class="card"><h3>افتح وردية أولاً</h3><p>الكاشير يحتاج وردية مفتوحة قبل البيع.</p><a class="btn primary" href="#/shifts">ورديات الكاشير</a></div>`; return; }
   const W = newDoc('inv'); W.branch = sh ? sh.branch : W.branch;
   const draw = () => {
+    applyPricing(W);
     const t = docTotals(W);
     view().innerHTML = `<div class="pos">
       <div class="card pos-left"><div class="row">${fld('الفرع', `<select id="p-b">${branchOptions(W.branch)}</select>`)}${fld('امسح الباركود أو ابحث', `<input id="p-q" list="dl-items" autocomplete="off" placeholder="باركود، رقم صنف، رقم رول أو الاسم">`)}<button class="btn sm" id="p-cam" title="مسح بالكاميرا">📷</button></div>${itemDatalist()}
@@ -57,7 +58,7 @@ route('pos', () => {
         <div class="row">${fld('طريقة الدفع', `<select id="p-m">${payOptions(W.method)}</select>`)}${fld('المدفوع', `<input id="p-paid" type="number" step="0.01" value="${W.method === 'credit' ? 0 : (W.paidTouched ? W.paid : t.total)}">`)}</div>
         <button class="btn primary block big" id="p-go">إتمام البيع</button>${sh ? `<p class="small muted">الوردية ${esc(sh.no)}</p>` : ''}</div></div>`;
     $('#p-b').onchange = e => { W.branch = e.target.value; W.lines.forEach(l => l.rollId = ''); draw(); };
-    $('#p-c').onchange = e => W.partner = e.target.value;
+    $('#p-c').onchange = e => { W.partner = e.target.value; draw(); };
     $('#p-nc').onclick = async () => { const c = await customerModal(); if (c) { W.partner = c.id; draw(); } };
     $('#p-m').onchange = e => { W.method = e.target.value; W.paidTouched = false; draw(); };
     $('#p-paid').onchange = e => { W.paid = num(e.target.value); W.paidTouched = true; };
@@ -103,8 +104,7 @@ route('pos', () => {
       try {
         if (!W.lines.length) throw new Error('السلة فاضية');
         W.paid = num($('#p-paid').value);
-        const maxD = S.settings.maxDiscount;
-        if (W.lines.some(l => num(l.disc) > maxD) && !W.discApprovedBy) { const u = await managerPin('خصم يتجاوز ' + maxD + '%'); if (!u) return; W.discApprovedBy = u.name; }
+        applyPricing(W); if (!(await pricingGuard(W))) return;
         const v = validateStockOut(W, W.branch); if (v.errs.length) throw new Error(v.errs.join('\n'));
         if (v.warns.length && !(await confirmBox(v.warns.join('\n') + '\nمتابعة؟'))) return;
         if (sh) W.shiftId = sh.id;
@@ -258,9 +258,9 @@ async function itemModal(it) {
   const r = await editModal(isNew ? 'صنف جديد' : it.name, [
     { k: 'code', t: 'رقم الصنف', req: 1 }, { k: 'name', t: 'الاسم', req: 1 }, { k: 'dept', t: 'القسم', type: 'select', opts: DEPTS },
     { k: 'color', t: 'اللون' }, { k: 'origin', t: 'المنشأ' }, { k: 'supplierId', t: 'المورد', type: 'select', opts: () => [['', '—']].concat(S.suppliers.map(s => [s.id, s.name])) },
-    { k: 'width', t: 'العرض (م)', type: 'number' }, { k: 'unit', t: 'الوحدة', type: 'select', opts: UNITS }, { k: 'price', t: 'سعر البيع (شامل الضريبة)', type: 'number' },
-    { k: 'oldPrice', t: 'السعر قبل العرض (اختياري)', type: 'number' }, { k: 'barcode', t: 'باركود المصنع (اختياري)' }, { k: 'minQty', t: 'الحد الأدنى', type: 'number' }, { k: 'noRolls', t: 'بدون تتبع رولات', type: 'checkbox' }, { k: 'web', t: 'يظهر في الموقع', type: 'checkbox' }, { k: 'desc', t: 'وصف للموقع', type: 'textarea' }
-  ], it, { wide: true, onSave: o => { if (S.items.some(x => x.id !== o.id && String(x.code) === String(o.code))) throw new Error('رقم الصنف مكرر'); if (o.barcode && S.items.some(x => x.id !== o.id && (x.barcode === o.barcode || itemEan(x) === o.barcode))) throw new Error('الباركود مستخدم لصنف آخر'); if (isNew || num(before.price) !== num(o.price) || num(before.oldPrice) !== num(o.oldPrice)) o.priceChangedAt = new Date().toISOString(); if (isNew) S.items.push(o); logAct(isNew ? 'إضافة صنف' : 'تعديل صنف', o.code + ' ' + o.name); } });
+    { k: 'width', t: 'العرض (م)', type: 'number' }, { k: 'size', t: 'المقاس (للزل والسجاد مثل 200×300)' }, { k: 'unit', t: 'الوحدة', type: 'select', opts: UNITS }, { k: 'price', t: 'سعر البيع (شامل الضريبة)', type: 'number' },
+    { k: 'oldPrice', t: 'السعر قبل العرض (اختياري)', type: 'number' }, { k: 'barcode', t: 'باركود المصنع (اختياري)' }, { k: 'minQty', t: 'الحد الأدنى', type: 'number' }, ...(canCost() ? [{ k: 'targetMargin', t: 'الهامش المستهدف % (اختياري)', type: 'number' }] : []), { k: 'noRolls', t: 'بدون تتبع رولات', type: 'checkbox' }, { k: 'web', t: 'يظهر في الموقع', type: 'checkbox' }, { k: 'desc', t: 'وصف للموقع', type: 'textarea' }
+  ], it, { wide: true, onSave: o => { if (S.items.some(x => x.id !== o.id && String(x.code) === String(o.code))) throw new Error('رقم الصنف مكرر'); if (o.barcode && S.items.some(x => x.id !== o.id && (x.barcode === o.barcode || itemEan(x) === o.barcode))) throw new Error('الباركود مستخدم لصنف آخر'); if (isNew || num(before.price) !== num(o.price) || num(before.oldPrice) !== num(o.oldPrice)) { o.priceChangedAt = new Date().toISOString(); o.priceCost = num(o.cost); } if (!isNew && num(before.price) !== num(o.price)) priceHistAdd(o, before.price, o.price, 'تعديل يدوي من بطاقة الصنف'); if (isNew) S.items.push(o); logAct(isNew ? 'إضافة صنف' : 'تعديل صنف', o.code + ' ' + o.name); } });
   if (r) ROUTES.items();
 }
 function exportWebProducts() {

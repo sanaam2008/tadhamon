@@ -270,6 +270,20 @@ a.hb:hover .hb-k{color:var(--g)}
 }
 .paper.landscape{width:1123px;max-width:100%}
 .viewer select.ori,select.ori{width:auto;min-height:30px;padding:3px 8px;font-size:13px}
+/* ===== الأسعار والعروض ===== */
+.lb-sec{border:1px solid var(--line,#e5e7eb);border-radius:10px;padding:8px 12px;margin:8px 0;background:var(--card,#fff)}
+.lb-sec>summary{cursor:pointer;font-weight:700;padding:4px 0}
+.pf-row{display:flex;gap:10px;align-items:flex-start;margin:6px 0;flex-wrap:wrap}
+.pf-row>b{min-width:90px;padding-top:6px;font-size:.9em}
+.pf-row .chips{flex:1}
+table.pcmp th.srt{cursor:pointer;user-select:none;white-space:nowrap}
+table.pcmp th.srt:hover{text-decoration:underline}
+tr.badrow td{background:#fee2e2}
+tr.flagrow td{background:#fef3c7}
+td.okc{color:#07740b;font-weight:700}
+td.bad{color:#b91c1c;font-weight:700}
+@media (prefers-color-scheme:dark){tr.badrow td{background:#4c1d1d}tr.flagrow td{background:#3f3415}}
+@media (max-width:640px){.pf-row>b{min-width:100%;padding-top:0}table.pcmp input.pv-n{width:74px!important}}
 </style>
 <script src="vendor/html2canvas.min.js" defer></script>
 <script src="vendor/jspdf.umd.min.js" defer></script>
@@ -375,7 +389,7 @@ function emptyState() {
     },
     branches: [], users: [], accounts: [], journals: [], items: [], rolls: [], moves: [],
     customers: [], suppliers: [], docs: [], assets: [], budgets: [], employees: [], attendance: [], leaves: [],
-    loans: [], overtime: [], payruns: [], counts: [], projects: [], leads: [], installs: [], shifts: [], requests: [], log: [], seq: {}
+    loans: [], overtime: [], payruns: [], counts: [], promos: [], priceLists: [], priceHist: [], priceBatches: [], projects: [], leads: [], installs: [], shifts: [], requests: [], log: [], seq: {}
   };
 }
 
@@ -1626,6 +1640,7 @@ const NAV = [
   { mod: 'installs', t: 'جدولة التركيب', ic: '🛠', href: '#/installs' },
   { mod: 'purchases', t: 'المشتريات', ic: '📦', items: [['#/list/po', 'أوامر الشراء'], ['#/list/grn', 'سندات الاستلام'], ['#/list/bill', 'فواتير الموردين'], ['#/list/pret', 'مرتجعات المشتريات'], ['#/suppliers', 'الموردون']] },
   { mod: 'inventory', t: 'المخزون', ic: '🧶', items: [['#/items', 'الأصناف'], ['#/rolls', 'الرولات'], ['#/list/trf', 'التحويل بين الفروع'], ['#/list/ob', 'الأرصدة الافتتاحية'], ['#/list/adj', 'الجرد والتسويات'], ['#/count', 'الجرد (مسح · يدوي · Excel)'], ['#/labels', 'الملصقات وبطاقات السعر']] },
+  { mod: 'inventory', t: 'الأسعار والعروض', ic: '🏷', items: [['#/pricing?t=bulk', 'تعديل الأسعار الجماعي'], ['#/pricing?t=promos', 'العروض والتخفيضات'], ['#/pricing?t=lists', 'قوائم الأسعار'], ['#/pricing?t=hist', 'سجل الأسعار'], ['#/pricing?t=batches', 'دفعات التعديل'], ['#/pricing?t=alerts', 'تنبيهات التسعير']] },
   { mod: 'accounting', t: 'المحاسبة', ic: '📒', items: [['#/list/rv', 'سندات القبض'], ['#/list/pv', 'سندات الصرف'], ['#/list/tv', 'سندات التحويل'], ['#/journals', 'القيود اليومية'], ['#/accounts', 'دليل الحسابات'], ['#/cash', 'الصناديق والبنوك'], ['#/assets', 'الأصول والإهلاك'], ['#/budgets', 'الموازنات']] },
   { mod: 'hr', t: 'الموارد البشرية', ic: '👥', items: [['#/employees', 'الموظفون'], ['#/attendance', 'الحضور'], ['#/leaves', 'الإجازات'], ['#/loans', 'السلف والراتب المقدم'], ['#/overtime', 'العمل الإضافي'], ['#/payroll', 'مسير الرواتب']] },
   { mod: 'projects', t: 'المشاريع', ic: '🏨', href: '#/projects' },
@@ -1917,6 +1932,7 @@ function editDoc(type, W) {
     const qa = $('#quick-cust'); if (qa) qa.onclick = async () => { const c = await customerModal(); if (c) { W.partner = c.id; $('#hdr').innerHTML = headerFields(type, W); bindHeader(); } };
   };
   const renderLines = () => {
+    if (sale && type !== 'sret' && typeof applyPricing === 'function') applyPricing(W);
     const out = STOCK_OUT.includes(type), rin = ROLL_IN.includes(type), price = !['trf', 'adj', 'dn'].includes(type);
     const cols = ['رقم الصنف', 'الصنف', 'المقاس'];
     if (out) cols.push('الرول'); if (rin) cols.push('أطوال الرولات');
@@ -1985,9 +2001,7 @@ function editDoc(type, W) {
         if (type !== 'adj' && W.lines.some(l => num(l.qty) < 0)) throw new Error('الكمية لازم تكون موجبة');
       }
       if (sale && type !== 'sret') {
-        const t = docTotals(W), maxD = S.settings.maxDiscount;
-        const over = W.lines.some(l => num(l.disc) > maxD) || (t.sub && num(W.discount) / t.sub * 100 > maxD);
-        if (over && !W.discApprovedBy) { const u = await managerPin('خصم يتجاوز الحد المسموح (' + maxD + '%)'); if (!u) return; W.discApprovedBy = u.name; }
+        applyPricing(W); if (!(await pricingGuard(W))) return;
       }
       if (STOCK_OUT.includes(type) && type !== 'adj') {
         const lines = type === 'inv' ? W.lines.filter(l => !l.src) : W.lines;
@@ -2045,7 +2059,7 @@ async function customerModal(c) {
   const isNew = !c; c = c || { id: uid(), terms: 0, limit: 0, active: true, createdAt: today() };
   return modal(isNew ? 'عميل جديد' : 'تعديل عميل', `<div class="form-grid">${fld('الاسم', `<input name="name" value="${esc(c.name || '')}">`)}${fld('الجوال', `<input name="phone" value="${esc(c.phone || '')}" inputmode="tel">`)}
     ${fld('الرقم الضريبي', `<input name="vatNo" value="${esc(c.vatNo || '')}">`)}${fld('شروط الدفع (أيام)', `<input type="number" name="terms" value="${esc(c.terms)}">`)}
-    ${fld('حد الائتمان (ر.س)', `<input type="number" name="limit" value="${esc(c.limit)}">`)}${fld('العنوان', `<input name="address" value="${esc(c.address || '')}">`)}${fld('المدينة', `<input name="city" value="${esc(c.city || '')}">`)}</div>`, {
+    ${fld('حد الائتمان (ر.س)', `<input type="number" name="limit" value="${esc(c.limit)}">`)}${fld('العنوان', `<input name="address" value="${esc(c.address || '')}">`)}${fld('المدينة', `<input name="city" value="${esc(c.city || '')}">`)}${fld('قائمة الأسعار', `<select name="priceList">${opt('', 'القطاعي (السعر الأساسي)', c.priceList || '')}${(S.priceLists || []).filter(l => l.active !== false || l.id === c.priceList).map(l => opt(l.id, l.name, c.priceList || '')).join('')}</select>`)}</div>`, {
     actions: [{ label: 'حفظ', cls: 'primary', onClick: ov => { const f = readForm(ov); if (!f.name.trim()) throw new Error('الاسم مطلوب'); Object.assign(c, f, { terms: num(f.terms), limit: num(f.limit) }); if (isNew) { c.no = nextNo('C', 4); S.customers.push(c); } logAct(isNew ? 'إضافة عميل' : 'تعديل عميل', c.name); commit(); return c; } }, { label: 'إلغاء', value: null }]
   });
 }
@@ -2099,6 +2113,7 @@ route('pos', () => {
   if (me().role === 'cashier' && !sh) { view().innerHTML = `<div class="card"><h3>افتح وردية أولاً</h3><p>الكاشير يحتاج وردية مفتوحة قبل البيع.</p><a class="btn primary" href="#/shifts">ورديات الكاشير</a></div>`; return; }
   const W = newDoc('inv'); W.branch = sh ? sh.branch : W.branch;
   const draw = () => {
+    applyPricing(W);
     const t = docTotals(W);
     view().innerHTML = `<div class="pos">
       <div class="card pos-left"><div class="row">${fld('الفرع', `<select id="p-b">${branchOptions(W.branch)}</select>`)}${fld('امسح الباركود أو ابحث', `<input id="p-q" list="dl-items" autocomplete="off" placeholder="باركود، رقم صنف، رقم رول أو الاسم">`)}<button class="btn sm" id="p-cam" title="مسح بالكاميرا">📷</button></div>${itemDatalist()}
@@ -2110,7 +2125,7 @@ route('pos', () => {
         <div class="row">${fld('طريقة الدفع', `<select id="p-m">${payOptions(W.method)}</select>`)}${fld('المدفوع', `<input id="p-paid" type="number" step="0.01" value="${W.method === 'credit' ? 0 : (W.paidTouched ? W.paid : t.total)}">`)}</div>
         <button class="btn primary block big" id="p-go">إتمام البيع</button>${sh ? `<p class="small muted">الوردية ${esc(sh.no)}</p>` : ''}</div></div>`;
     $('#p-b').onchange = e => { W.branch = e.target.value; W.lines.forEach(l => l.rollId = ''); draw(); };
-    $('#p-c').onchange = e => W.partner = e.target.value;
+    $('#p-c').onchange = e => { W.partner = e.target.value; draw(); };
     $('#p-nc').onclick = async () => { const c = await customerModal(); if (c) { W.partner = c.id; draw(); } };
     $('#p-m').onchange = e => { W.method = e.target.value; W.paidTouched = false; draw(); };
     $('#p-paid').onchange = e => { W.paid = num(e.target.value); W.paidTouched = true; };
@@ -2156,8 +2171,7 @@ route('pos', () => {
       try {
         if (!W.lines.length) throw new Error('السلة فاضية');
         W.paid = num($('#p-paid').value);
-        const maxD = S.settings.maxDiscount;
-        if (W.lines.some(l => num(l.disc) > maxD) && !W.discApprovedBy) { const u = await managerPin('خصم يتجاوز ' + maxD + '%'); if (!u) return; W.discApprovedBy = u.name; }
+        applyPricing(W); if (!(await pricingGuard(W))) return;
         const v = validateStockOut(W, W.branch); if (v.errs.length) throw new Error(v.errs.join('\n'));
         if (v.warns.length && !(await confirmBox(v.warns.join('\n') + '\nمتابعة؟'))) return;
         if (sh) W.shiftId = sh.id;
@@ -2311,9 +2325,9 @@ async function itemModal(it) {
   const r = await editModal(isNew ? 'صنف جديد' : it.name, [
     { k: 'code', t: 'رقم الصنف', req: 1 }, { k: 'name', t: 'الاسم', req: 1 }, { k: 'dept', t: 'القسم', type: 'select', opts: DEPTS },
     { k: 'color', t: 'اللون' }, { k: 'origin', t: 'المنشأ' }, { k: 'supplierId', t: 'المورد', type: 'select', opts: () => [['', '—']].concat(S.suppliers.map(s => [s.id, s.name])) },
-    { k: 'width', t: 'العرض (م)', type: 'number' }, { k: 'unit', t: 'الوحدة', type: 'select', opts: UNITS }, { k: 'price', t: 'سعر البيع (شامل الضريبة)', type: 'number' },
-    { k: 'oldPrice', t: 'السعر قبل العرض (اختياري)', type: 'number' }, { k: 'barcode', t: 'باركود المصنع (اختياري)' }, { k: 'minQty', t: 'الحد الأدنى', type: 'number' }, { k: 'noRolls', t: 'بدون تتبع رولات', type: 'checkbox' }, { k: 'web', t: 'يظهر في الموقع', type: 'checkbox' }, { k: 'desc', t: 'وصف للموقع', type: 'textarea' }
-  ], it, { wide: true, onSave: o => { if (S.items.some(x => x.id !== o.id && String(x.code) === String(o.code))) throw new Error('رقم الصنف مكرر'); if (o.barcode && S.items.some(x => x.id !== o.id && (x.barcode === o.barcode || itemEan(x) === o.barcode))) throw new Error('الباركود مستخدم لصنف آخر'); if (isNew || num(before.price) !== num(o.price) || num(before.oldPrice) !== num(o.oldPrice)) o.priceChangedAt = new Date().toISOString(); if (isNew) S.items.push(o); logAct(isNew ? 'إضافة صنف' : 'تعديل صنف', o.code + ' ' + o.name); } });
+    { k: 'width', t: 'العرض (م)', type: 'number' }, { k: 'size', t: 'المقاس (للزل والسجاد مثل 200×300)' }, { k: 'unit', t: 'الوحدة', type: 'select', opts: UNITS }, { k: 'price', t: 'سعر البيع (شامل الضريبة)', type: 'number' },
+    { k: 'oldPrice', t: 'السعر قبل العرض (اختياري)', type: 'number' }, { k: 'barcode', t: 'باركود المصنع (اختياري)' }, { k: 'minQty', t: 'الحد الأدنى', type: 'number' }, ...(canCost() ? [{ k: 'targetMargin', t: 'الهامش المستهدف % (اختياري)', type: 'number' }] : []), { k: 'noRolls', t: 'بدون تتبع رولات', type: 'checkbox' }, { k: 'web', t: 'يظهر في الموقع', type: 'checkbox' }, { k: 'desc', t: 'وصف للموقع', type: 'textarea' }
+  ], it, { wide: true, onSave: o => { if (S.items.some(x => x.id !== o.id && String(x.code) === String(o.code))) throw new Error('رقم الصنف مكرر'); if (o.barcode && S.items.some(x => x.id !== o.id && (x.barcode === o.barcode || itemEan(x) === o.barcode))) throw new Error('الباركود مستخدم لصنف آخر'); if (isNew || num(before.price) !== num(o.price) || num(before.oldPrice) !== num(o.oldPrice)) { o.priceChangedAt = new Date().toISOString(); o.priceCost = num(o.cost); } if (!isNew && num(before.price) !== num(o.price)) priceHistAdd(o, before.price, o.price, 'تعديل يدوي من بطاقة الصنف'); if (isNew) S.items.push(o); logAct(isNew ? 'إضافة صنف' : 'تعديل صنف', o.code + ' ' + o.name); } });
   if (r) ROUTES.items();
 }
 function exportWebProducts() {
@@ -2555,7 +2569,7 @@ route('settings', () => {
     $('#s-save').onclick = () => { const f = readForm(B); Object.assign(st, f, { phones: f.phones.split(/[,،]/).map(x => x.trim()).filter(Boolean) }); logAct('تعديل بيانات الشركة'); commit(); toast('تم الحفظ'); };
   }
   if (tab === 'rules') {
-    B.innerHTML = `<div class="form-grid">${fld('نسبة الضريبة %', `<input name="vat" type="number" value="${st.vat}">`)}${fld('حد الخصم المسموح %', `<input name="maxDiscount" type="number" value="${st.maxDiscount}">`)}${fld('حد اعتماد أمر الشراء (ر.س)', `<input name="poApproval" type="number" value="${st.poApproval}">`)}${fld('أقل قص (م)', `<input name="minCut" type="number" step="0.1" value="${st.minCut}">`)}${fld('أيام الركود', `<input name="staleDays" type="number" value="${st.staleDays}">`)}${fld('مدة الآجل الافتراضية (يوم)', `<input name="creditDays" type="number" value="${st.creditDays}">`)}</div><button class="btn primary" id="s-save">حفظ</button>`;
+    B.innerHTML = `<div class="form-grid">${fld('نسبة الضريبة %', `<input name="vat" type="number" value="${st.vat}">`)}${fld('حد الخصم الافتراضي % (التفصيل لكل دور في «الأسعار والعروض ← الإعدادات»)', `<input name="maxDiscount" type="number" value="${st.maxDiscount}">`)}${fld('حد اعتماد أمر الشراء (ر.س)', `<input name="poApproval" type="number" value="${st.poApproval}">`)}${fld('أقل قص (م)', `<input name="minCut" type="number" step="0.1" value="${st.minCut}">`)}${fld('أيام الركود', `<input name="staleDays" type="number" value="${st.staleDays}">`)}${fld('مدة الآجل الافتراضية (يوم)', `<input name="creditDays" type="number" value="${st.creditDays}">`)}</div><button class="btn primary" id="s-save">حفظ</button>`;
     $('#s-save').onclick = () => { const f = readForm(B); for (const k in f) st[k] = num(f[k]); logAct('تعديل القواعد', JSON.stringify(f)); commit(); toast('تم الحفظ'); };
   }
   if (tab === 'branches') {
@@ -3106,7 +3120,7 @@ function importLegacy(data) {
    التقارير (127 تقرير) — فلتر الفترة والفرع + مؤشرات + سطر إجمالي + ملاحظة الحساب
    ===================================================================== */
 const REPORTS = [];
-const RCATS = ['المبيعات', 'المشتريات', 'المخزون', 'نقطة البيع', 'المحاسبة', 'الموارد البشرية', 'المشاريع والتركيب', 'العملاء المحتملون', 'النماذج', 'لوحة المدير العام'];
+const RCATS = ['المبيعات', 'المشتريات', 'المخزون', 'نقطة البيع', 'المحاسبة', 'الموارد البشرية', 'المشاريع والتركيب', 'العملاء المحتملون', 'التسعير والعروض', 'النماذج', 'لوحة المدير العام'];
 function R(id, cat, t, run, o = {}) { REPORTS.push({ id, cat, t, run, cost: !!o.cost, f: o.f || [], asOf: !!o.asOf }); }
 const inP = (d, F) => (!F.from || d >= F.from) && (!F.to || d <= F.to);
 const inB = (b, F) => !F.b || b === F.b;
@@ -3403,7 +3417,7 @@ route('reports', () => {
   const rep = reps.find(r => r.id === CUR.q.get('r')) || reps[0];
   setTitle(rep.t);
   const q = CUR.q, m0 = monthOf(today()) + '-01';
-  const F = { from: q.get('from') ?? (rep.asOf ? '' : m0), to: q.get('to') || today(), b: q.get('b') || '', item: q.get('item') || '', account: q.get('account') || '', customer: q.get('customer') || '', supplier: q.get('supplier') || '', month: q.get('month') || monthOf(today()), year: q.get('year') || yearOf(today()), days: q.get('days') || '' };
+  const F = { from: q.get('from') ?? (rep.asOf ? '' : m0), to: q.get('to') || today(), b: q.get('b') || '', item: q.get('item') || '', account: q.get('account') || '', customer: q.get('customer') || '', supplier: q.get('supplier') || '', month: q.get('month') || monthOf(today()), year: q.get('year') || yearOf(today()), days: q.get('days') || '', dept: q.get('dept') || '', list: q.get('list') || '' };
   if (F.customer || F.account || F.supplier) F.from = q.get('from') || '';
   const extra = rep.f.map(k => ({
     item: fld('الصنف', `<select name="item">${opt('', '— اختر —', F.item)}${S.items.map(i => opt(i.id, i.code + ' ' + i.name, F.item)).join('')}</select>`),
@@ -3411,6 +3425,8 @@ route('reports', () => {
     customer: fld('العميل', `<select name="customer">${opt('', '— اختر —', F.customer)}${custOptions(F.customer)}</select>`),
     supplier: fld('المورد', `<select name="supplier">${opt('', '— اختر —', F.supplier)}${suppOptions(F.supplier)}</select>`),
     month: fld('الشهر', `<input type="month" name="month" value="${F.month}">`), year: fld('السنة', `<input type="number" name="year" value="${F.year}">`),
+    dept: fld('القسم', `<select name="dept">${opt('', 'الكل', F.dept)}${DEPTS.map(d => opt(d, d, F.dept)).join('')}</select>`),
+    list: fld('قائمة الأسعار', `<select name="list">${opt('', 'القطاعي', F.list)}${(S.priceLists || []).map(l => opt(l.id, l.name, F.list)).join('')}</select>`),
     days: fld('أيام الركود', `<input type="number" name="days" value="${F.days || S.settings.staleDays}">`)
   }[k])).join('');
   let out;
@@ -4017,7 +4033,7 @@ function excelTab(B) {
    • الحفظ ذرّي على السيرفر مع فحص الرولات والمخزون ومنع تكرار الترقيم
    • التحديث اللحظي بين الفروع (Realtime) + العمل بدون اتصال ثم الرفع تلقائياً
    ===================================================================== */
-const CLOUD_COLLS = ['branches', 'users', 'accounts', 'items', 'rolls', 'customers', 'suppliers', 'employees', 'docs', 'journals', 'moves', 'assets', 'budgets', 'attendance', 'leaves', 'loans', 'overtime', 'payruns', 'projects', 'leads', 'installs', 'shifts', 'requests', 'counts', 'log'];
+const CLOUD_COLLS = ['branches', 'users', 'accounts', 'items', 'rolls', 'customers', 'suppliers', 'employees', 'docs', 'journals', 'moves', 'assets', 'budgets', 'attendance', 'leaves', 'loans', 'overtime', 'payruns', 'projects', 'leads', 'installs', 'shifts', 'requests', 'counts', 'promos', 'priceLists', 'priceHist', 'priceBatches', 'log'];
 const CLOUD_DEL = '__deleted__';
 const cloudEmail = u => String(u || '').trim().toLowerCase() + '@tadhamon1st.app';
 const idOf = (coll, r) => coll === 'accounts' ? r.code : r.id;
@@ -4369,7 +4385,7 @@ function hydrateCodes(root) {
     }
   });
 }
-const BCH = (v, f, hmm) => { const t = f === 'EAN13' ? v[0] + ' ' + v.slice(1, 7) + ' ' + v.slice(7) : v; const v12 = f === 'EAN13' ? v.slice(0, 12) : v; return `<div class="bcw" style="height:${hmm}mm"><svg class="bc" data-v="${esc(v12)}" data-f="${f}"></svg><div class="bct" style="font-size:${Math.max(1.6, hmm * .16)}mm">${esc(t)}</div></div>`; };
+const BCH = (v, f, hmm, dg = true) => { const t = f === 'EAN13' ? v[0] + ' ' + v.slice(1, 7) + ' ' + v.slice(7) : v; const v12 = f === 'EAN13' ? v.slice(0, 12) : v; return `<div class="bcw" style="height:${hmm}mm"><svg class="bc" data-v="${esc(v12)}" data-f="${f}"></svg>${dg ? `<div class="bct" style="font-size:${Math.max(1.6, hmm * .16)}mm">${esc(t)}</div>` : ''}</div>`; };
 const QRH = (v, mm) => `<div class="qr" data-v="${esc(v)}" style="width:${mm}mm;height:${mm}mm;flex-shrink:0"></div>`;
 const LGH = mm => `<img class="lg" src="${LOGO}" alt="" style="width:${mm}mm;height:${mm}mm">`;
 const fmtP = n => Number(n).toLocaleString('en-US', { minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 });
@@ -4381,57 +4397,76 @@ const PRC = (it, k, cls = 'g') => `<span class="num ${cls}" style="font-size:${k
 /* بيانات العنصر للملصق: صنف أو رول أو قطعة أو موقع */
 function labelData(x) {
   const it = x.item, rl = x.roll;
-  return { ...it, name: it.name, ean: itemBarcode(it), roll: rl ? rl.no : '', len: rl ? r3(rollRemaining(rl.id) || rl.origLen) : '', lot: rl ? (rl.lot || '—') : '', date: rl ? rl.at : today(), sup: (supp(it.supplierId) || {}).name || '', piece: x.piece || 0, loc: x.loc || '', old: x.old || it.oldPrice || 0 };
+  const pf = typeof priceFor === 'function' && it.id ? priceFor(it, { branch: (rl && rl.branch) || defaultBranch() }) : null;
+  const promo = pf && pf.promo ? pf : null;
+  return { ...it, name: it.name, ean: itemBarcode(it), price: promo ? promo.price : it.price, promo: promo ? promo.promo.name : '', promoShort: promo ? (promo.promo.type === 'pct' ? 'خصم ' + promo.promo.value + '%' : 'عرض') : '', promoTo: promo ? promo.promo.to : '', rloc: rl ? rl.loc || '' : '', roll: rl ? rl.no : '', len: rl ? r3(rollRemaining(rl.id) || rl.origLen) : '', lot: rl ? (rl.lot || '—') : '', date: rl ? rl.at : today(), sup: (supp(it.supplierId) || {}).name || '', piece: x.piece || 0, loc: x.loc || '', old: promo ? promo.base : x.old || it.oldPrice || 0 };
 }
+/* ---- حقول البطاقات: كل معلومة اختيارية ---- */
+const LBL_FIELDS = {
+  price: [['logo', 'الشعار'], ['company', 'اسم الشركة'], ['name', 'اسم الصنف'], ['dept', 'القسم'], ['color', 'اللون'], ['origin', 'المنشأ'], ['width', 'العرض'], ['size', 'المقاس'], ['price', 'السعر'], ['old', 'السعر القديم مشطوب'], ['save', 'وفّر كذا'], ['unit', 'الوحدة'], ['m2', 'سعر المتر المربع'], ['vat', 'شامل الضريبة'], ['barcode', 'الباركود'], ['bcdigits', 'أرقام الباركود'], ['qr', 'رمز QR'], ['code', 'رقم الصنف'], ['date', 'تاريخ الطباعة'], ['text', 'سطر النص الحر']],
+  item: [['logo', 'الشعار'], ['name', 'اسم الصنف'], ['price', 'السعر'], ['unit', 'الوحدة'], ['color', 'اللون'], ['width', 'العرض'], ['size', 'المقاس'], ['barcode', 'الباركود'], ['bcdigits', 'أرقام الباركود'], ['code', 'رقم الصنف'], ['text', 'سطر النص الحر']],
+  roll: [['logo', 'الشعار'], ['name', 'اسم الصنف'], ['code', 'رقم الصنف'], ['supplier', 'المورد'], ['color', 'اللون'], ['width', 'العرض'], ['len', 'الطول'], ['lot', 'التشغيلة'], ['indate', 'تاريخ الدخول'], ['origin', 'المنشأ'], ['loc', 'الموقع'], ['barcode', 'الباركود'], ['bcdigits', 'رقم الرول تحت الباركود'], ['text', 'سطر النص الحر']],
+  piece: [['badge', 'شارة «قطعة مقصوصة»'], ['rollno', 'رقم الرول'], ['name', 'اسم الصنف'], ['color', 'اللون'], ['len', 'الطول'], ['price', 'سعر القطعة'], ['unitprice', 'سعر المتر'], ['barcode', 'الباركود'], ['bcdigits', 'أرقام الباركود'], ['text', 'سطر النص الحر']],
+  display: [['logo', 'الشعار'], ['company', 'اسم الشركة'], ['dept', 'القسم'], ['name', 'اسم الصنف'], ['color', 'اللون'], ['origin', 'المنشأ'], ['width', 'العرض'], ['size', 'المقاس'], ['price', 'السعر'], ['old', 'السعر القديم مشطوب'], ['unit', 'الوحدة'], ['qr', 'رمز QR'], ['hint', 'جملة «صوّر الرمز»'], ['code', 'رقم الصنف'], ['text', 'سطر النص الحر']],
+  loc: [['loc', 'رمز الموقع'], ['branch', 'الفرع'], ['name', 'الصنف/الرول'], ['barcode', 'الباركود'], ['bcdigits', 'أرقام الباركود'], ['lines', 'خانات العدّاد والتاريخ'], ['text', 'سطر النص الحر']]
+};
+const LBL_OFF = ['supplier'];
+const on = (o, k) => !(o && o.f) ? !LBL_OFF.includes(k) : o.f[k] !== undefined ? !!o.f[k] : !LBL_OFF.includes(k);
+const G = (o, k, h) => on(o, k) ? h : '';
+const MJ = (it, o, ks) => ks.filter(k => on(o, k)).map(k => k === 'width' ? (num(it.width) ? 'عرض ' + it.width + ' م' : '') : k === 'size' ? (it.size ? 'مقاس ' + it.size : '') : k === 'supplier' ? it.sup : it[k]).filter(Boolean).join(' · ');
+const TXT = (o, k, st = '') => o && o.txt && on(o, 'text') ? `<p style="font-size:${k * 1.45}mm;font-weight:700;color:#9a3412;${st}">${esc(o.txt)}</p>` : '';
+const BCO = (o, v, f, hmm) => on(o, 'barcode') ? BCH(v, f, on(o, 'bcdigits') ? hmm : hmm * .8, on(o, 'bcdigits')) : '';
+const OLD = (it, o, k, st = '') => on(o, 'old') && it.old > it.price ? `<span class="num strike" style="font-size:${k}mm;${st}">${fmtP(it.old)}</span>` : '';
 const DES = {
   price: { t: 'بطاقة سعر', sizes: [['70×35', 70, 35, 'رف صغير'], ['58×40', 58, 40, 'حراري'], ['100×50', 100, 50, 'حراري كبير'], ['105×74', 105, 74, 'A7'], ['148×105', 148, 105, 'A6 للعينات'], ['210×148', 210, 148, 'A5 للعروض']], def: 4,
     d: [['كلاسيك أخضر', (it, o, W, H, k) => `<div style="height:100%;display:flex;flex-direction:column">
-        <div style="background:#07740b;color:#fff;display:flex;align-items:center;gap:${k * 1.2}mm;padding:${k}mm ${k * 1.6}mm">${o.logo ? `<span style="background:#fff;border-radius:50%;padding:${k * .25}mm;display:flex">${LGH(k * 4)}</span>` : ''}<span style="font-size:${k * 1.75}mm;font-weight:700">${esc(S.settings.company)}</span></div>
-        <div style="flex:1;display:flex;flex-direction:column;justify-content:center;padding:${k}mm ${k * 1.6}mm;gap:${k * .5}mm"><p style="font-size:${k * 2.6}mm;font-weight:700">${esc(it.name)}</p>
-          <p style="font-size:${k * 1.5}mm;color:#56635b">${esc([it.color, it.origin, num(it.width) ? 'عرض ' + it.width + ' م' : ''].filter(Boolean).join(' · '))}</p>
-          <div style="display:flex;align-items:baseline;gap:${k}mm;flex-wrap:wrap">${o.offer && it.old ? `<span class="num strike" style="font-size:${k * 2.4}mm">${fmtP(it.old)}</span>` : ''}${PRC(it, k * .82)}<span style="font-size:${k * 1.6}mm;font-weight:600">${unitWord(it)}</span></div>
-          <p style="font-size:${k * 1.45}mm;color:#56635b">${o.m2 && num(it.width) ? perM2(it) + ' · ' : ''}شامل ضريبة القيمة المضافة</p></div>
-        <div style="display:flex;align-items:flex-end;gap:${k * 1.5}mm;padding:0 ${k * 1.6}mm ${k * .6}mm"><div style="flex:1">${BCH(it.ean, 'EAN13', k * 5)}</div>${o.qr ? QRH(siteLink(it), k * 6) : ''}</div>
-        <div style="display:flex;justify-content:space-between;font-size:${k * 1.15}mm;color:#7d877f;padding:0 ${k * 1.6}mm ${k * .8}mm"><span>رقم الصنف ${esc(it.code)}</span>${o.date ? `<span class="num">طُبعت ${today()}</span>` : ''}</div></div>`],
+        ${on(o, 'logo') || on(o, 'company') ? `<div style="background:#07740b;color:#fff;display:flex;align-items:center;gap:${k * 1.2}mm;padding:${k}mm ${k * 1.6}mm">${G(o, 'logo', `<span style="background:#fff;border-radius:50%;padding:${k * .25}mm;display:flex">${LGH(k * 4)}</span>`)}${G(o, 'company', `<span style="font-size:${k * 1.75}mm;font-weight:700">${esc(S.settings.company)}</span>`)}</div>` : ''}
+        <div style="flex:1;display:flex;flex-direction:column;justify-content:center;padding:${k}mm ${k * 1.6}mm;gap:${k * .5}mm">${G(o, 'dept', `<p style="font-size:${k * 1.3}mm;color:#9a7a2c;font-weight:600">${esc(it.dept || '')}</p>`)}${G(o, 'name', `<p style="font-size:${k * 2.6}mm;font-weight:700">${esc(it.name)}</p>`)}
+          ${MJ(it, o, ['color', 'origin', 'width', 'size']) ? `<p style="font-size:${k * 1.5}mm;color:#56635b">${esc(MJ(it, o, ['color', 'origin', 'width', 'size']))}</p>` : ''}
+          ${on(o, 'price') ? `<div style="display:flex;align-items:baseline;gap:${k}mm;flex-wrap:wrap">${OLD(it, o, k * 2.4)}${PRC(it, k * .82, it.promo ? 'red' : 'g')}${G(o, 'unit', `<span style="font-size:${k * 1.6}mm;font-weight:600">${unitWord(it)}</span>`)}</div>` : ''}
+          ${on(o, 'save') && on(o, 'price') && it.old > it.price ? `<p style="font-size:${k * 1.5}mm"><b class="red">وفّر ${fmtP(r2(it.old - it.price))} ر.س${it.promo ? ' — ' + esc(it.promo) : ''}</b></p>` : ''}
+          ${(on(o, 'm2') && num(it.width) && on(o, 'price')) || on(o, 'vat') ? `<p style="font-size:${k * 1.45}mm;color:#56635b">${[on(o, 'm2') && num(it.width) && on(o, 'price') ? perM2(it) : '', on(o, 'vat') ? 'شامل ضريبة القيمة المضافة' : ''].filter(Boolean).join(' · ')}</p>` : ''}${TXT(o, k)}</div>
+        ${on(o, 'barcode') || on(o, 'qr') ? `<div style="display:flex;align-items:flex-end;gap:${k * 1.5}mm;padding:0 ${k * 1.6}mm ${k * .6}mm"><div style="flex:1">${BCO(o, it.ean, 'EAN13', k * 5)}</div>${G(o, 'qr', QRH(siteLink(it), k * 6))}</div>` : ''}
+        ${on(o, 'code') || on(o, 'date') ? `<div style="display:flex;justify-content:space-between;font-size:${k * 1.15}mm;color:#7d877f;padding:0 ${k * 1.6}mm ${k * .8}mm">${G(o, 'code', `<span>رقم الصنف ${esc(it.code)}</span>`)}${G(o, 'date', `<span class="num">طُبعت ${today()}</span>`)}</div>` : ''}</div>`],
       ['فاخر ذهبي', (it, o, W, H, k) => `<div style="height:100%;background:#fbf8f0;padding:${k * 1.2}mm"><div style="height:100%;border:${k * .25}mm solid #b8963e;outline:${k * .1}mm solid #b8963e;outline-offset:-${k * .8}mm;display:flex;flex-direction:column;align-items:center;justify-content:space-between;text-align:center;padding:${k * 1.6}mm">
-        ${o.logo ? LGH(k * 5) : '<span></span>'}<div><p style="font-size:${k * 2.5}mm;font-weight:700">${esc(it.name)}</p><p style="font-size:${k * 1.4}mm;color:#9a7a2c">${esc([it.color, it.origin].filter(Boolean).join(' · '))}</p></div>
+        ${G(o, 'logo', LGH(k * 5)) || '<span></span>'}<div>${G(o, 'company', `<p style="font-size:${k * 1.2}mm;color:#9a7a2c">${esc(S.settings.company)}</p>`)}${G(o, 'name', `<p style="font-size:${k * 2.5}mm;font-weight:700">${esc(it.name)}</p>`)}${MJ(it, o, ['dept', 'color', 'origin', 'width', 'size']) ? `<p style="font-size:${k * 1.4}mm;color:#9a7a2c">${esc(MJ(it, o, ['dept', 'color', 'origin', 'width', 'size']))}</p>` : ''}</div>
         <div style="width:30%;height:${k * .15}mm;background:#b8963e"></div>
-        <div>${o.offer && it.old ? `<p class="num strike" style="font-size:${k * 2.2}mm">${fmtP(it.old)} ر.س</p>` : ''}${PRC(it, k)}<p style="font-size:${k * 1.5}mm;font-weight:600">${unitWord(it)} — شامل الضريبة</p>${o.m2 && num(it.width) ? `<p style="font-size:${k * 1.3}mm;color:#7d877f">${perM2(it)}</p>` : ''}</div>
-        <div style="display:flex;gap:${k * 1.2}mm;align-items:center">${o.qr ? QRH(siteLink(it), k * 6) : ''}<span style="font-size:${k * 1.2}mm;color:#7d877f;text-align:right">${o.qr ? 'امسح للتفاصيل<br>' : ''}رقم ${esc(it.code)}${o.date ? '<br>' + today() : ''}</span></div></div></div>`],
+        <div>${on(o, 'price') ? `${on(o, 'old') && it.old > it.price ? `<p class="num strike" style="font-size:${k * 2.2}mm">${fmtP(it.old)} ر.س</p>` : ''}${PRC(it, k)}<p style="font-size:${k * 1.5}mm;font-weight:600">${[on(o, 'unit') ? unitWord(it) : '', on(o, 'vat') ? 'شامل الضريبة' : ''].filter(Boolean).join(' — ')}</p>${on(o, 'm2') && num(it.width) ? `<p style="font-size:${k * 1.3}mm;color:#7d877f">${perM2(it)}</p>` : ''}` : ''}${TXT(o, k)}</div>
+        <div style="display:flex;gap:${k * 1.2}mm;align-items:center">${G(o, 'qr', QRH(siteLink(it), k * 6))}<span style="font-size:${k * 1.2}mm;color:#7d877f;text-align:right">${[on(o, 'qr') ? 'امسح للتفاصيل' : '', on(o, 'code') ? 'رقم ' + esc(it.code) : '', on(o, 'date') ? today() : ''].filter(Boolean).join('<br>')}</span></div>${on(o, 'barcode') ? `<div style="width:70%">${BCO(o, it.ean, 'EAN13', k * 4)}</div>` : ''}</div></div>`],
       ['عرض خاص', (it, o, W, H, k) => `<div style="height:100%;display:flex;flex-direction:column;padding:${k * 1.4}mm ${k * 1.8}mm;gap:${k * .6}mm;position:relative">
-        <div style="position:absolute;top:${k * 2.4}mm;left:-${k * 5}mm;width:${k * 20}mm;transform:rotate(-35deg);background:#c2410c;color:#fff;text-align:center;font-size:${k * 1.7}mm;font-weight:700;padding:${k * .35}mm 0">عرض</div>
-        <div style="display:flex;align-items:center;gap:${k}mm">${o.logo ? LGH(k * 3.6) : ''}<span style="font-size:${k * 1.3}mm;color:#56635b">${esc(S.settings.company)}</span></div>
-        <p style="font-size:${k * 2.5}mm;font-weight:700">${esc(it.name)}</p>
-        <div style="display:flex;align-items:baseline;gap:${k * 1.5}mm;flex-wrap:wrap">${it.old ? `<span class="num strike" style="font-size:${k * 2.6}mm">${fmtP(it.old)}</span>` : ''}${PRC(it, k, 'red')}</div>
-        <p style="font-size:${k * 1.5}mm">${it.old > it.price ? `<b class="red">وفّر ${fmtP(r2(it.old - it.price))} ر.س</b> ` : ''}${unitWord(it)} · شامل الضريبة</p>${o.m2 && num(it.width) ? `<p style="font-size:${k * 1.3}mm;color:#56635b">${perM2(it)}</p>` : ''}
-        <div style="margin-top:auto;display:flex;align-items:flex-end;gap:${k * 1.2}mm"><div style="flex:1">${BCH(it.ean, 'EAN13', k * 5.5)}</div><span style="font-size:${k * 1.15}mm;color:#7d877f">العرض حتى نفاد الكمية${o.date ? '<br>' + today() : ''}</span></div></div>`],
-      ['رف أفقي', (it, o, W, H, k) => `<div style="height:100%;display:flex"><div style="flex:1.35;padding:${k * 1.1}mm ${k * 1.4}mm;display:flex;flex-direction:column;justify-content:space-between;gap:${k * .5}mm"><div><p style="font-size:${k * 2.2}mm;font-weight:700">${esc(it.name)}</p><p style="font-size:${k * 1.3}mm;color:#56635b">${esc([it.color, num(it.width) ? 'عرض ' + it.width + ' م' : it.origin].filter(Boolean).join(' · '))}</p></div>${BCH(it.ean, 'EAN13', k * 5)}</div>
-        <div style="flex:1;background:#07740b;color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:${k}mm">${o.offer && it.old ? `<span class="num strike" style="font-size:${k * 1.8}mm;color:#cfe8cf">${fmtP(it.old)}</span>` : ''}<span class="num" style="font-size:${k * 6.4}mm;font-weight:700">${fmtP(it.price)}</span><span style="font-size:${k * 1.35}mm">ر.س ${unitWord(it)}</span>${o.m2 && num(it.width) ? `<span style="font-size:${k * 1.15}mm;opacity:.85">${perM2(it)}</span>` : ''}</div></div>`]] },
+        <div style="position:absolute;top:${k * 2.4}mm;left:-${k * 5}mm;width:${k * 20}mm;transform:rotate(-35deg);background:#c2410c;color:#fff;text-align:center;font-size:${k * 1.7}mm;font-weight:700;padding:${k * .35}mm 0">${esc(it.promoShort || 'عرض')}</div>
+        ${on(o, 'logo') || on(o, 'company') ? `<div style="display:flex;align-items:center;gap:${k}mm">${G(o, 'logo', LGH(k * 3.6))}${G(o, 'company', `<span style="font-size:${k * 1.3}mm;color:#56635b">${esc(S.settings.company)}</span>`)}</div>` : ''}
+        ${G(o, 'name', `<p style="font-size:${k * 2.5}mm;font-weight:700">${esc(it.name)}</p>`)}${MJ(it, o, ['dept', 'color', 'origin', 'width', 'size']) ? `<p style="font-size:${k * 1.35}mm;color:#56635b">${esc(MJ(it, o, ['dept', 'color', 'origin', 'width', 'size']))}</p>` : ''}
+        ${on(o, 'price') ? `<div style="display:flex;align-items:baseline;gap:${k * 1.5}mm;flex-wrap:wrap">${OLD(it, o, k * 2.6)}${PRC(it, k, 'red')}</div>
+        <p style="font-size:${k * 1.5}mm">${on(o, 'save') && it.old > it.price ? `<b class="red">وفّر ${fmtP(r2(it.old - it.price))} ر.س</b> ` : ''}${[on(o, 'unit') ? unitWord(it) : '', on(o, 'vat') ? 'شامل الضريبة' : ''].filter(Boolean).join(' · ')}</p>${on(o, 'm2') && num(it.width) ? `<p style="font-size:${k * 1.3}mm;color:#56635b">${perM2(it)}</p>` : ''}` : ''}${TXT(o, k)}
+        <div style="margin-top:auto;display:flex;align-items:flex-end;gap:${k * 1.2}mm"><div style="flex:1">${BCO(o, it.ean, 'EAN13', k * 5.5)}</div>${G(o, 'qr', QRH(siteLink(it), k * 5.5))}<span style="font-size:${k * 1.15}mm;color:#7d877f">${it.promoTo ? 'العرض حتى ' + esc(it.promoTo) : 'العرض حتى نفاد الكمية'}${on(o, 'code') ? '<br>رقم ' + esc(it.code) : ''}${on(o, 'date') ? '<br>' + today() : ''}</span></div></div>`],
+      ['رف أفقي', (it, o, W, H, k) => `<div style="height:100%;display:flex"><div style="flex:1.35;padding:${k * 1.1}mm ${k * 1.4}mm;display:flex;flex-direction:column;justify-content:space-between;gap:${k * .5}mm"><div>${G(o, 'logo', LGH(k * 3))}${G(o, 'name', `<p style="font-size:${k * 2.2}mm;font-weight:700">${esc(it.name)}</p>`)}${MJ(it, o, ['color', 'width', 'size', 'origin']) ? `<p style="font-size:${k * 1.3}mm;color:#56635b">${esc(MJ(it, o, ['color', 'width', 'size', 'origin']))}</p>` : ''}${G(o, 'code', `<p style="font-size:${k * 1.1}mm;color:#7d877f">رقم ${esc(it.code)}${on(o, 'date') ? ' · ' + today() : ''}</p>`)}${TXT(o, k * .9)}</div>${BCO(o, it.ean, 'EAN13', k * 5)}</div>
+        ${on(o, 'price') ? `<div style="flex:1;background:${it.promo ? '#c2410c' : '#07740b'};color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:${k}mm">${OLD(it, o, k * 1.8, 'color:#f3e3d8')}<span class="num" style="font-size:${k * 6.4}mm;font-weight:700">${fmtP(it.price)}</span><span style="font-size:${k * 1.35}mm">ر.س${on(o, 'unit') ? ' ' + unitWord(it) : ''}</span>${on(o, 'm2') && num(it.width) ? `<span style="font-size:${k * 1.15}mm;opacity:.85">${perM2(it)}</span>` : ''}${on(o, 'vat') ? `<span style="font-size:${k * 1.05}mm;opacity:.85">شامل الضريبة</span>` : ''}</div>` : ''}</div>`]] },
   item: { t: 'ملصق صنف (باركود)', sizes: [['40×25', 40, 25, 'حراري صغير'], ['50×25', 50, 25, 'حراري'], ['50×30', 50, 30, 'حراري'], ['58×40', 58, 40, 'حراري']], def: 2,
-    d: [['قياسي', (it, o, W, H, k) => `<div style="height:100%;display:flex;flex-direction:column;justify-content:space-between;padding:${k * 1.1}mm ${k * 1.4}mm"><div style="display:flex;justify-content:space-between;gap:${k}mm;align-items:baseline"><p style="font-size:${k * 2.2}mm;font-weight:700;overflow:hidden;white-space:nowrap;text-overflow:ellipsis">${esc(it.name)}</p><span class="num g" style="font-size:${k * 2.6}mm;font-weight:700">${fmtP(it.price)}</span></div>${BCH(it.ean, 'EAN13', H * .5)}<div style="display:flex;justify-content:space-between;font-size:${k * 1.3}mm;color:#56635b"><span>${esc(it.color || '')}</span><span>ر.س ${unitWord(it)}</span></div></div>`],
-      ['باركود كبير', (it, o, W, H, k) => `<div style="height:100%;display:flex;flex-direction:column;justify-content:center;gap:${k * .5}mm;padding:${k * .9}mm ${k * 1.2}mm"><p style="font-size:${k * 1.9}mm;font-weight:600;text-align:center;overflow:hidden;white-space:nowrap;text-overflow:ellipsis">${esc(it.name)}</p>${BCH(it.ean, 'EAN13', H * .66)}</div>`],
-      ['بالشعار', (it, o, W, H, k) => `<div style="height:100%;display:flex;flex-direction:column;padding:${k}mm ${k * 1.3}mm;gap:${k * .4}mm"><div style="display:flex;gap:${k}mm;align-items:center">${o.logo ? LGH(k * 4.2) : ''}<div style="flex:1;overflow:hidden"><p style="font-size:${k * 1.9}mm;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(it.name)}</p><p style="font-size:${k * 1.25}mm;color:#56635b">${esc([it.color, num(it.width) ? 'عرض ' + it.width + ' م' : it.origin].filter(Boolean).join(' · '))}</p></div><span class="num g" style="font-size:${k * 2.4}mm;font-weight:700">${fmtP(it.price)}<span class="cur">ر.س</span></span></div><div style="flex:1;display:flex;align-items:flex-end">${BCH(it.ean, 'EAN13', H * .42)}</div></div>`]] },
+    d: [['قياسي', (it, o, W, H, k) => `<div style="height:100%;display:flex;flex-direction:column;justify-content:space-between;padding:${k * 1.1}mm ${k * 1.4}mm"><div style="display:flex;justify-content:space-between;gap:${k}mm;align-items:baseline">${G(o, 'name', `<p style="font-size:${k * 2.2}mm;font-weight:700;overflow:hidden;white-space:nowrap;text-overflow:ellipsis">${esc(it.name)}</p>`)}${G(o, 'price', `<span class="num g" style="font-size:${k * 2.6}mm;font-weight:700">${fmtP(it.price)}</span>`)}</div>${BCO(o, it.ean, 'EAN13', H * .5)}<div style="display:flex;justify-content:space-between;font-size:${k * 1.3}mm;color:#56635b"><span>${esc(MJ(it, o, ['color', 'width', 'size']))}${on(o, 'code') ? ' #' + esc(it.code) : ''}</span>${on(o, 'price') ? `<span>ر.س${on(o, 'unit') ? ' ' + unitWord(it) : ''}</span>` : ''}</div>${TXT(o, k * .8)}</div>`],
+      ['باركود كبير', (it, o, W, H, k) => `<div style="height:100%;display:flex;flex-direction:column;justify-content:center;gap:${k * .5}mm;padding:${k * .9}mm ${k * 1.2}mm">${on(o, 'name') || on(o, 'price') ? `<p style="font-size:${k * 1.9}mm;font-weight:600;text-align:center;overflow:hidden;white-space:nowrap;text-overflow:ellipsis">${on(o, 'name') ? esc(it.name) : ''}${on(o, 'price') ? ' <b class="g">' + fmtP(it.price) + ' ر.س</b>' : ''}</p>` : ''}${BCO(o, it.ean, 'EAN13', H * .66)}${TXT(o, k * .8, 'text-align:center')}</div>`],
+      ['بالشعار', (it, o, W, H, k) => `<div style="height:100%;display:flex;flex-direction:column;padding:${k}mm ${k * 1.3}mm;gap:${k * .4}mm"><div style="display:flex;gap:${k}mm;align-items:center">${G(o, 'logo', LGH(k * 4.2))}<div style="flex:1;overflow:hidden">${G(o, 'name', `<p style="font-size:${k * 1.9}mm;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(it.name)}</p>`)}<p style="font-size:${k * 1.25}mm;color:#56635b">${esc(MJ(it, o, ['color', 'width', 'size']))}${on(o, 'code') ? ' #' + esc(it.code) : ''}</p></div>${G(o, 'price', `<span class="num g" style="font-size:${k * 2.4}mm;font-weight:700">${fmtP(it.price)}<span class="cur">ر.س</span></span>`)}</div>${TXT(o, k * .8)}<div style="flex:1;display:flex;align-items:flex-end">${BCO(o, it.ean, 'EAN13', H * .42)}</div></div>`]] },
   roll: { t: 'ملصق رول', sizes: [['100×50', 100, 50, 'حراري'], ['100×75', 100, 75, 'حراري'], ['100×150', 100, 150, 'حراري شحن'], ['58×40', 58, 40, 'حراري صغير']], def: 1, needsRoll: 1,
-    d: [['كامل', (it, o, W, H, k) => `<div style="height:100%;display:flex;flex-direction:column;padding:${k * 1.2}mm ${k * 1.6}mm;gap:${k * .7}mm"><div style="display:flex;align-items:center;gap:${k}mm;border-bottom:${k * .25}mm solid #07740b;padding-bottom:${k * .6}mm">${o.logo ? LGH(k * 4.4) : ''}<div style="flex:1"><p style="font-size:${k * 2.2}mm;font-weight:700">${esc(it.name)}</p><p style="font-size:${k * 1.25}mm;color:#56635b">رقم الصنف ${esc(it.code)}${it.sup ? ' · ' + esc(it.sup) : ''}</p></div></div>
-        <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:${k * .5}mm ${k}mm;font-size:${k * 1.3}mm">${[['اللون', it.color || '—'], ['العرض', num(it.width) ? it.width + ' م' : '—'], ['الطول', fmtQ(it.len) + ' م'], ['التشغيلة', it.lot], ['الدخول', it.date], ['المنشأ', it.origin || '—']].map(([a, b]) => `<div><span style="color:#7d877f">${a}</span><br><b>${esc(b)}</b></div>`).join('')}</div>
-        <div style="flex:1;display:flex;flex-direction:column;justify-content:flex-end">${BCH(it.roll, 'CODE128', Math.max(8, H * .28))}</div></div>`],
-      ['رقم كبير', (it, o, W, H, k) => `<div style="height:100%;display:flex;flex-direction:column;justify-content:space-between;padding:${k * 1.2}mm ${k * 1.6}mm"><div style="display:flex;justify-content:space-between;align-items:baseline"><span class="num g" style="font-size:${k * 4.6}mm;font-weight:700;direction:ltr">${esc(it.roll)}</span><span class="num" style="font-size:${k * 3}mm;font-weight:700">${fmtQ(it.len)} م</span></div><p style="font-size:${k * 1.6}mm">${esc(it.name)} · ${esc(it.color || '')} · ${esc(it.lot)}</p>${BCH(it.roll, 'CODE128', Math.max(8, H * .4))}</div>`]] },
+    d: [['كامل', (it, o, W, H, k) => `<div style="height:100%;display:flex;flex-direction:column;padding:${k * 1.2}mm ${k * 1.6}mm;gap:${k * .7}mm"><div style="display:flex;align-items:center;gap:${k}mm;border-bottom:${k * .25}mm solid #07740b;padding-bottom:${k * .6}mm">${G(o, 'logo', LGH(k * 4.4))}<div style="flex:1">${G(o, 'name', `<p style="font-size:${k * 2.2}mm;font-weight:700">${esc(it.name)}</p>`)}<p style="font-size:${k * 1.25}mm;color:#56635b">${[on(o, 'code') ? 'رقم الصنف ' + esc(it.code) : '', on(o, 'supplier') && it.sup ? esc(it.sup) : ''].filter(Boolean).join(' · ')}</p></div></div>
+        <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:${k * .5}mm ${k}mm;font-size:${k * 1.3}mm">${[['color', 'اللون', it.color || '—'], ['width', 'العرض', num(it.width) ? it.width + ' م' : '—'], ['len', 'الطول', fmtQ(it.len) + ' م'], ['lot', 'التشغيلة', it.lot], ['indate', 'الدخول', it.date], ['origin', 'المنشأ', it.origin || '—'], ['loc', 'الموقع', it.rloc || '—']].filter(x => on(o, x[0])).map(([, a, b]) => `<div><span style="color:#7d877f">${a}</span><br><b>${esc(b)}</b></div>`).join('')}</div>${TXT(o, k)}
+        <div style="flex:1;display:flex;flex-direction:column;justify-content:flex-end">${BCO(o, it.roll, 'CODE128', Math.max(8, H * .28))}</div></div>`],
+      ['رقم كبير', (it, o, W, H, k) => `<div style="height:100%;display:flex;flex-direction:column;justify-content:space-between;padding:${k * 1.2}mm ${k * 1.6}mm"><div style="display:flex;justify-content:space-between;align-items:baseline"><span class="num g" style="font-size:${k * 4.6}mm;font-weight:700;direction:ltr">${esc(it.roll)}</span>${G(o, 'len', `<span class="num" style="font-size:${k * 3}mm;font-weight:700">${fmtQ(it.len)} م</span>`)}</div><p style="font-size:${k * 1.6}mm">${esc([on(o, 'name') ? it.name : '', on(o, 'color') ? it.color : '', on(o, 'lot') ? it.lot : '', on(o, 'loc') ? it.rloc : ''].filter(Boolean).join(' · '))}</p>${TXT(o, k)}${BCO(o, it.roll, 'CODE128', Math.max(8, H * .4))}</div>`]] },
   piece: { t: 'قطعة مقصوصة', sizes: [['58×40', 58, 40, 'حراري'], ['50×30', 50, 30, 'حراري'], ['100×50', 100, 50, 'حراري']], def: 0, needsPiece: 1,
-    d: [['قطعة بالسعر', (it, o, W, H, k) => `<div style="height:100%;display:flex;flex-direction:column;padding:${k * 1.1}mm ${k * 1.4}mm;gap:${k * .4}mm"><div style="display:flex;justify-content:space-between;align-items:center"><span style="background:#07740b;color:#fff;font-size:${k * 1.3}mm;font-weight:700;padding:${k * .2}mm ${k * .8}mm;border-radius:${k * .5}mm">قطعة مقصوصة</span><span class="num" style="font-size:${k * 1.2}mm;color:#7d877f">${esc(it.roll)}</span></div>
-        <p style="font-size:${k * 1.8}mm;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(it.name)}</p><div style="display:flex;justify-content:space-between;align-items:baseline"><span class="num" style="font-size:${k * 3.6}mm;font-weight:700">${fmtP(it.piece)} م</span><span class="num g" style="font-size:${k * 2.8}mm;font-weight:700">${fmtP(r2(it.piece * it.price))}<span class="cur">ر.س</span></span></div>
-        <div style="flex:1;display:flex;align-items:flex-end">${BCH(pieceEan(it, it.piece), 'EAN13', H * .34)}</div></div>`],
-      ['مختصر', (it, o, W, H, k) => `<div style="height:100%;display:flex;flex-direction:column;justify-content:space-between;padding:${k * .9}mm ${k * 1.2}mm"><div style="display:flex;justify-content:space-between;font-size:${k * 1.7}mm;font-weight:700"><span style="overflow:hidden;white-space:nowrap;text-overflow:ellipsis">${esc(it.name)}</span><span class="num">${fmtP(it.piece)} م</span></div>${BCH(pieceEan(it, it.piece), 'EAN13', H * .55)}</div>`]] },
+    d: [['قطعة بالسعر', (it, o, W, H, k) => `<div style="height:100%;display:flex;flex-direction:column;padding:${k * 1.1}mm ${k * 1.4}mm;gap:${k * .4}mm"><div style="display:flex;justify-content:space-between;align-items:center">${G(o, 'badge', `<span style="background:#07740b;color:#fff;font-size:${k * 1.3}mm;font-weight:700;padding:${k * .2}mm ${k * .8}mm;border-radius:${k * .5}mm">قطعة مقصوصة</span>`)}${G(o, 'rollno', `<span class="num" style="font-size:${k * 1.2}mm;color:#7d877f">${esc(it.roll)}</span>`)}</div>
+        ${on(o, 'name') || on(o, 'color') ? `<p style="font-size:${k * 1.8}mm;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc([on(o, 'name') ? it.name : '', on(o, 'color') ? it.color : ''].filter(Boolean).join(' · '))}</p>` : ''}<div style="display:flex;justify-content:space-between;align-items:baseline">${G(o, 'len', `<span class="num" style="font-size:${k * 3.6}mm;font-weight:700">${fmtP(it.piece)} م</span>`)}${G(o, 'price', `<span class="num g" style="font-size:${k * 2.8}mm;font-weight:700">${fmtP(r2(it.piece * it.price))}<span class="cur">ر.س</span></span>`)}</div>${G(o, 'unitprice', `<p style="font-size:${k * 1.2}mm;color:#56635b">${fmtP(it.price)} ر.س للمتر</p>`)}${TXT(o, k * .8)}
+        <div style="flex:1;display:flex;align-items:flex-end">${BCO(o, pieceEan(it, it.piece), 'EAN13', H * .34)}</div></div>`],
+      ['مختصر', (it, o, W, H, k) => `<div style="height:100%;display:flex;flex-direction:column;justify-content:space-between;padding:${k * .9}mm ${k * 1.2}mm"><div style="display:flex;justify-content:space-between;font-size:${k * 1.7}mm;font-weight:700">${G(o, 'name', `<span style="overflow:hidden;white-space:nowrap;text-overflow:ellipsis">${esc(it.name)}</span>`)}${G(o, 'len', `<span class="num">${fmtP(it.piece)} م</span>`)}${G(o, 'price', `<span class="num g">${fmtP(r2(it.piece * it.price))}</span>`)}</div>${TXT(o, k * .8)}${BCO(o, pieceEan(it, it.piece), 'EAN13', H * .55)}</div>`]] },
   display: { t: 'بطاقة عرض للعملاء (QR)', sizes: [['105×148', 105, 148, 'A6 عمودي'], ['90×55', 90, 55, 'بطاقة'], ['60×120', 60, 120, 'معلّقة'], ['148×210', 148, 210, 'A5 عمودي']], def: 0,
     d: [['معلّقة', (it, o, W, H, k) => `<div style="height:100%;display:flex;flex-direction:column;align-items:center;text-align:center;padding:${k * 1.6}mm;gap:${k}mm;background:linear-gradient(#fff 72%,#eef6ee)"><div style="width:${k * 3}mm;height:${k * 3}mm;border-radius:50%;border:${k * .25}mm solid #b9c6bc;flex-shrink:0"></div>
-        ${o.logo ? LGH(k * 6) : ''}<p style="font-size:${k * 1.3}mm;color:#07740b;font-weight:600">${esc(S.settings.company)}</p><p style="font-size:${k * 2.8}mm;font-weight:700">${esc(it.name)}</p><p style="font-size:${k * 1.5}mm;color:#56635b">${esc([it.color, it.origin, num(it.width) ? 'عرض ' + it.width + ' م' : ''].filter(Boolean).join(' · '))}</p>
-        ${o.price ? `<div>${PRC(it, k * .8)} <span style="font-size:${k * 1.4}mm">${unitWord(it)}</span></div>` : ''}
-        <div style="margin-top:auto;display:flex;flex-direction:column;align-items:center;gap:${k * .6}mm">${QRH(siteLink(it), Math.min(W, H) * .42)}<p style="font-size:${k * 1.45}mm;font-weight:600">صوّر الرمز بكاميرا جوالك</p><p style="font-size:${k * 1.2}mm;color:#56635b">التفاصيل والطلب بالواتساب · رقم ${esc(it.code)}</p></div></div>`],
-      ['شريط أخضر', (it, o, W, H, k) => `<div style="height:100%;display:flex"><div style="width:28%;background:#07740b;display:flex;flex-direction:column;align-items:center;justify-content:space-between;padding:${k * 1.2}mm ${k * .6}mm;color:#fff">${o.logo ? `<span style="background:#fff;border-radius:50%;padding:${k * .3}mm;display:flex">${LGH(k * 4.6)}</span>` : '<span></span>'}<span style="writing-mode:vertical-rl;font-size:${k * 1.5}mm;font-weight:600">التضامن الأول للمفروشات</span></div>
-        <div style="flex:1;padding:${k * 1.4}mm;display:flex;flex-direction:column;gap:${k * .7}mm"><p style="font-size:${k * 1.3}mm;color:#9a7a2c;font-weight:600">${esc(it.dept || '')}</p><p style="font-size:${k * 2.4}mm;font-weight:700">${esc(it.name)}</p><p style="font-size:${k * 1.35}mm;color:#56635b">${esc([it.color, it.origin].filter(Boolean).join(' · '))}</p>${o.price ? `<div>${PRC(it, k * .7)} <span style="font-size:${k * 1.3}mm">${unitWord(it)}</span></div>` : ''}
-        <div style="margin-top:auto;display:flex;gap:${k}mm;align-items:center">${QRH(siteLink(it), Math.min(W * .72, H) * .4)}<span style="font-size:${k * 1.3}mm;font-weight:600">امسح للتفاصيل<br>والطلب بالواتساب</span></div></div></div>`]] },
+        ${G(o, 'logo', LGH(k * 6))}${G(o, 'company', `<p style="font-size:${k * 1.3}mm;color:#07740b;font-weight:600">${esc(S.settings.company)}</p>`)}${G(o, 'dept', `<p style="font-size:${k * 1.25}mm;color:#9a7a2c;font-weight:600">${esc(it.dept || '')}</p>`)}${G(o, 'name', `<p style="font-size:${k * 2.8}mm;font-weight:700">${esc(it.name)}</p>`)}${MJ(it, o, ['color', 'origin', 'width', 'size']) ? `<p style="font-size:${k * 1.5}mm;color:#56635b">${esc(MJ(it, o, ['color', 'origin', 'width', 'size']))}</p>` : ''}
+        ${on(o, 'price') ? `<div>${OLD(it, o, k * 1.8)} ${PRC(it, k * .8, it.promo ? 'red' : 'g')} ${G(o, 'unit', `<span style="font-size:${k * 1.4}mm">${unitWord(it)}</span>`)}</div>` : ''}${TXT(o, k)}
+        <div style="margin-top:auto;display:flex;flex-direction:column;align-items:center;gap:${k * .6}mm">${G(o, 'qr', QRH(siteLink(it), Math.min(W, H) * .42))}${G(o, 'hint', `<p style="font-size:${k * 1.45}mm;font-weight:600">صوّر الرمز بكاميرا جوالك</p><p style="font-size:${k * 1.2}mm;color:#56635b">التفاصيل والطلب بالواتساب</p>`)}${G(o, 'code', `<p style="font-size:${k * 1.2}mm;color:#56635b">رقم ${esc(it.code)}</p>`)}</div></div>`],
+      ['شريط أخضر', (it, o, W, H, k) => `<div style="height:100%;display:flex"><div style="width:28%;background:#07740b;display:flex;flex-direction:column;align-items:center;justify-content:space-between;padding:${k * 1.2}mm ${k * .6}mm;color:#fff">${G(o, 'logo', `<span style="background:#fff;border-radius:50%;padding:${k * .3}mm;display:flex">${LGH(k * 4.6)}</span>`) || '<span></span>'}${G(o, 'company', `<span style="writing-mode:vertical-rl;font-size:${k * 1.5}mm;font-weight:600">التضامن الأول للمفروشات</span>`)}</div>
+        <div style="flex:1;padding:${k * 1.4}mm;display:flex;flex-direction:column;gap:${k * .7}mm">${G(o, 'dept', `<p style="font-size:${k * 1.3}mm;color:#9a7a2c;font-weight:600">${esc(it.dept || '')}</p>`)}${G(o, 'name', `<p style="font-size:${k * 2.4}mm;font-weight:700">${esc(it.name)}</p>`)}${MJ(it, o, ['color', 'origin', 'width', 'size']) ? `<p style="font-size:${k * 1.35}mm;color:#56635b">${esc(MJ(it, o, ['color', 'origin', 'width', 'size']))}</p>` : ''}${on(o, 'price') ? `<div>${OLD(it, o, k * 1.6)} ${PRC(it, k * .7, it.promo ? 'red' : 'g')} ${G(o, 'unit', `<span style="font-size:${k * 1.3}mm">${unitWord(it)}</span>`)}</div>` : ''}${TXT(o, k)}
+        <div style="margin-top:auto;display:flex;gap:${k}mm;align-items:center">${G(o, 'qr', QRH(siteLink(it), Math.min(W * .72, H) * .4))}<span style="font-size:${k * 1.3}mm;font-weight:600">${on(o, 'hint') ? 'امسح للتفاصيل<br>والطلب بالواتساب' : ''}${on(o, 'code') ? '<br><span style="font-weight:400;color:#56635b">رقم ' + esc(it.code) + '</span>' : ''}</span></div></div></div>`]] },
   loc: { t: 'ملصق موقع وجرد', sizes: [['100×50', 100, 50, 'حراري'], ['70×35', 70, 35, 'حراري'], ['150×100', 150, 100, 'لوحة رف']], def: 0,
-    d: [['موقع رف', (it, o, W, H, k) => `<div style="height:100%;display:flex;flex-direction:column;justify-content:space-between;padding:${k * 1.2}mm ${k * 1.6}mm;border-top:${k * 1.4}mm solid #07740b"><div style="display:flex;justify-content:space-between;align-items:center"><span class="num" style="font-size:${k * 6.4}mm;font-weight:700;direction:ltr">${esc(it.loc)}</span><span style="font-size:${k * 1.4}mm;color:#56635b;text-align:left">${esc(branchName(it.branch || defaultBranch()))}</span></div>${BCH('LOC-' + it.loc, 'CODE128', H * .32)}</div>`],
-      ['تم الجرد', (it, o, W, H, k) => `<div style="height:100%;display:flex;flex-direction:column;padding:${k * 1.1}mm ${k * 1.4}mm;gap:${k * .5}mm"><div style="display:flex;justify-content:space-between;align-items:center"><span style="font-size:${k * 2.4}mm;font-weight:700" class="g">✓ تم الجرد ${yearOf(today())}</span><span class="num" style="font-size:${k * 1.4}mm;direction:ltr">${esc(it.roll || it.code)}</span></div><p style="font-size:${k * 1.4}mm">${esc(it.name)} · المتبقي: ____ م</p><div style="display:flex;gap:${k * 2}mm;font-size:${k * 1.3}mm;color:#56635b"><span>العدّاد: ________</span><span>التاريخ: ____/____</span></div><div style="flex:1;display:flex;align-items:flex-end">${BCH(it.roll || it.ean, it.roll ? 'CODE128' : 'EAN13', H * .3)}</div></div>`]] }
+    d: [['موقع رف', (it, o, W, H, k) => `<div style="height:100%;display:flex;flex-direction:column;justify-content:space-between;padding:${k * 1.2}mm ${k * 1.6}mm;border-top:${k * 1.4}mm solid #07740b"><div style="display:flex;justify-content:space-between;align-items:center">${G(o, 'loc', `<span class="num" style="font-size:${k * 6.4}mm;font-weight:700;direction:ltr">${esc(it.loc)}</span>`)}${G(o, 'branch', `<span style="font-size:${k * 1.4}mm;color:#56635b;text-align:left">${esc(branchName(it.branch || defaultBranch()))}</span>`)}</div>${TXT(o, k)}${BCO(o, 'LOC-' + it.loc, 'CODE128', H * .32)}</div>`],
+      ['تم الجرد', (it, o, W, H, k) => `<div style="height:100%;display:flex;flex-direction:column;padding:${k * 1.1}mm ${k * 1.4}mm;gap:${k * .5}mm"><div style="display:flex;justify-content:space-between;align-items:center"><span style="font-size:${k * 2.4}mm;font-weight:700" class="g">✓ تم الجرد ${yearOf(today())}</span>${G(o, 'loc', `<span class="num" style="font-size:${k * 1.4}mm;direction:ltr">${esc(it.roll || it.code)}</span>`)}</div>${G(o, 'name', `<p style="font-size:${k * 1.4}mm">${esc(it.name)} · المتبقي: ____ م</p>`)}${G(o, 'lines', `<div style="display:flex;gap:${k * 2}mm;font-size:${k * 1.3}mm;color:#56635b"><span>العدّاد: ________</span><span>التاريخ: ____/____</span></div>`)}${TXT(o, k)}<div style="flex:1;display:flex;align-items:flex-end">${BCO(o, it.roll || it.ean, it.roll ? 'CODE128' : 'EAN13', H * .3)}</div></div>`]] }
 };
 function renderLabel(type, di, x, W, H, o) {
   const k = Math.min(W, H) / 30, d = labelData(x);
@@ -4487,9 +4522,14 @@ async function scanCamera(title = 'امسح الباركود') {
 }
 
 /* ---------- مصمم الملصقات ---------- */
-const LBL = { type: 'price', design: 0, w: 148, h: 105, sizeKey: '148×105', mode: 'thermal', list: [], o: { logo: true, m2: true, qr: true, offer: false, date: true, price: true } };
+const LBL = { type: 'price', design: 0, w: 148, h: 105, sizeKey: '148×105', mode: 'thermal', list: [], o: { f: {}, txt: '' } };
+const lblHidden = t => ((S.settings.lblHidden || {})[t] || []);
+const lblVisible = t => DES[t].d.map((d, i) => i).filter(i => !lblHidden(t).includes(i));
+function lblLoadFields() { const sv = S.settings['lblf_' + LBL.type + '_' + LBL.design]; LBL.o = sv ? { f: { ...sv.f }, txt: sv.txt || '' } : { f: {}, txt: '' }; }
 function lblDefaults(type) {
   const t = DES[type], z = t.sizes[t.def]; LBL.type = type; LBL.design = +(S.settings['lbl_' + type] || 0); LBL.w = z[1]; LBL.h = z[2]; LBL.sizeKey = z[0];
+  const vis = lblVisible(type); if (!vis.includes(LBL.design) && vis.length) LBL.design = vis[0];
+  lblLoadFields();
   const saved = S.settings['lblsize_' + type]; if (saved) { LBL.w = saved[0]; LBL.h = saved[1]; LBL.sizeKey = saved[2]; }
 }
 /** فتح المصمم بقائمة جاهزة: [{item, roll?, piece?, loc?, qty}] */
@@ -4499,20 +4539,24 @@ route('labels', () => {
   const qt = CUR.q.get('t'); if (qt && DES[qt] && qt !== LBL.type) lblDefaults(qt);
   if (!LBL.list.length && LBL.type !== 'loc') LBL.list = S.items.filter(i => i.active !== false && i.unit !== 'خدمة').slice(0, 3).map(it => ({ item: it, qty: 1 }));
   if (CUR.q.get('chg')) { const xs = S.items.filter(i => i.priceChangedAt && (!i.labelPrintedAt || i.labelPrintedAt < i.priceChangedAt)); if (xs.length) LBL.list = xs.map(it => ({ item: it, qty: 1 })); }
-  const T = DES[LBL.type];
+  const T = DES[LBL.type], boss = ['owner', 'gm'].includes((me() || {}).role);
   view().innerHTML = `<div class="lbl">
     <div class="card lbl-ctrl">
       <div class="chips">${Object.entries(DES).map(([k, v]) => `<button class="chip" data-t="${k}" aria-pressed="${k === LBL.type}">${esc(v.t)}</button>`).join('')}</div>
       <div class="form-grid" style="margin-top:10px">
-        ${fld('التصميم', `<select id="lb-d">${T.d.map((d, i) => opt(i, d[0], LBL.design)).join('')}</select>`)}
+        ${fld('التصميم', `<select id="lb-d">${T.d.map((d, i) => [d, i]).filter(([, i]) => boss || !lblHidden(LBL.type).includes(i)).map(([d, i]) => opt(i, d[0] + (lblHidden(LBL.type).includes(i) ? ' (مخفي عن الموظفين)' : ''), LBL.design)).join('')}</select>`)}
         ${fld('المقاس', `<select id="lb-s">${T.sizes.map((z, i) => opt(i, z[0] + ' مم — ' + z[3], z[0] === LBL.sizeKey ? i : -1)).join('')}${opt('c', 'مقاس مخصص…', LBL.sizeKey === 'c' ? 'c' : '')}</select>`)}
         ${fld('العرض (مم)', `<input id="lb-w" type="number" min="20" max="300" value="${LBL.w}">`)}${fld('الارتفاع (مم)', `<input id="lb-h" type="number" min="15" max="300" value="${LBL.h}">`)}
         ${fld('الطباعة على', `<select id="lb-m">${opt('thermal', 'طابعة ملصقات (ملصق لكل صفحة)', LBL.mode)}${opt('a4', 'ورق A4 (عدة ملصقات مع خطوط قص)', LBL.mode)}</select>`)}
       </div>
-      <div class="opts">${[['logo', 'الشعار'], ['m2', 'سعر المتر المربع'], ['qr', 'رمز QR'], ['offer', 'السعر القديم مشطوب'], ['date', 'تاريخ الطباعة'], ['price', 'السعر في بطاقة العرض']].map(([k, t]) => `<label><input type="checkbox" data-o="${k}" ${LBL.o[k] ? 'checked' : ''}> ${t}</label>`).join('')}</div>
+      <details class="lb-sec" open><summary>المعلومات الظاهرة <span class="muted small">(كل معلومة اختيارية)</span></summary>
+        <div class="toolbar"><button class="btn sm" id="lb-all">إظهار الكل</button><button class="btn sm" id="lb-none">إخفاء الكل</button></div>
+        <div class="opts">${LBL_FIELDS[LBL.type].map(([k, t]) => `<label><input type="checkbox" data-o="${k}" ${on(LBL.o, k) ? 'checked' : ''}> ${t}</label>`).join('')}</div>
+        ${fld('سطر نص حر (اختياري)', `<input id="lb-txt" maxlength="60" value="${esc(LBL.o.txt || '')}" placeholder="مثال: عرض نهاية الأسبوع · متوفر بألوان أخرى">`)}</details>
+      ${boss ? `<details class="lb-sec"><summary>إدارة التصاميم <span class="muted small">(للمالك والمدير العام)</span></summary><p class="muted small">المخفي ما يظهر للموظفين في قائمة التصاميم.</p><div class="opts">${T.d.map((d, i) => `<label><input type="checkbox" data-hd="${i}" ${lblHidden(LBL.type).includes(i) ? '' : 'checked'}> ${esc(d[0])}</label>`).join('')}</div></details>` : ''}
       <div class="toolbar" style="margin-top:10px">${LBL.type === 'loc' ? `<input id="lb-loc" dir="ltr" placeholder="مثال: A-01-1, A-01-2, B-03-1">` : `<input id="lb-q" list="dl-items" placeholder="أضف صنفاً أو رولاً (رقم، باركود، اسم)">${itemDatalist()}<button class="btn sm" id="lb-scan">📷 مسح</button><select id="lb-dept">${opt('', '— أضف قسماً كاملاً —')}${DEPTS.map(d => opt(d, d)).join('')}</select><button class="btn sm" id="lb-chg">أصناف تغيّر سعرها</button>`}<button class="btn sm danger" id="lb-clr">مسح القائمة</button></div>
       <div id="lb-list"></div>
-      <div class="toolbar" style="margin-top:10px"><button class="btn primary" id="lb-print">🖨 طباعة</button><button class="btn" id="lb-pdf">PDF بالمقاس</button><button class="btn" id="lb-save">حفظ كإعداد افتراضي لهذا النوع</button><span class="muted small" id="lb-count"></span></div>
+      <div class="toolbar" style="margin-top:10px"><button class="btn primary" id="lb-print">🖨 طباعة</button><button class="btn" id="lb-pdf">PDF بالمقاس</button><button class="btn" id="lb-save">حفظ كإعداد افتراضي (التصميم والمقاس والمعلومات)</button><span class="muted small" id="lb-count"></span></div>
     </div>
     <div class="card"><h3>معاينة</h3><div class="lbl-mat" id="lb-prev"></div><p class="muted small" id="lb-info"></p></div></div>`;
   const drawList = () => {
@@ -4535,12 +4579,16 @@ route('labels', () => {
   const add = x => { if (!x) return toast('غير موجود', 'err'); const f = LBL.list.find(y => y.item === x.item && y.roll === x.roll && y.piece === x.piece); if (f) f.qty++; else LBL.list.push({ ...x, qty: x.qty || 1 }); prev(); };
   const addCode = v => { const p = parseScan(v); if (!p) return toast('الكود غير معروف: ' + v, 'err'); if (p.kind === 'roll') add({ item: p.item, roll: p.roll, piece: p.roll.piece ? p.roll.origLen : 0 }); else if (p.kind === 'piece') add({ item: p.item, piece: p.qty }); else if (p.kind === 'item') add({ item: p.item }); };
   $$('[data-t]').forEach(b => b.onclick = () => { lblDefaults(b.dataset.t); if (b.dataset.t === 'loc') LBL.list = []; ROUTES.labels(); });
-  $('#lb-d').onchange = e => { LBL.design = +e.target.value; prev(); };
+  $('#lb-d').onchange = e => { LBL.design = +e.target.value; lblLoadFields(); ROUTES.labels(); };
   $('#lb-s').onchange = e => { if (e.target.value === 'c') { LBL.sizeKey = 'c'; return; } const z = T.sizes[+e.target.value]; LBL.w = z[1]; LBL.h = z[2]; LBL.sizeKey = z[0]; $('#lb-w').value = LBL.w; $('#lb-h').value = LBL.h; prev(); };
   const cust = () => { LBL.w = Math.min(300, Math.max(20, num($('#lb-w').value))); LBL.h = Math.min(300, Math.max(15, num($('#lb-h').value))); LBL.sizeKey = 'c'; $('#lb-s').value = 'c'; prev(); };
   $('#lb-w').onchange = cust; $('#lb-h').onchange = cust;
   $('#lb-m').onchange = e => { LBL.mode = e.target.value; };
-  $$('[data-o]').forEach(c => c.onchange = () => { LBL.o[c.dataset.o] = c.checked; prev(); });
+  $$('[data-o]').forEach(c => c.onchange = () => { LBL.o.f[c.dataset.o] = c.checked; prev(); });
+  $('#lb-all').onclick = () => { LBL_FIELDS[LBL.type].forEach(([k]) => LBL.o.f[k] = true); ROUTES.labels(); };
+  $('#lb-none').onclick = () => { LBL_FIELDS[LBL.type].forEach(([k]) => LBL.o.f[k] = false); ROUTES.labels(); };
+  $('#lb-txt').oninput = e => { LBL.o.txt = e.target.value.trim(); prev(); };
+  $$('[data-hd]').forEach(c => c.onchange = () => { const h = S.settings.lblHidden = S.settings.lblHidden || {}; const i = +c.dataset.hd; const cur = new Set(h[LBL.type] || []); if (c.checked) cur.delete(i); else cur.add(i); if (cur.size >= T.d.length) { c.checked = true; return toast('لازم يبقى تصميم واحد ظاهر على الأقل', 'err'); } h[LBL.type] = [...cur]; logAct('إظهار/إخفاء تصميم', T.t + ' — ' + T.d[i][0]); commit(); ROUTES.labels(); });
   if (LBL.type === 'loc') $('#lb-loc').onchange = e => { e.target.value.split(/[,،\s]+/).map(x => x.trim().toUpperCase()).filter(Boolean).forEach(l => LBL.list.push({ loc: l, item: { code: l, name: 'موقع ' + l, price: 0 }, qty: 1 })); e.target.value = ''; prev(); };
   else {
     $('#lb-q').onchange = e => { addCode(e.target.value); e.target.value = ''; };
@@ -4549,7 +4597,7 @@ route('labels', () => {
     $('#lb-chg').onclick = () => { const xs = S.items.filter(i => i.priceChangedAt && (!i.labelPrintedAt || i.labelPrintedAt < i.priceChangedAt)); if (!xs.length) return toast('كل بطاقات الأسعار محدّثة'); LBL.list = xs.map(it => ({ item: it, qty: 1 })); prev(); toast(xs.length + ' صنف تغيّر سعره ويحتاج بطاقة'); };
   }
   $('#lb-clr').onclick = () => { LBL.list = []; prev(); };
-  $('#lb-save').onclick = () => { S.settings['lbl_' + LBL.type] = LBL.design; S.settings['lblsize_' + LBL.type] = [LBL.w, LBL.h, LBL.sizeKey]; commit(); toast('حُفظ كإعداد افتراضي'); };
+  $('#lb-save').onclick = () => { S.settings['lbl_' + LBL.type] = LBL.design; S.settings['lblsize_' + LBL.type] = [LBL.w, LBL.h, LBL.sizeKey]; S.settings['lblf_' + LBL.type + '_' + LBL.design] = { f: { ...LBL.o.f }, txt: LBL.o.txt || '' }; commit(); toast('حُفظ: التصميم والمقاس والمعلومات الظاهرة'); };
   $('#lb-print').onclick = () => printLabels(false);
   $('#lb-pdf').onclick = () => printLabels(true);
   prev();
@@ -4842,6 +4890,409 @@ route('home', () => {
   const pc = $$('.card', view()).find(c => c.querySelector('h3') && c.querySelector('h3').textContent.startsWith('الموافقات'));
   if (pc) bindRows(pc, pend.slice(0, 8), r => go('#/request/' + r.id));
 });
+
+/* ==== 19-pricing.js ==== */
+/* =====================================================================
+   إدارة الأسعار والعروض
+   - محرك السعر: قائمة أسعار العميل ← العرض الساري (أقل سعر) ← هدايا «اشترِ وخذ»
+   - تعديل جماعي بفلاتر واسعة + مقارنة قبل/بعد مع التكلفة والهامش + اعتماد + جدولة
+   - قوائم أسعار، عروض وتخفيضات، سجل أسعار، تنبيهات، حدود خصم لكل دور، حماية التكلفة
+   ===================================================================== */
+function PX() { for (const k of ['promos', 'priceLists', 'priceHist', 'priceBatches']) if (!Array.isArray(S[k])) S[k] = []; }
+const DISC_DEF = { seller: 5, cashier: 5, storekeeper: 0, accountant: 5, branch_manager: 15, hr: 0 };
+function discLimit(u) { if (!u) return 0; if (['owner', 'gm'].includes(u.role)) return 100; const L = S.settings.discLimits || {}; return num(L[u.role] ?? DISC_DEF[u.role] ?? S.settings.maxDiscount); }
+const exVat = p => num(p) / (1 + vatRate());
+const marginOf = (price, cost) => { const n = exVat(price); return n > 0 ? r2((n - num(cost)) / n * 100) : 0; };
+const minMargin = () => num(S.settings.minMargin ?? 10);
+const targetMargin = it => num((it && it.targetMargin) || S.settings.targetMargin || 35);
+const ROUNDS = { '0.01': 'بدون تقريب', '0.5': 'لأقرب نصف ريال', '1': 'لأقرب ريال', '5': 'لأقرب 5', '9': 'ينتهي بـ9' };
+function roundPrice(p, mode = S.settings.priceRound || '1') {
+  p = num(p); if (p <= 0) return 0;
+  if (mode === '0.01') return r2(p);
+  if (mode === '0.5') return Math.round(p * 2) / 2;
+  if (mode === '5') return Math.max(5, Math.round(p / 5) * 5);
+  if (mode === '9') { const a = Math.floor(p / 10) * 10 + 9, b = a - 10; return b >= 9 && Math.abs(p - b) < Math.abs(a - p) ? b : a; }
+  return Math.max(1, Math.round(p));
+}
+const priceFromMargin = (cost, m) => m >= 99.9 ? 0 : num(cost) / (1 - m / 100) * (1 + vatRate());
+const priceFromMarkup = (cost, m) => num(cost) * (1 + m / 100) * (1 + vatRate());
+function priceHistAdd(it, oldP, newP, reason, extra = {}) {
+  PX(); if (r2(num(oldP)) === r2(num(newP))) return;
+  S.priceHist.push({ id: uid(), itemId: it.id, at: new Date().toISOString(), date: today(), by: (me() || {}).name || '', old: r2(num(oldP)), new: r2(num(newP)), cost: num(it.cost), reason: reason || '', ...extra });
+}
+/* ---------- آخر بيع لكل صنف (للراكد) ---------- */
+let _lsCache = { n: -1, m: {} };
+function lastSaleMap() { if (_lsCache.n === S.moves.length) return _lsCache.m; const m = {}; for (const x of S.moves) if ((x.refType === 'inv' || x.refType === 'pos') && x.qty < 0 && (!m[x.itemId] || x.date > m[x.itemId])) m[x.itemId] = x.date; _lsCache = { n: S.moves.length, m }; return m; }
+const staleDaysOf = it => { const d = lastSaleMap()[it.id]; return d ? daysBetween(d, today()) : 9999; };
+/* ---------- النطاق: هل الصنف داخل نطاق عرض/فلتر ---------- */
+const splitList = s => String(s || '').split(/[,،\s]+/).map(x => x.trim()).filter(Boolean);
+function codeIn(code, spec) {
+  if (!spec) return true; const c = String(code);
+  return splitList(spec).some(p => { const m = /^(\d+)-(\d+)$/.exec(p); return m ? +c >= +m[1] && +c <= +m[2] : c === p; });
+}
+function inScope(sc, it) {
+  if (!sc) return true;
+  if (sc.depts && sc.depts.length && !sc.depts.includes(it.dept)) return false;
+  if (sc.codes && !codeIn(it.code, sc.codes)) return false;
+  if (sc.widths && sc.widths.length && !sc.widths.includes(String(num(it.width)))) return false;
+  if (sc.sizes && sc.sizes.length && !sc.sizes.includes(String(it.size || ''))) return false;
+  if (sc.suppliers && sc.suppliers.length && !sc.suppliers.includes(it.supplierId)) return false;
+  if (sc.origins && sc.origins.length && !sc.origins.includes(it.origin || '')) return false;
+  if (sc.colors && !splitList(sc.colors).some(c => (it.color || '').includes(c))) return false;
+  if (sc.units && sc.units.length && !sc.units.includes(it.unit)) return false;
+  return true;
+}
+/* ---------- العروض ---------- */
+const PROMO_T = { pct: 'نسبة خصم %', amount: 'خصم مبلغ (ر.س)', fixed: 'سعر عرض ثابت', qty: 'خصم حسب الكمية', leftover: 'بواقي الرولات', stale: 'تصفية الراكد', gift: 'اشترِ وخذ هدية' };
+function promoState(p, d = today()) { if (!p.active) return 'off'; if (p.from && d < p.from) return 'soon'; if (p.to && d > p.to) return 'ended'; return 'on'; }
+function promoPrice(p, base) { const v = num(p.value); const x = p.type === 'amount' ? base - v : p.type === 'fixed' ? v : base * (1 - v / 100); return Math.max(0, r2(x)); }
+function promoMatches(p, it, ctx = {}) {
+  if (p.type === 'gift' || promoState(p, ctx.date || today()) !== 'on') return false;
+  if (p.branches && p.branches.length && ctx.branch && !p.branches.includes(ctx.branch)) return false;
+  if (p.retailOnly && ctx.list) return false;
+  if (!inScope(p.scope, it)) return false;
+  if (p.type === 'qty' && !(num(ctx.qty) >= num(p.minQty))) return false;
+  if (p.type === 'leftover') { if (!ctx.rollId) return false; const r = roll(ctx.rollId); if (!r || rollRemaining(ctx.rollId) > num(p.leftoverM)) return false; }
+  if (p.type === 'stale' && staleDaysOf(it) < num(p.staleDays)) return false;
+  return true;
+}
+/* ---------- قوائم الأسعار ---------- */
+function custList(custId) { PX(); const c = custId && cust(custId); return c && c.priceList ? S.priceLists.find(l => l.id === c.priceList && l.active !== false) : null; }
+function listPriceOf(pl, it) { if (!pl) return num(it.price); const f = pl.prices && pl.prices[it.id]; if (f != null && f !== '') return num(f); return pl.kind === 'pct' ? roundPrice(num(it.price) * (1 + num(pl.pct) / 100), pl.round || S.settings.priceRound) : num(it.price); }
+/** السعر النهائي لصنف في سياق: { customerId, branch, qty, rollId, date } */
+function priceFor(it, ctx = {}) {
+  PX(); const pl = custList(ctx.customerId), base = listPriceOf(pl, it);
+  let best = null;
+  for (const p of S.promos) if (promoMatches(p, it, { ...ctx, list: pl })) { const pr = promoPrice(p, base); if (pr < base - 0.004 && (!best || pr < best.price)) best = { price: pr, promo: p }; }
+  return { base, price: best ? best.price : base, promo: best ? best.promo : null, pct: best && base ? (base - best.price) / base * 100 : 0, list: pl };
+}
+/** تطبيق التسعير على مستند بيع (عرض سعر/أمر بيع/فاتورة/نقطة بيع) */
+function applyPricing(W) {
+  PX(); if (!W || !W.lines) return;
+  const ctx = { customerId: W.partner, branch: W.branch, date: W.date || today() };
+  for (const l of W.lines) {
+    if (!l.itemId || l.gift) continue; const it = item(l.itemId); if (!it) continue;
+    const pf = priceFor(it, { ...ctx, qty: num(l.qty), rollId: l.rollId });
+    const fresh = l._pi === undefined ? r2(num(l.price)) === r2(num(it.price)) || !num(l.price) : l._pi !== l.itemId;
+    if (fresh || r2(num(l.price)) === r2(num(l._base))) l.price = pf.base;
+    if (l._pi === undefined && !fresh && l.promoDisc === undefined) l.promoDisc = num(l.disc) > 0 ? -1 : 0;
+    l._base = pf.base; l._pi = l.itemId;
+    const pd = pf.promo ? Math.round(pf.pct * 10000) / 10000 : 0;
+    if (Math.abs(num(l.disc) - num(l.promoDisc)) < 1e-6) l.disc = pd;
+    l.promoDisc = pd; l.promoId = pf.promo ? pf.promo.id : ''; l.promoName = pf.promo ? pf.promo.name : '';
+  }
+  // الهدايا
+  const prev = W.lines.filter(l => l.gift); W.lines = W.lines.filter(l => !l.gift);
+  for (const p of S.promos.filter(p => p.type === 'gift' && promoState(p, ctx.date) === 'on' && (!p.branches || !p.branches.length || p.branches.includes(W.branch)))) {
+    const g = item(p.giftItemId); if (!g) continue;
+    const q = sum(W.lines.filter(l => { const it = item(l.itemId); return it && inScope(p.scope, it); }), l => num(l.qty));
+    const n = r3(Math.floor(q / Math.max(0.001, num(p.buyQty))) * num(p.giftQty)); if (!(n > 0)) continue;
+    const old = prev.find(l => l.gift === p.id);
+    const l = { itemId: g.id, qty: n, price: num(g.price), disc: 100, promoDisc: 100, gift: p.id, promoId: p.id, promoName: p.name, rollId: old ? old.rollId : '' };
+    if (isRollItem(g) && (!l.rollId || rollRemaining(l.rollId) < n)) { const s = typeof suggestRoll === 'function' ? suggestRoll(g.id, W.branch, n, {}) : null; l.rollId = s ? s.roll.id : ''; }
+    W.lines.push(l);
+  }
+}
+/** حدود الخصم + حماية التكلفة قبل الحفظ */
+async function pricingGuard(W) {
+  const u = me() || {}, lim = discLimit(u), boss = ['owner', 'gm'].includes(u.role), t = docTotals(W);
+  const over = W.lines.some(l => !l.gift && num(l.disc) > num(l.promoDisc) + lim + 1e-6) || (t.sub && num(W.discount) / t.sub * 100 > lim + 1e-6);
+  if (over && !W.discApprovedBy) {
+    if (boss) W.discApprovedBy = u.name;
+    else { const a = await managerPin(`خصم يتجاوز حدك المسموح (${lim}%) — يحتاج اعتماد`, x => discLimit(x) > lim && isManager(x)); if (!a) return false; W.discApprovedBy = a.name; }
+  }
+  const below = W.lines.filter(l => { if (l.gift || !num(l.qty)) return false; const it = item(l.itemId); return it && isStock(it) && num(it.cost) > 0 && exVat(lineTotal(l) / num(l.qty)) < num(it.cost) - 0.005; });
+  if (below.length && !W.belowCostBy) {
+    if (boss) { if (!(await confirmBox('تنبيه: بيع تحت التكلفة للأصناف:\n' + below.map(l => item(l.itemId).name).join('\n') + '\nمتابعة؟'))) return false; W.belowCostBy = u.name; }
+    else { const a = await managerPin('بيع تحت التكلفة: ' + below.map(l => item(l.itemId).name).join('، '), x => ['owner', 'gm'].includes(x.role)); if (!a) return false; W.belowCostBy = a.name; }
+  }
+  return true;
+}
+/* ---------- دفعات تعديل الأسعار ---------- */
+function applyBatch(b) {
+  PX(); const pl = b.target && b.target !== 'base' ? S.priceLists.find(l => l.id === b.target) : null;
+  for (const r of b.rows) {
+    const it = item(r.itemId); if (!it) continue;
+    if (pl) { pl.prices = pl.prices || {}; const old = listPriceOf(pl, it); pl.prices[it.id] = r.new; priceHistAdd(it, old, r.new, b.reason, { batch: b.no, list: pl.name }); continue; }
+    const old = num(it.price);
+    priceHistAdd(it, old, r.new, b.reason, { batch: b.no });
+    if (b.showOld && r.new < old) it.oldPrice = old; else if (r.new >= num(it.oldPrice)) it.oldPrice = 0;
+    it.price = r.new; it.priceChangedAt = new Date().toISOString(); it.priceCost = num(it.cost);
+  }
+  b.status = 'applied'; b.appliedAt = new Date().toISOString();
+  logAct('تطبيق تعديل أسعار', b.no + ' — ' + b.rows.length + ' صنف');
+}
+function applyDueBatches() {
+  PX(); const due = S.priceBatches.filter(b => b.status === 'scheduled' && b.effective <= today());
+  if (!due.length) return 0; due.forEach(applyBatch); commit(); toast('طُبّق ' + due.length + ' تعديل أسعار مجدول', 'ok'); return due.length;
+}
+/* ---------- الفلاتر المشتركة ---------- */
+const PB = { f: { depts: [], widths: [], sizes: [] }, m: { target: 'base', type: 'pct', value: 5, round: '', guard: true, showOld: false, effective: '', reason: '' }, rows: null, sort: { k: 'code', d: 1 }, view: '' };
+function itemFilter(f, br) {
+  const sm = stockMap(br || undefined);
+  return S.items.filter(it => it.active !== false && it.unit !== 'خدمة' || f.services).filter(it => {
+    if (!inScope({ depts: f.depts, codes: f.codes, widths: f.widths, sizes: f.sizes, suppliers: f.supplier ? [f.supplier] : null, origins: f.origin ? [f.origin] : null, colors: f.color, units: f.unit ? [f.unit] : null }, it)) return false;
+    if (f.q && !(it.name + ' ' + it.code + ' ' + (it.barcode || '')).includes(f.q)) return false;
+    const p = num(it.price), c = num(it.cost), mg = marginOf(p, c), q = sm[it.id] || 0;
+    if (f.pmin !== '' && f.pmin != null && p < num(f.pmin)) return false; if (f.pmax !== '' && f.pmax != null && p > num(f.pmax)) return false;
+    if (f.cmin !== '' && f.cmin != null && c < num(f.cmin)) return false; if (f.cmax !== '' && f.cmax != null && c > num(f.cmax)) return false;
+    if (f.mmin !== '' && f.mmin != null && mg < num(f.mmin)) return false; if (f.mmax !== '' && f.mmax != null && mg > num(f.mmax)) return false;
+    if (f.stock === 'has' && !(q > 0)) return false; if (f.stock === 'none' && q > 0) return false;
+    if (f.stock === 'stale' && staleDaysOf(it) < 90) return false; if (f.stock === 'below' && !(num(it.minQty) > 0 && q < num(it.minQty))) return false;
+    if (f.flag === 'costup' && !costUp(it)) return false; if (f.flag === 'low' && !(mg < minMargin())) return false; if (f.flag === 'target' && !(mg < targetMargin(it))) return false; if (f.flag === 'noprice' && p > 0) return false;
+    return true;
+  });
+}
+const costUp = it => num(it.cost) > 0 && (num(it.priceCost) ? num(it.cost) > num(it.priceCost) * 1.005 : num(it.lastCost) > num(it.cost) * 1.005);
+const distinct = f => [...new Set(S.items.map(f).filter(v => v !== '' && v != null && v !== 0))].sort((a, b) => String(a).localeCompare(String(b), 'ar', { numeric: true }));
+function filterForm(f, cost) {
+  const chips = (key, vals, lab = v => v) => `<div class="chips">${vals.map(v => `<button type="button" class="chip ${f[key].includes(String(v)) ? 'on' : ''}" data-ck="${key}" data-cv="${esc(String(v))}">${esc(lab(v))}</button>`).join('') || '<span class="muted small">—</span>'}</div>`;
+  return `<div class="pfx">
+    <div class="pf-row"><b>النوع (القسم)</b>${chips('depts', DEPTS)}</div>
+    <div class="pf-row"><b>العرض</b>${chips('widths', distinct(i => num(i.width)).map(String), v => v + ' م')}</div>
+    ${distinct(i => i.size).length ? `<div class="pf-row"><b>المقاس</b>${chips('sizes', distinct(i => i.size))}</div>` : ''}
+    <div class="form-grid">
+      ${fld('رقم الصنف (مثال: 1001-1050, 2003)', `<input data-f="codes" dir="ltr" value="${esc(f.codes || '')}">`)}${fld('بحث بالاسم/الباركود', `<input data-f="q" value="${esc(f.q || '')}">`)}
+      ${fld('المورد', `<select data-f="supplier">${opt('', 'الكل', f.supplier)}${S.suppliers.map(s => opt(s.id, s.name, f.supplier)).join('')}</select>`)}${fld('المنشأ', `<select data-f="origin">${opt('', 'الكل', f.origin)}${distinct(i => i.origin).map(o => opt(o, o, f.origin)).join('')}</select>`)}
+      ${fld('اللون يحتوي', `<input data-f="color" value="${esc(f.color || '')}">`)}${fld('الوحدة', `<select data-f="unit">${opt('', 'الكل', f.unit)}${UNITS.map(u => opt(u, u, f.unit)).join('')}</select>`)}
+      ${fld('السعر من', `<input data-f="pmin" type="number" value="${esc(f.pmin ?? '')}">`)}${fld('السعر إلى', `<input data-f="pmax" type="number" value="${esc(f.pmax ?? '')}">`)}
+      ${cost ? `${fld('التكلفة من', `<input data-f="cmin" type="number" value="${esc(f.cmin ?? '')}">`)}${fld('التكلفة إلى', `<input data-f="cmax" type="number" value="${esc(f.cmax ?? '')}">`)}${fld('الهامش % من', `<input data-f="mmin" type="number" value="${esc(f.mmin ?? '')}">`)}${fld('الهامش % إلى', `<input data-f="mmax" type="number" value="${esc(f.mmax ?? '')}">`)}` : ''}
+      ${fld('المخزون', `<select data-f="stock">${[['', 'الكل'], ['has', 'فيه رصيد'], ['none', 'بدون رصيد'], ['stale', 'راكد +90 يوم'], ['below', 'تحت الحد الأدنى']].map(([k, t]) => opt(k, t, f.stock)).join('')}</select>`)}
+      ${fld('تنبيه', `<select data-f="flag">${[['', '—'], ...(cost ? [['costup', 'التكلفة زادت والسعر ما تغيّر'], ['low', 'تحت الحد الأدنى للهامش'], ['target', 'تحت الهامش المستهدف']] : []), ['noprice', 'بدون سعر']].map(([k, t]) => opt(k, t, f.flag)).join('')}</select>`)}
+    </div></div>`;
+}
+function bindFilter(root, f, redraw) {
+  $$('[data-ck]', root).forEach(b => b.onclick = () => { const a = f[b.dataset.ck], v = b.dataset.cv, i = a.indexOf(v); if (i >= 0) a.splice(i, 1); else a.push(v); redraw(); });
+  $$('[data-f]', root).forEach(el => el.onchange = () => { f[el.dataset.f] = el.value.trim(); redraw(); });
+}
+/* ---------- الصفحة ---------- */
+const PTABS = [['bulk', 'تعديل الأسعار الجماعي'], ['promos', 'العروض والتخفيضات'], ['lists', 'قوائم الأسعار'], ['hist', 'سجل الأسعار'], ['batches', 'دفعات التعديل'], ['alerts', 'تنبيهات التسعير'], ['rules', 'الإعدادات']];
+route('pricing', () => {
+  guard('inventory'); PX(); applyDueBatches();
+  const tab = CUR.q.get('t') || 'bulk'; setTitle('الأسعار والعروض');
+  view().innerHTML = `<div class="tabs">${PTABS.filter(([k]) => k !== 'rules' || ['owner', 'gm'].includes(me().role)).map(([k, t]) => `<a class="tab ${k === tab ? 'on' : ''}" href="#/pricing?t=${k}">${t}</a>`).join('')}</div><div id="pv"></div>`;
+  ({ bulk: pBulk, promos: pPromos, lists: pLists, hist: pHist, batches: pBatches, alerts: pAlerts, rules: pRules }[tab] || pBulk)($('#pv'));
+});
+/* ===== 1) التعديل الجماعي ===== */
+function pBulk(box) {
+  const cost = canCost(), f = PB.f, m = PB.m;
+  if (CUR.q.get('flag')) { f.flag = CUR.q.get('flag'); PB.rows = null; }
+  const matched = itemFilter(f);
+  box.innerHTML = `<div class="card"><h3>1) اختر الأصناف <small class="muted">${matched.length} صنف مطابق</small></h3>${filterForm(f, cost)}<div class="toolbar"><button class="btn sm" id="pf-clr">مسح الفلاتر</button></div></div>
+    <div class="card"><h3>2) طريقة التعديل</h3><div class="form-grid">
+      ${fld('التعديل على', `<select id="pm-target">${opt('base', 'سعر البيع الأساسي (القطاعي)', m.target)}${S.priceLists.map(l => opt(l.id, 'قائمة: ' + l.name, m.target)).join('')}</select>`)}
+      ${fld('الطريقة', `<select id="pm-type">${[['pct', 'زيادة/تخفيض بنسبة %'], ['amt', 'زيادة/تخفيض بمبلغ'], ['fixed', 'سعر ثابت'], ...(cost ? [['margin', 'التكلفة + هامش % (من السعر)'], ['markup', 'التكلفة + نسبة إضافة %'], ['lastcost', 'آخر تكلفة شراء + هامش %']] : [])].map(([k, t]) => opt(k, t, m.type)).join('')}</select>`)}
+      ${fld(m.type === 'pct' ? 'النسبة % (سالب = تخفيض)' : m.type === 'amt' ? 'المبلغ (سالب = تخفيض)' : m.type === 'fixed' ? 'السعر الجديد' : 'الهامش/النسبة %', `<input id="pm-val" type="number" step="0.01" value="${esc(m.value)}">`)}
+      ${fld('التقريب', `<select id="pm-round">${opt('', 'حسب الإعداد العام (' + ROUNDS[S.settings.priceRound || '1'] + ')', m.round)}${Object.entries(ROUNDS).map(([k, t]) => opt(k, t, m.round)).join('')}</select>`)}
+      ${fld('يبدأ من تاريخ', `<input id="pm-eff" type="date" value="${esc(m.effective || today())}">`)}${fld('السبب', `<input id="pm-reason" value="${esc(m.reason || '')}" placeholder="مثال: زيادة المورد 7%">`)}
+      ${cost ? fld('حماية الهامش', `<label class="chk"><input type="checkbox" id="pm-guard" ${m.guard ? 'checked' : ''}> لا تعتمد سعراً تحت التكلفة أو تحت ${minMargin()}% هامش</label>`, 'chk') : ''}
+      ${fld('عرض السعر القديم', `<label class="chk"><input type="checkbox" id="pm-old" ${m.showOld ? 'checked' : ''}> عند التخفيض: اطبع السعر القديم مشطوباً على البطاقة</label>`, 'chk')}
+    </div><div class="toolbar"><button class="btn primary" id="pm-prev">معاينة المقارنة قبل/بعد</button><button class="btn" id="pm-xdown">⬇ ورقة أسعار Excel</button><label class="btn">⬆ رفع أسعار من Excel<input type="file" id="pm-xup" accept=".xlsx,.xls" hidden></label></div></div>
+    <div id="pm-out"></div>`;
+  const redraw = () => { PB.rows = null; pBulk(box); };
+  bindFilter(box, f, redraw);
+  $('#pf-clr').onclick = () => { PB.f = { depts: [], widths: [], sizes: [] }; PB.rows = null; go('#/pricing?t=bulk'); };
+  const rd = () => { m.target = $('#pm-target').value; m.type = $('#pm-type').value; m.value = num($('#pm-val').value); m.round = $('#pm-round').value; m.effective = $('#pm-eff').value; m.reason = $('#pm-reason').value.trim(); m.guard = $('#pm-guard') ? $('#pm-guard').checked : true; m.showOld = $('#pm-old').checked; };
+  $('#pm-type').onchange = () => { rd(); pBulk(box); };
+  const curOf = it => m.target === 'base' ? num(it.price) : listPriceOf(S.priceLists.find(l => l.id === m.target), it);
+  const calc = it => { const c = curOf(it), v = m.value, rm = m.round || S.settings.priceRound || '1'; let p = m.type === 'pct' ? c * (1 + v / 100) : m.type === 'amt' ? c + v : m.type === 'fixed' ? v : m.type === 'margin' ? priceFromMargin(it.cost, v) : m.type === 'markup' ? priceFromMarkup(it.cost, v) : priceFromMargin(num(it.lastCost) || num(it.cost), v); return roundPrice(p, rm); };
+  const build = (newMap) => {
+    const sm = stockMap();
+    PB.rows = matched.map(it => { const c = curOf(it), n = newMap ? (newMap[it.id] ?? c) : calc(it); return { it, cur: c, nw: n, q: sm[it.id] || 0, sel: true, edited: !!newMap }; });
+    PB.rows.forEach(r => { if (m.guard && cost && r.nw > 0 && marginOf(r.nw, r.it.cost) < minMargin()) r.sel = false; if (r2(r.nw) === r2(r.cur)) r.sel = false; });
+    drawPrev();
+  };
+  $('#pm-prev').onclick = () => { rd(); if (!matched.length) return toast('لا توجد أصناف مطابقة', 'err'); build(); };
+  $('#pm-xdown').onclick = () => { rd(); const aoa = [['رقم الصنف', 'الاسم', 'القسم', 'العرض', 'المقاس', ...(cost ? ['التكلفة'] : []), 'السعر الحالي', 'السعر الجديد']].concat(matched.map(it => [it.code, it.name, it.dept, num(it.width) || '', it.size || '', ...(cost ? [num(it.cost)] : []), curOf(it), ''])); const ws = XLSX.utils.aoa_to_sheet(aoa); ws['!cols'] = [{ wch: 10 }, { wch: 32 }, { wch: 16 }, { wch: 7 }, { wch: 8 }, { wch: 10 }, { wch: 12 }, { wch: 12 }]; const wb = XLSX.utils.book_new(); wb.Workbook = { Views: [{ RTL: true }] }; XLSX.utils.book_append_sheet(wb, ws, 'الأسعار'); XLSX.writeFile(wb, 'ورقة-الأسعار-' + today() + '.xlsx'); };
+  $('#pm-xup').onchange = async e => {
+    const fl = e.target.files[0]; e.target.value = ''; if (!fl) return; rd();
+    try {
+      const wb = XLSX.read(await fl.arrayBuffer(), { type: 'array' }); const rs = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { defval: '' });
+      const map = {}; let bad = [];
+      for (const r of rs) { const code = String(r['رقم الصنف']).trim(), np = r['السعر الجديد']; if (!code || np === '' || np == null) continue; const it = S.items.find(i => String(i.code) === code); if (!it || !(num(np) > 0)) { bad.push(code); continue; } map[it.id] = r2(num(np)); }
+      const ids = Object.keys(map); if (!ids.length) return toast('ما لقيت أسعار جديدة في الملف (عمود «السعر الجديد»)', 'err');
+      PB.f = { depts: [], widths: [], sizes: [] }; const sm = stockMap();
+      PB.rows = ids.map(id => { const it = item(id), c = curOf(it); return { it, cur: c, nw: map[id], q: sm[id] || 0, sel: r2(c) !== map[id], edited: true }; });
+      drawPrev(); toast(ids.length + ' سعر من Excel' + (bad.length ? ' — مرفوض: ' + bad.slice(0, 5).join('، ') : ''), bad.length ? 'warn' : 'ok');
+    } catch (err) { toast('ملف غير صالح: ' + err.message, 'err'); }
+  };
+  function drawPrev() {
+    const out = $('#pm-out'); if (!PB.rows) { out.innerHTML = ''; return; }
+    const rows = PB.rows.map(r => ({ ...r, d: r2(r.nw - r.cur), dp: r.cur ? r2((r.nw - r.cur) / r.cur * 100) : 0, m0: marginOf(r.cur, r.it.cost), m1: marginOf(r.nw, r.it.cost), imp: r2((r.nw - r.cur) * r.q), bad: cost && r.nw > 0 && exVat(r.nw) < num(r.it.cost), low: cost && marginOf(r.nw, r.it.cost) < minMargin() }));
+    const sk = PB.sort.k, dir = PB.sort.d, val = r => ({ code: +r.it.code || r.it.code, name: r.it.name, dept: r.it.dept, w: num(r.it.width), cost: num(r.it.cost), cur: r.cur, nw: r.nw, d: r.d, dp: r.dp, m0: r.m0, m1: r.m1, q: r.q, imp: r.imp }[sk]);
+    rows.sort((a, b) => { const x = val(a), y = val(b); return (typeof x === 'number' && typeof y === 'number' ? x - y : String(x).localeCompare(String(y), 'ar', { numeric: true })) * dir; });
+    const shown = rows.filter(r => !PB.view || (PB.view === 'sel' ? r.sel : PB.view === 'flag' ? r.bad || r.low : PB.view === 'up' ? r.d > 0 : r.d < 0));
+    const sel = rows.filter(r => r.sel);
+    const H = (k, t) => `<th class="srt" data-k="${k}">${t}${sk === k ? (dir > 0 ? ' ▲' : ' ▼') : ''}</th>`;
+    out.innerHTML = `<div class="card"><h3>3) المقارنة قبل/بعد <small class="muted">${esc(m.target === 'base' ? 'سعر البيع الأساسي' : 'قائمة ' + (S.priceLists.find(l => l.id === m.target) || {}).name)} · الأسعار شاملة الضريبة${cost ? ' · الهامش محسوب على السعر قبل الضريبة' : ''}</small></h3>
+      ${kpis([{ t: 'المحدد للاعتماد', v: sel.length + ' / ' + rows.length }, { t: 'متوسط التغير', v: pct(sel.length ? sum(sel, 'dp') / sel.length : 0) }, { t: 'زيادة', v: sel.filter(r => r.d > 0).length }, { t: 'تخفيض', v: sel.filter(r => r.d < 0).length }, ...(cost ? [{ t: 'تحت التكلفة', v: rows.filter(r => r.bad).length, cls: rows.some(r => r.bad) ? 'bad' : '' }, { t: 'تحت ' + minMargin() + '% هامش', v: rows.filter(r => r.low).length, cls: rows.some(r => r.low) ? 'warn' : '' }, { t: 'أثره على قيمة المخزون بسعر البيع', v: money(sum(sel, 'imp')) }] : [])])}
+      <div class="toolbar">${[['', 'الكل'], ['sel', 'المحدد'], ['flag', 'تنبيهات'], ['up', 'زيادة'], ['down', 'تخفيض']].map(([k, t]) => `<button class="btn sm ${PB.view === k ? 'primary' : ''}" data-vw="${k}">${t}</button>`).join('')}<button class="btn sm" id="pv-all">تحديد الكل</button><button class="btn sm" id="pv-none">إلغاء التحديد</button><button class="btn sm" id="pv-out">طباعة / PDF / Excel / Word</button></div>
+      <div class="tbl-wrap"><table class="tbl pcmp"><thead><tr><th></th>${H('code', 'الرقم')}${H('name', 'الصنف')}${H('dept', 'القسم')}${H('w', 'العرض/المقاس')}${cost ? H('cost', 'التكلفة') : ''}${H('cur', 'السعر الحالي')}${H('nw', 'السعر الجديد')}${H('d', 'الفرق')}${H('dp', 'الفرق %')}${cost ? H('m0', 'الهامش قبل') + H('m1', 'الهامش بعد') : ''}${H('q', 'الرصيد')}${cost ? H('imp', 'الأثر') : ''}<th></th></tr></thead><tbody>
+      ${shown.map(r => `<tr class="${r.bad ? 'badrow' : r.low ? 'flagrow' : ''}" data-id="${r.it.id}"><td><input type="checkbox" class="pv-s" ${r.sel ? 'checked' : ''}></td><td class="nw">${esc(r.it.code)}</td><td>${esc(r.it.name)}</td><td>${esc(r.it.dept || '')}</td><td class="nw">${num(r.it.width) ? r.it.width + ' م' : ''}${r.it.size ? ' ' + esc(r.it.size) : ''}</td>${cost ? `<td class="n">${fmt(r.it.cost)}</td>` : ''}<td class="n">${fmt(r.cur)}</td><td><input class="pv-n" type="number" step="0.01" value="${r.nw}" style="width:92px"></td><td class="n ${r.d < 0 ? 'bad' : r.d > 0 ? 'okc' : ''}">${fmt(r.d)}</td><td class="n">${fmt(r.dp, 1)}%</td>${cost ? `<td class="n">${fmt(r.m0, 1)}%</td><td class="n ${r.low ? 'bad' : ''}">${fmt(r.m1, 1)}%</td>` : ''}<td class="n">${fmtQ(r.q)}</td>${cost ? `<td class="n">${fmt(r.imp)}</td>` : ''}<td>${r.bad ? badge('تحت التكلفة', 'bad') : r.low ? badge('هامش منخفض', 'warn') : ''}</td></tr>`).join('') || '<tr><td colspan="15" class="empty">لا شيء</td></tr>'}</tbody></table></div>
+      <div class="toolbar sticky-actions"><button class="btn primary" id="pv-ok">اعتماد ${sel.length} سعر${m.effective && m.effective > today() ? ' (مجدول ' + esc(m.effective) + ')' : ''}</button><button class="btn" id="pv-cancel">إلغاء المعاينة</button></div></div>`;
+    const R = id => PB.rows.find(r => r.it.id === id);
+    $$('th.srt', out).forEach(th => th.onclick = () => { PB.sort = { k: th.dataset.k, d: PB.sort.k === th.dataset.k ? -PB.sort.d : 1 }; drawPrev(); });
+    $$('[data-vw]', out).forEach(b => b.onclick = () => { PB.view = b.dataset.vw; drawPrev(); });
+    $$('tr[data-id]', out).forEach(tr => { const r = R(tr.dataset.id); $('.pv-s', tr).onchange = e => { r.sel = e.target.checked; drawPrev(); }; $('.pv-n', tr).onchange = e => { r.nw = r2(num(e.target.value)); r.sel = r.nw > 0 && r2(r.nw) !== r2(r.cur); drawPrev(); }; });
+    $('#pv-all').onclick = () => { shown.forEach(x => R(x.it.id).sel = true); drawPrev(); };
+    $('#pv-none').onclick = () => { shown.forEach(x => R(x.it.id).sel = false); drawPrev(); };
+    $('#pv-cancel').onclick = () => { PB.rows = null; drawPrev(); };
+    $('#pv-out').onclick = () => { const cols = [C('code', 'الرقم'), C('name', 'الصنف'), C('dept', 'القسم'), ...(cost ? [C('cost', 'التكلفة', 'money')] : []), C('cur', 'السعر الحالي', 'money'), C('nw', 'السعر الجديد', 'money'), C('d', 'الفرق', 'money'), C('dp', 'الفرق %', 'pct'), ...(cost ? [C('m0', 'الهامش قبل', 'pct'), C('m1', 'الهامش بعد', 'pct')] : []), C('s', 'معتمد')]; showOutput('مقارنة الأسعار قبل وبعد', paper('مقارنة الأسعار قبل وبعد', metaGrid([['الطريقة', $('#pm-type').selectedOptions[0].text + ' ' + m.value], ['يبدأ', m.effective || today()], ['السبب', m.reason || '—'], ['الأصناف', rows.length]]) + table(cols, rows.map(r => ({ code: r.it.code, name: r.it.name, dept: r.it.dept, cost: num(r.it.cost), cur: r.cur, nw: r.nw, d: r.d, dp: r.dp, m0: r.m0, m1: r.m1, s: r.sel ? '✔' : '' }))), { kind: 'تقرير التسعير' }), { fileName: 'مقارنة-الأسعار' }); };
+    $('#pv-ok').onclick = async () => {
+      const ss = PB.rows.filter(r => r.sel && r.nw > 0); if (!ss.length) return toast('ما فيه أسعار محددة', 'err');
+      if (cost && m.guard && ss.some(r => marginOf(r.nw, r.it.cost) < minMargin())) return toast('فيه أسعار تحت الحد الأدنى للهامش — ألغِ تحديدها أو أوقف حماية الهامش', 'err');
+      if (!(await confirmBox(`اعتماد ${ss.length} سعر جديد${m.effective > today() ? ' يبدأ ' + m.effective : ' من اليوم'}؟`))) return;
+      let ap = me(); if (!['owner', 'gm'].includes(ap.role)) { ap = await managerPin('اعتماد تعديل الأسعار', u => ['owner', 'gm'].includes(u.role)); if (!ap) return; }
+      const b = { id: uid(), no: nextNo('PRC', 4), at: new Date().toISOString(), by: me().name, approvedBy: ap.name, effective: m.effective || today(), target: m.target, showOld: m.showOld, reason: m.reason || '', method: $('#pm-type').selectedOptions[0].text + ' ' + m.value, status: 'scheduled', rows: ss.map(r => ({ itemId: r.it.id, code: r.it.code, name: r.it.name, old: r.cur, new: r2(r.nw), cost: num(r.it.cost) })) };
+      S.priceBatches.push(b); logAct('اعتماد تعديل أسعار', b.no + ' — ' + ss.length + ' صنف');
+      if (b.effective <= today()) applyBatch(b);
+      commit(); PB.rows = null;
+      if (b.status === 'applied' && m.target === 'base' && await confirmBox(`تم تطبيق ${ss.length} سعر (${b.no}).\nتطبع بطاقات الأسعار الجديدة الحين؟`, 'طباعة البطاقات')) return openLabels('price', ss.map(r => ({ item: r.it, qty: 1 })));
+      toast(b.status === 'applied' ? 'تم تطبيق الأسعار ' + b.no : 'تمت الجدولة ' + b.no + ' — تُطبّق ' + b.effective, 'ok'); go('#/pricing?t=batches');
+    };
+  }
+  drawPrev();
+}
+/* ===== 2) العروض والتخفيضات ===== */
+function pPromos(box) {
+  const ST = { on: ['ساري', 'ok'], soon: ['قادم', 'info'], ended: ['منتهي', 'muted'], off: ['موقوف', 'muted'] };
+  const rows = S.promos.slice().reverse();
+  const scopeTxt = p => { const s = p.scope || {}; return [s.depts && s.depts.length ? s.depts.join('، ') : '', s.codes ? 'أرقام ' + s.codes : '', s.widths && s.widths.length ? 'عرض ' + s.widths.join('/') : '', s.sizes && s.sizes.length ? 'مقاس ' + s.sizes.join('/') : ''].filter(Boolean).join(' · ') || 'كل الأصناف'; };
+  const valTxt = p => p.type === 'pct' || p.type === 'qty' || p.type === 'leftover' || p.type === 'stale' ? (p.type === 'amount' ? money(p.value) : p.value + '%') + (p.type === 'qty' ? ' من ' + p.minQty : p.type === 'leftover' ? ' للرول ≤ ' + p.leftoverM + ' م' : p.type === 'stale' ? ' للراكد ' + p.staleDays + ' يوم' : '') : p.type === 'amount' ? money(p.value) + ' خصم' : p.type === 'fixed' ? money(p.value) : p.type === 'gift' ? `كل ${p.buyQty} ← ${p.giftQty} ${(item(p.giftItemId) || {}).name || ''}` : '';
+  box.innerHTML = `<div class="toolbar"><button class="btn primary" id="pr-new">+ عرض جديد</button><span class="muted small">العرض يتطبق تلقائياً في نقطة البيع والفواتير وعروض الأسعار، وتطلع البطاقة بسعر العرض والسعر القديم مشطوب.</span></div>
+    <div class="card">${table([{ k: 'no', t: 'الرقم' }, { k: 'name', t: 'العرض' }, { k: 'type', t: 'النوع', v: p => PROMO_T[p.type] }, { k: 'val', t: 'القيمة', v: valTxt }, { k: 'sc', t: 'النطاق', v: scopeTxt }, { k: 'n', t: 'أصناف', f: 'num', v: p => S.items.filter(i => inScope(p.scope, i)).length }, { k: 'from', t: 'من' }, { k: 'to', t: 'إلى' }, { k: 'b', t: 'الفروع', v: p => p.branches && p.branches.length ? p.branches.map(branchName).join('، ') : 'كل الفروع' }, { k: 'st', t: 'الحالة', f: 'html', v: p => badge(...ST[promoState(p)]) }], rows, { onRow: 1, empty: 'لا توجد عروض' })}</div>`;
+  bindRows(box, rows, p => promoModal(p));
+  $('#pr-new').onclick = () => promoModal();
+}
+async function promoModal(p) {
+  const isNew = !p; p = p ? JSON.parse(JSON.stringify(p)) : { id: uid(), type: 'pct', value: 10, from: today(), to: addDays(today(), 14), active: true, branches: [], scope: { depts: [], widths: [], sizes: [] } };
+  p.scope = p.scope || {}; ['depts', 'widths', 'sizes'].forEach(k => p.scope[k] = p.scope[k] || []);
+  const body = () => `<div class="form-grid">${fld('اسم العرض', `<input id="pp-name" value="${esc(p.name || '')}" placeholder="مثال: تخفيضات الصيف">`)}${fld('النوع', `<select id="pp-type">${Object.entries(PROMO_T).map(([k, t]) => opt(k, t, p.type)).join('')}</select>`)}
+    ${p.type !== 'gift' ? fld(p.type === 'amount' ? 'مبلغ الخصم (ر.س)' : p.type === 'fixed' ? 'سعر العرض (ر.س)' : 'نسبة الخصم %', `<input id="pp-val" type="number" step="0.01" value="${esc(p.value ?? '')}">`) : ''}
+    ${p.type === 'qty' ? fld('الحد الأدنى للكمية في السطر', `<input id="pp-minq" type="number" step="0.01" value="${esc(p.minQty ?? 50)}">`) : ''}
+    ${p.type === 'leftover' ? fld('الرول المتبقي منه أقل من أو يساوي (م)', `<input id="pp-left" type="number" step="0.1" value="${esc(p.leftoverM ?? 6)}">`) : ''}
+    ${p.type === 'stale' ? fld('لم يُبع منذ (يوم)', `<input id="pp-stale" type="number" value="${esc(p.staleDays ?? 180)}">`) : ''}
+    ${p.type === 'gift' ? `${fld('كل كمية مشتراة', `<input id="pp-buy" type="number" step="0.01" value="${esc(p.buyQty ?? 20)}">`)}${fld('الهدية (صنف)', `<select id="pp-gift">${S.items.map(i => opt(i.id, i.code + ' ' + i.name, p.giftItemId)).join('')}</select>`)}${fld('كمية الهدية', `<input id="pp-gq" type="number" step="0.01" value="${esc(p.giftQty ?? 1)}">`)}` : ''}
+    ${fld('من تاريخ', `<input id="pp-from" type="date" value="${esc(p.from || '')}">`)}${fld('إلى تاريخ', `<input id="pp-to" type="date" value="${esc(p.to || '')}">`)}
+    ${fld('ساري', `<label class="chk"><input type="checkbox" id="pp-act" ${p.active ? 'checked' : ''}> مفعّل</label>`, 'chk')}${fld('العملاء', `<label class="chk"><input type="checkbox" id="pp-retail" ${p.retailOnly ? 'checked' : ''}> لعملاء القطاعي فقط (لا يُجمع مع قوائم الأسعار الخاصة)</label>`, 'chk')}</div>
+    <h4>الفروع <small class="muted">(بدون تحديد = كل الفروع)</small></h4><div class="chips">${S.branches.map(b => `<button type="button" class="chip ${p.branches.includes(b.id) ? 'on' : ''}" data-pb="${b.id}">${esc(b.name)}</button>`).join('')}</div>
+    <h4>النطاق <small class="muted">(بدون تحديد = كل الأصناف)</small></h4>
+    <div class="pf-row"><b>النوع</b><div class="chips">${DEPTS.map(d => `<button type="button" class="chip ${p.scope.depts.includes(d) ? 'on' : ''}" data-ps="depts" data-v="${esc(d)}">${esc(d)}</button>`).join('')}</div></div>
+    <div class="pf-row"><b>العرض</b><div class="chips">${distinct(i => num(i.width)).map(String).map(w => `<button type="button" class="chip ${p.scope.widths.includes(w) ? 'on' : ''}" data-ps="widths" data-v="${w}">${w} م</button>`).join('')}</div></div>
+    ${distinct(i => i.size).length ? `<div class="pf-row"><b>المقاس</b><div class="chips">${distinct(i => i.size).map(w => `<button type="button" class="chip ${p.scope.sizes.includes(w) ? 'on' : ''}" data-ps="sizes" data-v="${esc(w)}">${esc(w)}</button>`).join('')}</div></div>` : ''}
+    <div class="form-grid">${fld('أرقام الأصناف (مثال: 1001-1010, 2003)', `<input id="pp-codes" dir="ltr" value="${esc(p.scope.codes || '')}">`)}${fld('ملاحظة', `<input id="pp-note" value="${esc(p.note || '')}">`)}</div>
+    <p class="muted small" id="pp-n"></p>`;
+  return modal(isNew ? 'عرض جديد' : 'العرض ' + p.no, body(), {
+    wide: true,
+    onOpen: ov => {
+      const rd = () => { p.name = $('#pp-name', ov).value.trim(); p.type = $('#pp-type', ov).value; const g = id => $(id, ov); if (g('#pp-val')) p.value = num(g('#pp-val').value); if (g('#pp-minq')) p.minQty = num(g('#pp-minq').value); if (g('#pp-left')) p.leftoverM = num(g('#pp-left').value); if (g('#pp-stale')) p.staleDays = num(g('#pp-stale').value); if (g('#pp-buy')) { p.buyQty = num(g('#pp-buy').value); p.giftItemId = g('#pp-gift').value; p.giftQty = num(g('#pp-gq').value); } p.from = g('#pp-from').value; p.to = g('#pp-to').value; p.active = g('#pp-act').checked; p.retailOnly = g('#pp-retail').checked; p.scope.codes = g('#pp-codes').value.trim(); p.note = g('#pp-note').value.trim(); };
+      const wire = () => {
+        $('#pp-type', ov).onchange = () => { rd(); $('.modal-b', ov).innerHTML = body(); wire(); };
+        $$('[data-pb]', ov).forEach(b => b.onclick = () => { const i = p.branches.indexOf(b.dataset.pb); if (i >= 0) p.branches.splice(i, 1); else p.branches.push(b.dataset.pb); b.classList.toggle('on'); });
+        $$('[data-ps]', ov).forEach(b => b.onclick = () => { const a = p.scope[b.dataset.ps], i = a.indexOf(b.dataset.v); if (i >= 0) a.splice(i, 1); else a.push(b.dataset.v); b.classList.toggle('on'); cnt(); });
+        $('#pp-codes', ov).oninput = () => { p.scope.codes = $('#pp-codes', ov).value.trim(); cnt(); };
+        cnt();
+      };
+      const cnt = () => { const xs = S.items.filter(i => inScope(p.scope, i)); $('#pp-n', ov).textContent = `يشمل ${xs.length} صنف${xs.length && xs.length <= 6 ? ': ' + xs.map(i => i.name).join('، ') : ''}`; };
+      ov._rd = rd; wire();
+    },
+    actions: [{ label: 'حفظ', cls: 'primary', onClick: ov => {
+      ov._rd(); if (!p.name) throw new Error('اكتب اسم العرض'); if (p.from && p.to && p.to < p.from) throw new Error('تاريخ النهاية قبل البداية');
+      if (p.type !== 'gift' && !(num(p.value) > 0)) throw new Error('أدخل القيمة'); if (['pct', 'qty', 'leftover', 'stale'].includes(p.type) && p.value >= 100) throw new Error('النسبة لازم تكون أقل من 100%');
+      if (p.type === 'gift' && !(p.buyQty > 0 && p.giftQty > 0 && item(p.giftItemId))) throw new Error('أكمل بيانات الهدية');
+      if (canCost() && p.type !== 'gift') { const below = S.items.filter(i => inScope(p.scope, i) && isStock(i) && num(i.cost) > 0 && exVat(promoPrice(p, num(i.price))) < num(i.cost)); if (below.length && !confirm('تنبيه: سعر العرض تحت التكلفة لـ ' + below.length + ' صنف (' + below.slice(0, 3).map(i => i.name).join('، ') + '). حفظ؟')) return false; }
+      const ex = S.promos.find(x => x.id === p.id);
+      if (ex) Object.assign(ex, p); else { p.no = nextNo('PRM', 3); p.createdBy = me().name; p.createdAt = today(); S.promos.push(p); }
+      S.items.filter(i => inScope(p.scope, i)).forEach(i => i.priceChangedAt = new Date().toISOString());
+      logAct(ex ? 'تعديل عرض' : 'إضافة عرض', p.name); commit(); ROUTES.pricing(); return true;
+    } }, ...(isNew ? [] : [{ label: p.active ? 'إيقاف العرض' : 'تفعيل', onClick: () => { const ex = S.promos.find(x => x.id === p.id); ex.active = !ex.active; logAct('تغيير حالة عرض', ex.name); commit(); ROUTES.pricing(); return true; } }, { label: '🏷 بطاقات العرض', onClick: () => { openLabels('price', S.items.filter(i => inScope(p.scope, i) && i.active !== false && i.unit !== 'خدمة').map(i => ({ item: i, qty: 1 }))); return true; } }]), { label: 'إلغاء', value: null }]
+  });
+}
+/* ===== 3) قوائم الأسعار ===== */
+function pLists(box) {
+  const rows = S.priceLists;
+  box.innerHTML = `<div class="toolbar"><button class="btn primary" id="pl-new">+ قائمة أسعار</button><span class="muted small">اربط العميل بقائمة من بطاقة العميل، ويطلع له سعرها تلقائياً.</span></div>
+    <div class="card">${table([{ k: 'name', t: 'القائمة' }, { k: 'k', t: 'الطريقة', v: l => l.kind === 'pct' ? 'نسبة من سعر القطاعي: ' + (num(l.pct) > 0 ? '+' : '') + l.pct + '%' : 'أسعار محددة' }, { k: 'n', t: 'أسعار خاصة', f: 'num', v: l => Object.keys(l.prices || {}).length }, { k: 'c', t: 'العملاء', f: 'num', v: l => S.customers.filter(c => c.priceList === l.id).length }, { k: 'a', t: 'الحالة', f: 'html', v: l => badge(l.active === false ? 'موقوفة' : 'فعّالة', l.active === false ? 'muted' : 'ok') }], rows, { onRow: 1, empty: 'لا توجد قوائم — الكل على سعر القطاعي' })}</div><div id="pl-ed"></div>`;
+  bindRows(box, rows, l => listEditor(l));
+  $('#pl-new').onclick = async () => {
+    const r = await modal('قائمة أسعار جديدة', `<div class="form-grid">${fld('الاسم', '<input id="pn-n" placeholder="مثال: الجملة، المقاولين، المشاريع">')}${fld('الطريقة', `<select id="pn-k">${opt('pct', 'نسبة من سعر القطاعي')}${opt('fixed', 'أسعار محددة لكل صنف')}</select>`)}${fld('النسبة % (سالب = أرخص)', '<input id="pn-p" type="number" step="0.1" value="-10">')}</div>`, { actions: [{ label: 'إنشاء', cls: 'primary', onClick: ov => { const n = $('#pn-n', ov).value.trim(); if (!n) throw new Error('اكتب الاسم'); return { n, k: $('#pn-k', ov).value, p: num($('#pn-p', ov).value) }; } }, { label: 'إلغاء', value: null }] });
+    if (!r) return; const l = { id: uid(), name: r.n, kind: r.k, pct: r.p, prices: {}, active: true, round: '' }; S.priceLists.push(l); logAct('إنشاء قائمة أسعار', l.name); commit(); ROUTES.pricing(); listEditor(S.priceLists.find(x => x.id === l.id));
+  };
+}
+function listEditor(l) {
+  const ed = $('#pl-ed'), cost = canCost(); let q = '';
+  const draw = () => {
+    const xs = S.items.filter(i => i.active !== false && (!q || (i.code + ' ' + i.name + ' ' + i.dept).includes(q)));
+    ed.innerHTML = `<div class="card"><h3>القائمة: ${esc(l.name)}</h3><div class="form-grid">${fld('الاسم', `<input id="le-n" value="${esc(l.name)}">`)}${fld('الطريقة', `<select id="le-k">${opt('pct', 'نسبة من سعر القطاعي', l.kind)}${opt('fixed', 'أسعار محددة', l.kind)}</select>`)}${fld('النسبة %', `<input id="le-p" type="number" step="0.1" value="${esc(l.pct ?? 0)}">`)}${fld('التقريب', `<select id="le-r">${opt('', 'حسب الإعداد العام', l.round)}${Object.entries(ROUNDS).map(([k, t]) => opt(k, t, l.round)).join('')}</select>`)}${fld('الحالة', `<label class="chk"><input type="checkbox" id="le-a" ${l.active !== false ? 'checked' : ''}> فعّالة</label>`, 'chk')}</div>
+      <div class="toolbar"><input id="le-q" placeholder="بحث" value="${esc(q)}" style="max-width:240px"><button class="btn sm" id="le-x">⬇ Excel</button><label class="btn sm">⬆ رفع أسعار القائمة<input type="file" id="le-u" accept=".xlsx,.xls" hidden></label><button class="btn primary sm" id="le-s">حفظ</button><button class="btn sm danger" id="le-d">حذف القائمة</button></div>
+      <p class="muted small">اترك «سعر خاص» فاضي ليُحسب من النسبة. الأسعار شاملة الضريبة.</p>
+      <div class="tbl-wrap"><table class="tbl"><thead><tr><th>الرقم</th><th>الصنف</th><th>القطاعي</th>${cost ? '<th>التكلفة</th>' : ''}<th>المحسوب</th><th>سعر خاص</th>${cost ? '<th>الهامش</th>' : ''}</tr></thead><tbody>${xs.map(i => { const lp = listPriceOf(l, i); return `<tr><td>${esc(i.code)}</td><td>${esc(i.name)}</td><td class="n">${fmt(i.price)}</td>${cost ? `<td class="n">${fmt(i.cost)}</td>` : ''}<td class="n">${fmt(l.kind === 'pct' ? roundPrice(num(i.price) * (1 + num(l.pct) / 100), l.round || S.settings.priceRound) : num(i.price))}</td><td><input class="le-v" data-id="${i.id}" type="number" step="0.01" value="${esc((l.prices || {})[i.id] ?? '')}" style="width:92px"></td>${cost ? `<td class="n ${marginOf(lp, i.cost) < minMargin() ? 'bad' : ''}">${fmt(marginOf(lp, i.cost), 1)}%</td>` : ''}</tr>`; }).join('')}</tbody></table></div></div>`;
+    $('#le-q').onchange = e => { q = e.target.value.trim(); draw(); };
+    $$('.le-v', ed).forEach(el => el.onchange = () => { l.prices = l.prices || {}; const old = listPriceOf(l, item(el.dataset.id)); if (el.value === '') delete l.prices[el.dataset.id]; else l.prices[el.dataset.id] = r2(num(el.value)); priceHistAdd(item(el.dataset.id), old, listPriceOf(l, item(el.dataset.id)), 'تعديل قائمة', { list: l.name }); });
+    $('#le-s').onclick = () => { l.name = $('#le-n').value.trim() || l.name; l.kind = $('#le-k').value; l.pct = num($('#le-p').value); l.round = $('#le-r').value; l.active = $('#le-a').checked; logAct('تعديل قائمة أسعار', l.name); commit(); toast('حُفظت القائمة'); ROUTES.pricing(); listEditor(l); };
+    $('#le-d').onclick = async () => { if (S.customers.some(c => c.priceList === l.id)) return toast('القائمة مربوطة بعملاء — فك الربط أولاً', 'err'); if (!(await confirmBox('حذف القائمة ' + l.name + '؟'))) return; S.priceLists = S.priceLists.filter(x => x !== l); logAct('حذف قائمة أسعار', l.name); commit(); ROUTES.pricing(); };
+    $('#le-x').onclick = () => { const ws = XLSX.utils.aoa_to_sheet([['رقم الصنف', 'الاسم', 'القطاعي', 'سعر القائمة']].concat(S.items.filter(i => i.active !== false).map(i => [i.code, i.name, num(i.price), (l.prices || {})[i.id] ?? '']))); const wb = XLSX.utils.book_new(); wb.Workbook = { Views: [{ RTL: true }] }; XLSX.utils.book_append_sheet(wb, ws, 'القائمة'); XLSX.writeFile(wb, 'قائمة-' + l.name + '.xlsx'); };
+    $('#le-u').onchange = async e => { const f = e.target.files[0]; e.target.value = ''; if (!f) return; const wb = XLSX.read(await f.arrayBuffer(), { type: 'array' }); const rs = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { defval: '' }); let n = 0; l.prices = l.prices || {}; for (const r of rs) { const it = S.items.find(i => String(i.code) === String(r['رقم الصنف']).trim()); if (!it) continue; const v = r['سعر القائمة']; const old = listPriceOf(l, it); if (v === '' || v == null) delete l.prices[it.id]; else { l.prices[it.id] = r2(num(v)); n++; } priceHistAdd(it, old, listPriceOf(l, it), 'رفع Excel', { list: l.name }); } logAct('رفع أسعار قائمة', l.name + ' ' + n); commit(); toast(n + ' سعر خاص'); draw(); };
+  };
+  draw(); ed.scrollIntoView({ behavior: 'smooth' });
+}
+/* ===== 4) سجل الأسعار ===== */
+function histRows(F = {}) {
+  PX(); const cost = canCost();
+  return S.priceHist.filter(h => (!F.from || h.date >= F.from) && (!F.to || h.date <= F.to)).map(h => { const it = item(h.itemId) || {}; return { date: h.date, code: it.code, name: it.name, dept: it.dept, list: h.list || 'القطاعي', old: h.old, new: h.new, d: r2(h.new - h.old), dp: h.old ? r2((h.new - h.old) / h.old * 100) : 0, cost: h.cost, m0: marginOf(h.old, h.cost), m1: marginOf(h.new, h.cost), by: h.by, batch: h.batch || '', reason: h.reason || '', itemId: h.itemId, _c: cost }; }).sort(by(r => r.date, true));
+}
+function pHist(box) {
+  const cost = canCost(); let q = CUR.q.get('q') || '';
+  const rows = histRows({ from: CUR.q.get('from') || '', to: CUR.q.get('to') || '' }).filter(r => !q || (r.code + ' ' + r.name + ' ' + r.batch).includes(q));
+  const cols = [C('date', 'التاريخ'), C('code', 'الرقم'), C('name', 'الصنف'), C('list', 'القائمة'), C('old', 'قبل', 'money'), C('new', 'بعد', 'money'), C('d', 'الفرق', 'money'), C('dp', 'الفرق %', 'pct'), ...(cost ? [C('cost', 'التكلفة وقتها', 'money'), C('m0', 'الهامش قبل', 'pct'), C('m1', 'الهامش بعد', 'pct')] : []), C('by', 'بواسطة'), C('batch', 'الدفعة'), C('reason', 'السبب')];
+  box.innerHTML = `<div class="toolbar"><input id="ph-q" placeholder="بحث بالصنف أو رقم الدفعة" value="${esc(q)}" style="max-width:260px"><input type="date" id="ph-f" value="${esc(CUR.q.get('from') || '')}" style="max-width:160px"><input type="date" id="ph-t" value="${esc(CUR.q.get('to') || '')}" style="max-width:160px"><button class="btn" id="ph-o">طباعة / تصدير</button></div><div class="card">${table(cols, rows, { empty: 'لا توجد تغييرات أسعار مسجلة' })}</div>`;
+  const upd = () => go(`#/pricing?t=hist&q=${encodeURIComponent($('#ph-q').value)}&from=${$('#ph-f').value}&to=${$('#ph-t').value}`);
+  $('#ph-q').onchange = upd; $('#ph-f').onchange = upd; $('#ph-t').onchange = upd;
+  $('#ph-o').onclick = () => showOutput('سجل الأسعار', paper('سجل تغييرات الأسعار', table(cols, rows), { kind: 'تقرير التسعير' }), { fileName: 'سجل-الأسعار' });
+}
+/* ===== 5) دفعات التعديل ===== */
+function pBatches(box) {
+  const rows = S.priceBatches.slice().reverse();
+  const ST = { applied: ['مطبّق', 'ok'], scheduled: ['مجدول', 'warn'], cancelled: ['ملغي', 'muted'] };
+  box.innerHTML = `<div class="card">${table([{ k: 'no', t: 'الرقم' }, { k: 'at', t: 'الاعتماد', v: b => b.at.slice(0, 10) }, { k: 'effective', t: 'يبدأ' }, { k: 'target', t: 'على', v: b => b.target === 'base' ? 'القطاعي' : (S.priceLists.find(l => l.id === b.target) || {}).name || '—' }, { k: 'method', t: 'الطريقة' }, { k: 'n', t: 'الأصناف', f: 'num', v: b => b.rows.length }, { k: 'by', t: 'أعده' }, { k: 'approvedBy', t: 'اعتمده' }, { k: 'reason', t: 'السبب' }, { k: 's', t: 'الحالة', f: 'html', v: b => badge(...ST[b.status]) }], rows, { onRow: 1, empty: 'لا توجد دفعات' })}</div>`;
+  bindRows(box, rows, b => {
+    const cost = canCost(), cols = [C('code', 'الرقم'), C('name', 'الصنف'), ...(cost ? [C('cost', 'التكلفة', 'money')] : []), C('old', 'قبل', 'money'), C('new', 'بعد', 'money'), C('d', 'الفرق', 'money'), C('dp', 'الفرق %', 'pct'), ...(cost ? [C('m0', 'الهامش قبل', 'pct'), C('m1', 'الهامش بعد', 'pct')] : [])];
+    const rs = b.rows.map(r => ({ ...r, d: r2(r.new - r.old), dp: r.old ? r2((r.new - r.old) / r.old * 100) : 0, m0: marginOf(r.old, r.cost), m1: marginOf(r.new, r.cost) }));
+    const content = metaGrid([['الدفعة', b.no], ['يبدأ', b.effective], ['الطريقة', b.method], ['السبب', b.reason || '—'], ['أعده', b.by], ['اعتمده', b.approvedBy]]) + table(cols, rs);
+    modal('دفعة الأسعار ' + b.no, content, { wide: true, actions: [{ label: 'طباعة / تصدير', onClick: () => { showOutput('دفعة ' + b.no, paper('اعتماد تعديل الأسعار ' + b.no, content, { kind: 'تقرير التسعير', sig: ['أعده', 'المدير العام'] }), { fileName: 'دفعة-' + b.no }); return true; } }, ...(b.status === 'scheduled' ? [{ label: 'تطبيق الآن', cls: 'primary', onClick: () => { b.effective = today(); applyBatch(b); commit(); ROUTES.pricing(); return true; } }, { label: 'إلغاء الدفعة', cls: 'danger', onClick: () => { b.status = 'cancelled'; logAct('إلغاء دفعة أسعار', b.no); commit(); ROUTES.pricing(); return true; } }] : []), ...(b.status === 'applied' && b.target === 'base' ? [{ label: '🏷 بطاقات هذه الدفعة', onClick: () => { openLabels('price', b.rows.map(r => item(r.itemId)).filter(Boolean).map(it => ({ item: it, qty: 1 }))); return true; } }] : []), { label: 'إغلاق', value: null }] });
+  });
+}
+/* ===== 6) تنبيهات ===== */
+function pAlerts(box) {
+  const cost = canCost(), act = S.items.filter(i => i.active !== false && i.unit !== 'خدمة');
+  const groups = [['noprice', 'أصناف بدون سعر', act.filter(i => !(num(i.price) > 0))], ...(cost ? [['costup', 'التكلفة زادت والسعر ما تغيّر', act.filter(costUp)], ['low', 'هامش تحت الحد الأدنى (' + minMargin() + '%)', act.filter(i => num(i.price) > 0 && marginOf(i.price, i.cost) < minMargin())], ['target', 'هامش تحت المستهدف', act.filter(i => num(i.price) > 0 && marginOf(i.price, i.cost) < targetMargin(i))]] : []), ['cards', 'بطاقات سعر تحتاج طباعة', act.filter(i => i.priceChangedAt && (!i.labelPrintedAt || i.labelPrintedAt < i.priceChangedAt))]];
+  const soon = S.promos.filter(p => promoState(p) === 'on' && p.to && daysBetween(today(), p.to) <= 3);
+  box.innerHTML = kpis(groups.map(([k, t, xs]) => ({ t, v: xs.length, cls: xs.length ? 'warn' : 'ok' })).concat([{ t: 'عروض تنتهي خلال 3 أيام', v: soon.length, cls: soon.length ? 'warn' : '' }])) +
+    groups.filter(g => g[2].length).map(([k, t, xs]) => `<div class="card"><h3>${esc(t)} <small class="muted">${xs.length}</small></h3>${table([{ k: 'code', t: 'الرقم' }, { k: 'name', t: 'الصنف' }, { k: 'dept', t: 'القسم' }, { k: 'price', t: 'السعر', f: 'money' }, ...(cost ? [{ k: 'cost', t: 'التكلفة', f: 'money' }, { k: 'lastCost', t: 'آخر تكلفة شراء', f: 'money' }, { k: 'm', t: 'الهامش', f: 'pct', v: i => marginOf(i.price, i.cost) }] : [])], xs.slice(0, 50))}<div class="toolbar">${k === 'cards' ? `<a class="btn sm primary" href="#/labels?t=price&chg=1">🏷 طباعتها</a>` : `<a class="btn sm primary" href="#/pricing?t=bulk&flag=${k}">عدّل أسعارها</a>`}</div></div>`).join('') + (soon.length ? `<div class="card"><h3>عروض تنتهي قريباً</h3>${table([{ k: 'name', t: 'العرض' }, { k: 'to', t: 'ينتهي' }], soon)}</div>` : '');
+}
+/* ===== 7) إعدادات التسعير ===== */
+function pRules(box) {
+  const L = { ...DISC_DEF, ...(S.settings.discLimits || {}) }, roles = Object.keys(DISC_DEF);
+  box.innerHTML = `<div class="card"><h3>حدود الخصم لكل دور <small class="muted">المالك والمدير العام بدون حد · الخصم فوق الحد يحتاج رقم مدير</small></h3><div class="form-grid">${roles.map(r => fld((ROLES[r] || r) + ' %', `<input type="number" step="0.5" min="0" max="100" data-dl="${r}" value="${L[r]}">`)).join('')}</div>
+    <h3>التسعير</h3><div class="form-grid">${fld('التقريب الافتراضي', `<select id="pr-r">${Object.entries(ROUNDS).map(([k, t]) => opt(k, t, S.settings.priceRound || '1')).join('')}</select>`)}${fld('الحد الأدنى للهامش % (حماية)', `<input id="pr-mm" type="number" step="0.5" value="${minMargin()}">`)}${fld('الهامش المستهدف % (للتقارير)', `<input id="pr-tm" type="number" step="0.5" value="${num(S.settings.targetMargin || 35)}">`)}</div>
+    <div class="toolbar"><button class="btn primary" id="pr-s">حفظ</button></div></div>`;
+  $('#pr-s').onclick = () => { const dl = {}; $$('[data-dl]', box).forEach(i => dl[i.dataset.dl] = Math.min(100, Math.max(0, num(i.value)))); S.settings.discLimits = dl; S.settings.priceRound = $('#pr-r').value; S.settings.minMargin = num($('#pr-mm').value); S.settings.targetMargin = num($('#pr-tm').value); logAct('تعديل إعدادات التسعير'); commit(); toast('حُفظت إعدادات التسعير'); };
+}
+/* ---------- جدولة: تطبيق الدفعات المستحقة عند فتح الرئيسية ونقطة البيع ---------- */
+['home', 'pos'].forEach(k => { const f = ROUTES[k]; if (f) ROUTES[k] = (...a) => { try { PX(); applyDueBatches(); } catch (e) { console.warn(e); } return f(...a); }; });
+
+/* ===================== تقارير التسعير والعروض ===================== */
+RCODE['التسعير والعروض'] = 'Q'; RICON['التسعير والعروض'] = '🏷';
+R('q-pricecmp', 'التسعير والعروض', 'مقارنة الأسعار قبل وبعد', F => { const rows = histRows(F); return { kpis: [{ t: 'تغييرات', v: rows.length }, { t: 'زيادة', v: rows.filter(r => r.d > 0).length }, { t: 'تخفيض', v: rows.filter(r => r.d < 0).length }, { t: 'متوسط التغير', v: pct(rows.length ? sum(rows, 'dp') / rows.length : 0) }], cols: [C('date', 'التاريخ'), C('code', 'الرقم'), C('name', 'الصنف'), C('list', 'القائمة'), C('old', 'قبل', 'money'), C('new', 'بعد', 'money'), C('d', 'الفرق', 'money'), C('dp', 'الفرق %', 'pct'), C('cost', 'التكلفة وقتها', 'money'), C('m0', 'الهامش قبل', 'pct'), C('m1', 'الهامش بعد', 'pct'), C('by', 'بواسطة'), C('batch', 'الدفعة')], rows, note: 'الأسعار شاملة الضريبة، والهامش = (السعر قبل الضريبة − التكلفة) ÷ السعر قبل الضريبة.' }; }, { cost: 1 });
+R('q-margin', 'التسعير والعروض', 'هامش الأصناف مقابل المستهدف', F => { const rows = S.items.filter(i => i.active !== false && isStock(i) && (!F.dept || i.dept === F.dept)).map(i => { const m = marginOf(i.price, i.cost), t = targetMargin(i); return { code: i.code, name: i.name, dept: i.dept, price: num(i.price), net: r2(exVat(i.price)), cost: num(i.cost), m, t, gap: r2(m - t), need: r2(roundPrice(priceFromMargin(i.cost, t))) }; }).sort(by(r => r.gap)); return { kpis: [{ t: 'تحت المستهدف', v: rows.filter(r => r.gap < 0).length, cls: 'warn' }, { t: 'تحت الحد الأدنى', v: rows.filter(r => r.m < minMargin()).length, cls: 'bad' }, { t: 'متوسط الهامش', v: pct(rows.length ? sum(rows, 'm') / rows.length : 0) }], cols: [C('code', 'الرقم'), C('name', 'الصنف'), C('dept', 'القسم'), C('price', 'السعر', 'money'), C('net', 'قبل الضريبة', 'money'), C('cost', 'التكلفة', 'money'), C('m', 'الهامش', 'pct'), C('t', 'المستهدف', 'pct'), C('gap', 'الفجوة', 'pct'), C('need', 'السعر المطلوب للمستهدف', 'money')], rows, note: 'السعر المطلوب = التكلفة ÷ (1 − الهامش المستهدف) × (1 + الضريبة) مقرّباً.' }; }, { cost: 1, f: ['dept'] });
+R('q-costup', 'التسعير والعروض', 'أصناف زادت تكلفتها ولم يتغير سعرها', F => { const rows = S.items.filter(costUp).map(i => ({ code: i.code, name: i.name, price: num(i.price), was: num(i.priceCost) || num(i.cost), cost: num(i.cost), last: num(i.lastCost), up: r2(((num(i.cost) || 0) / (num(i.priceCost) || num(i.cost) || 1) - 1) * 100), m: marginOf(i.price, i.cost), chg: (i.priceChangedAt || '').slice(0, 10) })); return { cols: [C('code', 'الرقم'), C('name', 'الصنف'), C('price', 'السعر', 'money'), C('was', 'التكلفة عند آخر تسعير', 'money'), C('cost', 'التكلفة الحالية', 'money'), C('last', 'آخر شراء', 'money'), C('up', 'زيادة التكلفة', 'pct'), C('m', 'الهامش الحالي', 'pct'), C('chg', 'آخر تعديل سعر')], rows, note: 'من «إدارة الأسعار ← التنبيهات» تقدر تعدل أسعارها دفعة واحدة.' }; }, { cost: 1 });
+function discLines(F) { const out = []; for (const d of docsOf('inv', d => live(d) && inP(d.date, F) && inB(d.branch, F))) for (const l of d.lines) { const g = lineGross(l), ds = lineDisc(l); if (!(ds > 0)) continue; const promo = l.promoId ? S.promos.find(p => p.id === l.promoId) : null; const pd = r2(g * Math.min(num(l.promoDisc), num(l.disc)) / 100); out.push({ d, l, it: item(l.itemId) || {}, g, ds, promoD: pd, manD: r2(ds - pd), promo, seller: d.seller || d.createdBy, gift: !!l.gift }); } return out; }
+R('q-disc-seller', 'التسعير والعروض', 'الخصومات حسب البائع والفرع', F => { const m = {}; for (const x of discLines(F)) { const k = (x.seller || '') + '|' + x.d.branch; const o = m[k] || (m[k] = { s: userName(x.seller) || x.seller || '—', b: branchName(x.d.branch), n: 0, g: 0, pr: 0, mn: 0, t: 0 }); o.n++; o.g = r2(o.g + x.g); o.pr = r2(o.pr + x.promoD); o.mn = r2(o.mn + x.manD); o.t = r2(o.t + x.ds); } const rows = Object.values(m).map(r => ({ ...r, rate: r.g ? r2(r.t / r.g * 100) : 0 })).sort(by(r => r.t, true)); return { cols: [C('s', 'البائع'), C('b', 'الفرع'), C('n', 'السطور', 'num'), C('g', 'قبل الخصم', 'money'), C('pr', 'خصم العروض', 'money'), C('mn', 'خصم يدوي', 'money'), C('t', 'إجمالي الخصم', 'money'), C('rate', 'النسبة', 'pct')], rows, total: totals(rows, ['n', 'g', 'pr', 'mn', 't']), note: 'الخصم اليدوي = ما زاد عن خصم العرض التلقائي.' }; });
+R('q-promo-effect', 'التسعير والعروض', 'أثر العروض على المبيعات والربح', F => { const rows = S.promos.filter(p => p.from).map(p => { const to = p.to && p.to < today() ? p.to : today(), n = Math.max(1, daysBetween(p.from, to) + 1), pf = addDays(p.from, -n), pt = addDays(p.from, -1); const sv = (a, b) => { let q = 0, v = 0, c = 0, ds = 0; for (const d of docsOf('inv', d => live(d) && d.date >= a && d.date <= b && (!p.branches || !p.branches.length || p.branches.includes(d.branch)))) for (const l of d.lines) { const it = item(l.itemId); if (!it || !inScope(p.scope, it)) continue; q += num(l.qty); v += exVat(lineTotal(l)); c += num(l.qty) * num(it.cost); if (l.promoId === p.id) ds += lineDisc(l); } return { q: r3(q), v: r2(v), gp: r2(v - c), ds: r2(ds) }; }; const a = sv(pf, pt), b = sv(p.from, to); return { name: p.name, type: PROMO_T[p.type], per: p.from + ' ← ' + to, q0: a.q, q1: b.q, v0: a.v, v1: b.v, ch: a.v ? r2((b.v - a.v) / a.v * 100) : 0, g0: a.gp, g1: b.gp, ds: b.ds }; }); return { cols: [C('name', 'العرض'), C('type', 'النوع'), C('per', 'الفترة'), C('q0', 'الكمية قبل', 'num'), C('q1', 'الكمية أثناء', 'num'), C('v0', 'المبيعات قبل', 'money'), C('v1', 'المبيعات أثناء', 'money'), C('ch', 'التغير', 'pct'), C('g0', 'مجمل الربح قبل', 'money'), C('g1', 'مجمل الربح أثناء', 'money'), C('ds', 'الخصم الممنوح', 'money')], rows, note: 'المقارنة مع فترة مساوية قبل بداية العرض، لأصناف نطاق العرض وفروعه، بالمبيعات قبل الضريبة.' }; }, { cost: 1 });
+R('q-belowmargin', 'التسعير والعروض', 'مبيعات تحت الهامش المستهدف', F => { const rows = []; for (const d of docsOf('inv', d => live(d) && inP(d.date, F) && inB(d.branch, F))) for (const l of d.lines) { const it = item(l.itemId); if (!it || !isStock(it) || l.gift || !num(l.qty)) continue; const u = exVat(lineTotal(l) / num(l.qty)), m = u ? r2((u - num(it.cost)) / u * 100) : -100; if (m < targetMargin(it)) rows.push({ no: d.no, date: d.date, code: it.code, name: it.name, qty: num(l.qty), u: r2(u), cost: num(it.cost), m, disc: num(l.disc), by: d.discApprovedBy || d.belowCostBy || '' }); } rows.sort(by(r => r.m)); return { kpis: [{ t: 'سطور', v: rows.length }, { t: 'تحت التكلفة', v: rows.filter(r => r.m < 0).length, cls: rows.some(r => r.m < 0) ? 'bad' : '' }], cols: [C('date', 'التاريخ'), C('no', 'الفاتورة'), C('code', 'الرقم'), C('name', 'الصنف'), C('qty', 'الكمية', 'num'), C('u', 'سعر الوحدة قبل الضريبة', 'money'), C('cost', 'التكلفة', 'money'), C('m', 'الهامش', 'pct'), C('disc', 'الخصم %', 'num'), C('by', 'اعتمد')], rows, note: '' }; }, { cost: 1 });
+R('q-pricelist', 'التسعير والعروض', 'قائمة الأسعار الحالية (للطباعة للعملاء)', F => { PX(); const pl = F.list ? S.priceLists.find(l => l.id === F.list) : null; const rows = S.items.filter(i => i.active !== false && i.unit !== 'خدمة' && (!F.dept || i.dept === F.dept)).map(i => { const pf = priceFor(i, { branch: F.b || defaultBranch(), customerId: '' }); const base = pl ? listPriceOf(pl, i) : num(i.price); return { code: i.code, name: i.name, dept: i.dept, w: num(i.width) ? i.width + ' م' : (i.size || ''), unit: i.unit, price: base, promo: pf.promo && !pl ? pf.price : '', pn: pf.promo && !pl ? pf.promo.name : '' }; }).sort(by(r => r.dept + r.code)); return { cols: [C('code', 'الرقم'), C('name', 'الصنف'), C('dept', 'القسم'), C('w', 'العرض/المقاس'), C('unit', 'الوحدة'), C('price', pl ? 'سعر ' + pl.name : 'السعر', 'money'), C('promo', 'سعر العرض', 'money'), C('pn', 'العرض')], rows, note: 'الأسعار شاملة ضريبة القيمة المضافة.' }; }, { f: ['dept', 'list'] });
+R('q-batches', 'التسعير والعروض', 'سجل اعتمادات تعديل الأسعار', F => { PX(); const rows = S.priceBatches.filter(b => inP(b.at.slice(0, 10), F)).map(b => ({ no: b.no, at: b.at.slice(0, 10), eff: b.effective, n: b.rows.length, up: b.rows.filter(r => r.new > r.old).length, dn: b.rows.filter(r => r.new < r.old).length, avg: b.rows.length ? r2(sum(b.rows, r => r.old ? (r.new - r.old) / r.old * 100 : 0) / b.rows.length) : 0, by: b.by, ap: b.approvedBy, st: { applied: 'مطبّق', scheduled: 'مجدول', cancelled: 'ملغي' }[b.status], reason: b.reason })); return { cols: [C('no', 'الدفعة'), C('at', 'الاعتماد'), C('eff', 'يبدأ'), C('n', 'الأصناف', 'num'), C('up', 'زيادة', 'num'), C('dn', 'تخفيض', 'num'), C('avg', 'متوسط التغير', 'pct'), C('by', 'أعده'), C('ap', 'اعتمده'), C('st', 'الحالة'), C('reason', 'السبب')], rows, note: '' }; });
+R('q-promos', 'التسعير والعروض', 'العروض والتخفيضات (سارية وقادمة ومنتهية)', F => { PX(); const rows = S.promos.map(p => { const n = discLines({ ...F, from: p.from, to: p.to || today() }).filter(x => x.promo === p); return { no: p.no, name: p.name, type: PROMO_T[p.type], from: p.from, to: p.to, st: { on: 'ساري', soon: 'قادم', ended: 'منتهي', off: 'موقوف' }[promoState(p)], items: S.items.filter(i => inScope(p.scope, i)).length, lines: n.length, ds: r2(sum(n, 'promoD')) }; }); return { cols: [C('no', 'الرقم'), C('name', 'العرض'), C('type', 'النوع'), C('from', 'من'), C('to', 'إلى'), C('st', 'الحالة'), C('items', 'الأصناف', 'num'), C('lines', 'سطور البيع', 'num'), C('ds', 'الخصم الممنوح', 'money')], rows, total: totals(rows, ['lines', 'ds']), note: '' }; });
 
 </script>
 </body>

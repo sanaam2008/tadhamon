@@ -255,3 +255,17 @@ a.hb:hover .hb-k{color:var(--g)}
 }
 .paper.landscape{width:1123px;max-width:100%}
 .viewer select.ori,select.ori{width:auto;min-height:30px;padding:3px 8px;font-size:13px}
+/* ===== الأسعار والعروض ===== */
+.lb-sec{border:1px solid var(--line,#e5e7eb);border-radius:10px;padding:8px 12px;margin:8px 0;background:var(--card,#fff)}
+.lb-sec>summary{cursor:pointer;font-weight:700;padding:4px 0}
+.pf-row{display:flex;gap:10px;align-items:flex-start;margin:6px 0;flex-wrap:wrap}
+.pf-row>b{min-width:90px;padding-top:6px;font-size:.9em}
+.pf-row .chips{flex:1}
+table.pcmp th.srt{cursor:pointer;user-select:none;white-space:nowrap}
+table.pcmp th.srt:hover{text-decoration:underline}
+tr.badrow td{background:#fee2e2}
+tr.flagrow td{background:#fef3c7}
+td.okc{color:#07740b;font-weight:700}
+td.bad{color:#b91c1c;font-weight:700}
+@media (prefers-color-scheme:dark){tr.badrow td{background:#4c1d1d}tr.flagrow td{background:#3f3415}}
+@media (max-width:640px){.pf-row>b{min-width:100%;padding-top:0}table.pcmp input.pv-n{width:74px!important}}

@@ -151,6 +151,7 @@ function editDoc(type, W) {
     const qa = $('#quick-cust'); if (qa) qa.onclick = async () => { const c = await customerModal(); if (c) { W.partner = c.id; $('#hdr').innerHTML = headerFields(type, W); bindHeader(); } };
   };
   const renderLines = () => {
+    if (sale && type !== 'sret' && typeof applyPricing === 'function') applyPricing(W);
     const out = STOCK_OUT.includes(type), rin = ROLL_IN.includes(type), price = !['trf', 'adj', 'dn'].includes(type);
     const cols = ['رقم الصنف', 'الصنف', 'المقاس'];
     if (out) cols.push('الرول'); if (rin) cols.push('أطوال الرولات');
@@ -219,9 +220,7 @@ function editDoc(type, W) {
         if (type !== 'adj' && W.lines.some(l => num(l.qty) < 0)) throw new Error('الكمية لازم تكون موجبة');
       }
       if (sale && type !== 'sret') {
-        const t = docTotals(W), maxD = S.settings.maxDiscount;
-        const over = W.lines.some(l => num(l.disc) > maxD) || (t.sub && num(W.discount) / t.sub * 100 > maxD);
-        if (over && !W.discApprovedBy) { const u = await managerPin('خصم يتجاوز الحد المسموح (' + maxD + '%)'); if (!u) return; W.discApprovedBy = u.name; }
+        applyPricing(W); if (!(await pricingGuard(W))) return;
       }
       if (STOCK_OUT.includes(type) && type !== 'adj') {
         const lines = type === 'inv' ? W.lines.filter(l => !l.src) : W.lines;
@@ -279,7 +278,7 @@ async function customerModal(c) {
   const isNew = !c; c = c || { id: uid(), terms: 0, limit: 0, active: true, createdAt: today() };
   return modal(isNew ? 'عميل جديد' : 'تعديل عميل', `<div class="form-grid">${fld('الاسم', `<input name="name" value="${esc(c.name || '')}">`)}${fld('الجوال', `<input name="phone" value="${esc(c.phone || '')}" inputmode="tel">`)}
     ${fld('الرقم الضريبي', `<input name="vatNo" value="${esc(c.vatNo || '')}">`)}${fld('شروط الدفع (أيام)', `<input type="number" name="terms" value="${esc(c.terms)}">`)}
-    ${fld('حد الائتمان (ر.س)', `<input type="number" name="limit" value="${esc(c.limit)}">`)}${fld('العنوان', `<input name="address" value="${esc(c.address || '')}">`)}${fld('المدينة', `<input name="city" value="${esc(c.city || '')}">`)}</div>`, {
+    ${fld('حد الائتمان (ر.س)', `<input type="number" name="limit" value="${esc(c.limit)}">`)}${fld('العنوان', `<input name="address" value="${esc(c.address || '')}">`)}${fld('المدينة', `<input name="city" value="${esc(c.city || '')}">`)}${fld('قائمة الأسعار', `<select name="priceList">${opt('', 'القطاعي (السعر الأساسي)', c.priceList || '')}${(S.priceLists || []).filter(l => l.active !== false || l.id === c.priceList).map(l => opt(l.id, l.name, c.priceList || '')).join('')}</select>`)}</div>`, {
     actions: [{ label: 'حفظ', cls: 'primary', onClick: ov => { const f = readForm(ov); if (!f.name.trim()) throw new Error('الاسم مطلوب'); Object.assign(c, f, { terms: num(f.terms), limit: num(f.limit) }); if (isNew) { c.no = nextNo('C', 4); S.customers.push(c); } logAct(isNew ? 'إضافة عميل' : 'تعديل عميل', c.name); commit(); return c; } }, { label: 'إلغاء', value: null }]
   });
 }

@@ -2,7 +2,7 @@
    التقارير (127 تقرير) — فلتر الفترة والفرع + مؤشرات + سطر إجمالي + ملاحظة الحساب
    ===================================================================== */
 const REPORTS = [];
-const RCATS = ['المبيعات', 'المشتريات', 'المخزون', 'نقطة البيع', 'المحاسبة', 'الموارد البشرية', 'المشاريع والتركيب', 'العملاء المحتملون', 'النماذج', 'لوحة المدير العام'];
+const RCATS = ['المبيعات', 'المشتريات', 'المخزون', 'نقطة البيع', 'المحاسبة', 'الموارد البشرية', 'المشاريع والتركيب', 'العملاء المحتملون', 'التسعير والعروض', 'النماذج', 'لوحة المدير العام'];
 function R(id, cat, t, run, o = {}) { REPORTS.push({ id, cat, t, run, cost: !!o.cost, f: o.f || [], asOf: !!o.asOf }); }
 const inP = (d, F) => (!F.from || d >= F.from) && (!F.to || d <= F.to);
 const inB = (b, F) => !F.b || b === F.b;
@@ -299,7 +299,7 @@ route('reports', () => {
   const rep = reps.find(r => r.id === CUR.q.get('r')) || reps[0];
   setTitle(rep.t);
   const q = CUR.q, m0 = monthOf(today()) + '-01';
-  const F = { from: q.get('from') ?? (rep.asOf ? '' : m0), to: q.get('to') || today(), b: q.get('b') || '', item: q.get('item') || '', account: q.get('account') || '', customer: q.get('customer') || '', supplier: q.get('supplier') || '', month: q.get('month') || monthOf(today()), year: q.get('year') || yearOf(today()), days: q.get('days') || '' };
+  const F = { from: q.get('from') ?? (rep.asOf ? '' : m0), to: q.get('to') || today(), b: q.get('b') || '', item: q.get('item') || '', account: q.get('account') || '', customer: q.get('customer') || '', supplier: q.get('supplier') || '', month: q.get('month') || monthOf(today()), year: q.get('year') || yearOf(today()), days: q.get('days') || '', dept: q.get('dept') || '', list: q.get('list') || '' };
   if (F.customer || F.account || F.supplier) F.from = q.get('from') || '';
   const extra = rep.f.map(k => ({
     item: fld('الصنف', `<select name="item">${opt('', '— اختر —', F.item)}${S.items.map(i => opt(i.id, i.code + ' ' + i.name, F.item)).join('')}</select>`),
@@ -307,6 +307,8 @@ route('reports', () => {
     customer: fld('العميل', `<select name="customer">${opt('', '— اختر —', F.customer)}${custOptions(F.customer)}</select>`),
     supplier: fld('المورد', `<select name="supplier">${opt('', '— اختر —', F.supplier)}${suppOptions(F.supplier)}</select>`),
     month: fld('الشهر', `<input type="month" name="month" value="${F.month}">`), year: fld('السنة', `<input type="number" name="year" value="${F.year}">`),
+    dept: fld('القسم', `<select name="dept">${opt('', 'الكل', F.dept)}${DEPTS.map(d => opt(d, d, F.dept)).join('')}</select>`),
+    list: fld('قائمة الأسعار', `<select name="list">${opt('', 'القطاعي', F.list)}${(S.priceLists || []).map(l => opt(l.id, l.name, F.list)).join('')}</select>`),
     days: fld('أيام الركود', `<input type="number" name="days" value="${F.days || S.settings.staleDays}">`)
   }[k])).join('');
   let out;

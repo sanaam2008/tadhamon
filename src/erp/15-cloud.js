@@ -4,7 +4,7 @@
    • الحفظ ذرّي على السيرفر مع فحص الرولات والمخزون ومنع تكرار الترقيم
    • التحديث اللحظي بين الفروع (Realtime) + العمل بدون اتصال ثم الرفع تلقائياً
    ===================================================================== */
-const CLOUD_COLLS = ['branches', 'users', 'accounts', 'items', 'rolls', 'customers', 'suppliers', 'employees', 'docs', 'journals', 'moves', 'assets', 'budgets', 'attendance', 'leaves', 'loans', 'overtime', 'payruns', 'projects', 'leads', 'installs', 'shifts', 'requests', 'counts', 'log'];
+const CLOUD_COLLS = ['branches', 'users', 'accounts', 'items', 'rolls', 'customers', 'suppliers', 'employees', 'docs', 'journals', 'moves', 'assets', 'budgets', 'attendance', 'leaves', 'loans', 'overtime', 'payruns', 'projects', 'leads', 'installs', 'shifts', 'requests', 'counts', 'promos', 'priceLists', 'priceHist', 'priceBatches', 'log'];
 const CLOUD_DEL = '__deleted__';
 const cloudEmail = u => String(u || '').trim().toLowerCase() + '@tadhamon1st.app';
 const idOf = (coll, r) => coll === 'accounts' ? r.code : r.id;

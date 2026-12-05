@@ -279,6 +279,101 @@ const plP = path.join(OUT, 'trial-balance-landscape.pdf'); await pl.saveAs(plP);
 const plTxt = fs.readFileSync(plP, 'latin1'); const mb = plTxt.match(/\/MediaBox\s*\[\s*0\s+0\s+([\d.]+)\s+([\d.]+)/);
 ok('PDF أفقي عالي الدقة', mb && +mb[1] > +mb[2], mb ? mb[1] + '×' + mb[2] : '');
 await page.click('.viewer [data-a=close]');
+// ===== الملصقات: المعلومات الاختيارية وإخفاء التصاميم =====
+await page.evaluate(() => { location.hash = '#/labels?t=price&x=1'; }); await page.waitForSelector('#lb-none');
+const lb0 = await page.evaluate(() => ({ svg: document.querySelectorAll('#lb-prev svg').length, n: document.querySelectorAll('[data-o]').length }));
+await page.click('#lb-none'); await page.waitForTimeout(300);
+const lb1 = await page.evaluate(() => ({ svg: document.querySelectorAll('#lb-prev svg, #lb-prev canvas, #lb-prev img.qr').length, txt: document.querySelector('#lb-prev').innerText.trim().length }));
+await page.click('#lb-all'); await page.waitForTimeout(200);
+await page.fill('#lb-txt', 'عرض نهاية الأسبوع'); await page.dispatchEvent('#lb-txt', 'input'); await page.waitForTimeout(250);
+const lb2 = await page.evaluate(() => document.querySelector('#lb-prev').innerText.includes('عرض نهاية الأسبوع'));
+ok('الملصقات: كل معلومة اختيارية (إخفاء الكل/إظهار الكل) + سطر نص حر', lb0.n >= 15 && lb0.svg > 0 && lb1.svg === 0 && lb2, JSON.stringify({ lb0, lb1, lb2 }));
+await page.evaluate(() => document.querySelectorAll('details.lb-sec').forEach(d => d.open = true)); await page.uncheck('[data-hd="1"]'); await page.waitForTimeout(250);
+const hid = await page.evaluate(() => ({ h: S.settings.lblHidden.price, lab: [...document.querySelectorAll('#lb-d option')].some(o => o.textContent.includes('مخفي عن الموظفين')) }));
+await page.click('#lb-save'); await page.waitForTimeout(150);
+const saved = await page.evaluate(() => !!S.settings['lblf_price_' + LBL.design]);
+ok('الملصقات: إخفاء تصميم عن الموظفين + حفظ الإعداد', hid.h.includes(1) && hid.lab && saved, JSON.stringify(hid));
+await page.evaluate(() => { S.settings.lblHidden = {}; commit(); });
+// ===== التسعير: التعديل الجماعي والمقارنة والاعتماد =====
+await page.evaluate(() => { location.hash = '#/pricing?t=bulk'; }); await page.waitForSelector('#pm-prev');
+const dept0 = await page.evaluate(() => { const d = S.items.find(i => i.unit !== 'خدمة' && num(i.price) > 0).dept; return d; });
+await page.click(`[data-ck=depts][data-cv="${dept0}"]`); await page.waitForTimeout(200);
+await page.selectOption('#pm-type', 'pct'); await page.waitForTimeout(200);
+await page.fill('#pm-val', '10'); await page.fill('#pm-reason', 'اختبار زيادة 10%');
+await page.click('#pm-prev'); await page.waitForSelector('table.pcmp tbody tr');
+const pv = await page.evaluate(() => ({ rows: PB.rows.length, sel: PB.rows.filter(r => r.sel).length, cost: [...document.querySelectorAll('table.pcmp th')].some(t => t.textContent.includes('التكلفة')), m: [...document.querySelectorAll('table.pcmp th')].some(t => t.textContent.includes('الهامش بعد')), ok: PB.rows.every(r => r.nw === roundPrice(r.cur * 1.1)) }));
+await page.click('table.pcmp th.srt[data-k=dp]'); await page.waitForTimeout(100);
+ok('التسعير: معاينة المقارنة قبل/بعد مع التكلفة والهامش', pv.rows > 0 && pv.sel > 0 && pv.cost && pv.m && pv.ok, JSON.stringify(pv));
+await page.screenshot({ path: path.join(OUT, 'erp-pricing.png'), fullPage: true });
+const pick = await page.evaluate(() => { const r = PB.rows.find(r => r.sel); return { id: r.it.id, nw: r.nw, cur: r.cur, n: PB.rows.filter(r => r.sel).length }; });
+await page.click('#pv-ok'); await page.waitForSelector('.modal-f .btn.primary'); await page.click('.modal-f .btn.primary');
+await page.waitForSelector('.modal-f .btn'); await page.waitForTimeout(150);
+await page.click('.modal-f .btn:not(.primary)'); await page.waitForTimeout(400);
+const ap = await page.evaluate(p => { const it = item(p.id), b = S.priceBatches[S.priceBatches.length - 1]; return { price: it.price, st: b.status, n: b.rows.length, hist: S.priceHist.some(h => h.itemId === p.id && h.batch === b.no && h.old === p.cur && h.new === p.nw), chg: !!it.priceChangedAt }; }, pick);
+ok('التسعير: الاعتماد يطبّق الأسعار ويسجّلها في سجل الأسعار', ap.price === pick.nw && ap.st === 'applied' && ap.n === pick.n && ap.hist && ap.chg, JSON.stringify(ap));
+const sch = await page.evaluate(() => { const it = S.items.find(i => i.unit !== 'خدمة' && num(i.price) > 0), p0 = it.price; const b = { id: uid(), no: nextNo('PRC', 4), at: new Date().toISOString(), by: 'test', approvedBy: 'test', effective: addDays(today(), 3), target: 'base', reason: 'مجدول', method: 'ثابت', status: 'scheduled', rows: [{ itemId: it.id, old: p0, new: p0 + 7, cost: it.cost }] }; S.priceBatches.push(b); const n0 = applyDueBatches(); const still = it.price === p0; b.effective = today(); const n1 = applyDueBatches(); return { still, n0, n1, now: it.price === p0 + 7, st: b.status }; });
+ok('التسعير: دفعة مجدولة تتطبق في تاريخها فقط', sch.still && sch.n0 === 0 && sch.n1 === 1 && sch.now && sch.st === 'applied', JSON.stringify(sch));
+// ===== المحرك: العروض وقوائم الأسعار والهدايا والحدود =====
+const eng = await page.evaluate(() => {
+  const it = S.items.find(i => isStock(i) && num(i.price) > 50 && i.unit !== 'خدمة'), br = defaultBranch();
+  const lim = { seller: discLimit({ role: 'seller' }), bm: discLimit({ role: 'branch_manager' }), gm: discLimit({ role: 'gm' }) };
+  const p = { id: uid(), no: 'PRM-T1', name: 'تخفيض اختبار', type: 'pct', value: 10, from: today(), to: addDays(today(), 5), active: true, branches: [], scope: { depts: [it.dept], widths: [], sizes: [] } };
+  S.promos.push(p);
+  const pf = priceFor(it, { branch: br });
+  const fx = { ...p, id: uid(), name: 'سعر ثابت', type: 'fixed', value: r2(it.price * 0.8), scope: { codes: String(it.code) } }; S.promos.push(fx);
+  const pf2 = priceFor(it, { branch: br }); fx.active = false;
+  const soon = { ...p, id: uid(), name: 'قادم', from: addDays(today(), 2), value: 50 }; S.promos.push(soon);
+  const pf3 = priceFor(it, { branch: br });
+  const pl = { id: uid(), name: 'الجملة', kind: 'pct', pct: -15, prices: {}, active: true }; S.priceLists.push(pl);
+  const c = S.customers[0]; const oldPl = c.priceList; c.priceList = pl.id;
+  const lp = priceFor(it, { customerId: c.id, branch: br });
+  const ro = { ...p, id: uid(), name: 'قطاعي فقط', value: 30, retailOnly: true }; S.promos.push(ro);
+  const lp2 = priceFor(it, { customerId: c.id, branch: br }); const rp2 = priceFor(it, { branch: br }); ro.active = false;
+  c.priceList = oldPl;
+  const g = S.items.find(i => i.id !== it.id && isStock(i) && !isRollItem(i)) || it;
+  const gp = { id: uid(), no: 'PRM-T2', name: 'هدية', type: 'gift', buyQty: 10, giftItemId: g.id, giftQty: 1, from: today(), to: today(), active: true, branches: [], scope: { codes: String(it.code) } }; S.promos.push(gp);
+  const W = newDoc('inv'); W.branch = br; W.lines = [{ itemId: it.id, qty: 25, price: it.price, disc: 0 }]; applyPricing(W);
+  const gl = W.lines.find(l => l.gift); gp.active = false; applyPricing(W);
+  const r = { lim, base: pf.base, p10: pf.price === r2(it.price * 0.9), promoName: pf.promo && pf.promo.name, fixedWins: pf2.price === r2(it.price * 0.8), soonIgnored: pf3.price === r2(it.price * 0.9), list: lp.base === roundPrice(it.price * 0.85), listPromo: lp.price === r2(lp.base * 0.9), retailOnly: lp2.price === lp.price && rp2.price === r2(it.price * 0.7), gift: gl && gl.qty === 2 && gl.disc === 100 && lineTotal(gl) === 0, giftGone: !W.lines.some(l => l.gift), lineDisc: Math.abs(W.lines[0].disc - 10) < 1e-6 };
+  S.promos = S.promos.filter(x => x.id !== soon.id && x.id !== ro.id && x.id !== gp.id && x.id !== fx.id); commit(); return r;
+});
+ok('العروض: نسبة/سعر ثابت/قادم/قطاعي فقط — أقل سعر يفوز', eng.p10 && eng.fixedWins && eng.soonIgnored && eng.retailOnly && eng.lineDisc, JSON.stringify(eng));
+ok('قوائم الأسعار: سعر الجملة للعميل المربوط + العرض فوقه', eng.list && eng.listPromo);
+ok('اشترِ وخذ: سطر هدية تلقائي مجاني ويختفي بانتهاء العرض', eng.gift && eng.giftGone);
+ok('حدود الخصم: البائع 5% · مدير الفرع 15% · المدير العام بدون حد', eng.lim.seller === 5 && eng.lim.bm === 15 && eng.lim.gm === 100, JSON.stringify(eng.lim));
+// العرض في نقطة البيع + البيع + التوازن + البطاقة
+await page.evaluate(() => { location.hash = '#/pos'; }); await page.waitForSelector('#p-q');
+const posItem = await page.evaluate(() => { const p = S.promos.find(x => x.no === 'PRM-T1'); const br = document.querySelector('#p-b').value; const it = S.items.find(i => inScope(p.scope, i) && isStock(i) && !isRollItem(i) && stockQty(i.id, br) >= 2) || S.items.find(i => inScope(p.scope, i) && isStock(i) && stockQty(i.id, br) >= 2); return it && { id: it.id, roll: isRollItem(it), price: it.price }; });
+if (posItem) {
+  await page.click(`.pos-it[data-id="${posItem.id}"]`);
+  if (posItem.roll) { await page.waitForSelector('.modal-b input'); await page.fill('.modal-b input', '2'); await page.click('.modal-f .btn.primary'); }
+  await page.waitForTimeout(300);
+  const pl = await page.evaluate(() => { const tr = document.querySelector('tr[data-i="0"]'); return { disc: +tr.querySelector('.p-disc').value, n: S.docs.length }; });
+  await page.click('#p-go'); await page.waitForTimeout(700);
+  const ms = await page.$('.modal-f .btn.primary'); if (ms) { await ms.click(); await page.waitForTimeout(500); }
+  const sold = await page.evaluate(n => { const d = S.docs.filter(x => x.type === 'inv').pop(); const m = document.querySelector('.modal'); return { ok: S.docs.length > n, promo: d.lines[0].promoName, disc: d.lines[0].disc, modal: m ? m.innerText.slice(0, 120) : '', toast: (document.querySelector('.toast') || {}).innerText || '' }; }, pl.n);
+  ok('نقطة البيع: العرض ينطبق تلقائياً ويتم البيع', Math.abs(pl.disc - 10) < 0.01 && sold.ok && sold.promo === 'تخفيض اختبار', JSON.stringify({ pl, sold }));
+  if (await page.$('.viewer [data-a=close]')) await page.click('.viewer [data-a=close]'); await page.waitForTimeout(200);
+} else ok('نقطة البيع: العرض ينطبق تلقائياً ويتم البيع', false, 'لا يوجد صنف برصيد');
+await bal('بعد البيع بعرض');
+const card = await page.evaluate(() => { const p = S.promos.find(x => x.no === 'PRM-T1'); const it = S.items.find(i => inScope(p.scope, i) && i.unit !== 'خدمة'); const d = labelData({ item: it, qty: 1 }); return { price: d.price, old: d.old, promo: d.promo, exp: r2(it.price * 0.9) }; });
+ok('بطاقة السعر: سعر العرض والسعر القديم مشطوب', card.price === card.exp && card.old > card.price && card.promo === 'تخفيض اختبار', JSON.stringify(card));
+// حماية التكلفة
+const gid = await page.evaluate(() => { const it = S.items.find(i => isStock(i) && num(i.cost) > 5 && !isRollItem(i)); const W = newDoc('inv'); W.lines = [{ itemId: it.id, qty: 1, price: r2(it.cost * 0.5), disc: 0, promoDisc: 0 }]; window.__g = pricingGuard(W); return it.name; });
+await page.waitForSelector('.modal .pre'); const gtxt = await page.textContent('.modal .pre');
+await page.click('.modal-f .btn:not(.primary)'); const gres = await page.evaluate(() => window.__g);
+ok('حماية التكلفة: البيع تحت التكلفة يوقف ويطلب تأكيد', gtxt.includes('تحت التكلفة') && gtxt.includes(gid) && gres === false);
+// تقارير التسعير
+const qr = await page.evaluate(() => REPORTS.filter(r => r.cat === 'التسعير والعروض').map(r => { try { const o = r.run({ from: '2000-01-01', to: today(), b: '' }); return r.id + ':' + o.rows.length; } catch (e) { return r.id + ':ERR ' + e.message; } }));
+ok('تقارير التسعير والعروض (' + qr.length + ')', qr.length >= 9 && !qr.some(x => x.includes('ERR')) && qr.find(x => x.startsWith('q-pricecmp')).split(':')[1] > 0, qr.join(' '));
+await page.evaluate(() => { location.hash = '#/pricing?t=alerts'; }); await page.waitForTimeout(300); await page.screenshot({ path: path.join(OUT, 'erp-pricing-alerts.png'), fullPage: true });
+await page.evaluate(() => { location.hash = '#/pricing?t=promos'; }); await page.waitForTimeout(300); await page.screenshot({ path: path.join(OUT, 'erp-promos.png') });
+await page.click('#pr-new'); await page.waitForSelector('#pp-name'); await page.fill('#pp-name', 'بواقي الرولات'); await page.selectOption('#pp-type', 'leftover'); await page.waitForSelector('#pp-left');
+await page.fill('#pp-val', '25'); await page.click('[data-ps=depts]'); await page.waitForTimeout(100); const ppn = await page.textContent('#pp-n');
+await page.click('.modal-f .btn.primary'); await page.waitForTimeout(300);
+const npr = await page.evaluate(() => { const p = S.promos.find(x => x.name === 'بواقي الرولات'); return p && { t: p.type, v: p.value, m: p.leftoverM, d: p.scope.depts.length, no: p.no }; });
+ok('العروض: إنشاء عرض «بواقي الرولات» من الشاشة', npr && npr.t === 'leftover' && npr.v === 25 && npr.m === 6 && npr.d === 1 && /يشمل \d+/.test(ppn), JSON.stringify(npr) + ' ' + ppn);
+await page.screenshot({ path: path.join(OUT, 'erp-promos.png') });
 // لقطات الكمبيوتر
 for (const [h, n] of [['#/home', 'erp-home'], ['#/reports?r=d-gm&from=2000-01-01', 'erp-gm'], ['#/list/inv', 'erp-invoices'], ['#/forms', 'erp-forms'], ['#/leads', 'erp-leads']]) { await page.evaluate(h => { location.hash = h; }, h); await page.waitForTimeout(250); await page.screenshot({ path: path.join(OUT, n + '.png') }); }
 // الجوال 390
@@ -289,7 +384,7 @@ await mp.goto(URL0); await mp.waitForTimeout(400);
 await mp.evaluate(async st => { S = JSON.parse(st); await Store.save(S); }, state);
 await mp.reload(); await mp.waitForSelector('#l-go'); await mp.fill('#l-pin', '1234'); await mp.click('#l-go'); await mp.waitForSelector('#menu-btn');
 let overflow = [];
-for (const h of ['#/home', '#/list/inv', '#/pos', '#/reports?r=acc-tb', '#/forms', '#/request/' + reqIds[0], '#/settings?tab=excel', '#/leads', '#/doc/quote/new', '#/settings?tab=users', '#/labels', '#/count', '#/count/' + cinfo.id]) {
+for (const h of ['#/home', '#/list/inv', '#/pos', '#/reports?r=acc-tb', '#/forms', '#/request/' + reqIds[0], '#/settings?tab=excel', '#/leads', '#/doc/quote/new', '#/settings?tab=users', '#/labels', '#/count', '#/count/' + cinfo.id, '#/pricing?t=bulk', '#/pricing?t=promos', '#/pricing?t=lists', '#/pricing?t=hist', '#/pricing?t=alerts']) {
   await mp.evaluate(h => { location.hash = h; }, h); await mp.waitForTimeout(200);
   const w = await mp.evaluate(() => document.documentElement.scrollWidth);
   if (w > 392) overflow.push(h + ':' + w);

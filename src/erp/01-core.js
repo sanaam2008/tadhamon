@@ -86,7 +86,7 @@ function emptyState() {
     },
     branches: [], users: [], accounts: [], journals: [], items: [], rolls: [], moves: [],
     customers: [], suppliers: [], docs: [], assets: [], budgets: [], employees: [], attendance: [], leaves: [],
-    loans: [], overtime: [], payruns: [], counts: [], projects: [], leads: [], installs: [], shifts: [], requests: [], log: [], seq: {}
+    loans: [], overtime: [], payruns: [], counts: [], promos: [], priceLists: [], priceHist: [], priceBatches: [], projects: [], leads: [], installs: [], shifts: [], requests: [], log: [], seq: {}
   };
 }
 
