@@ -53,8 +53,13 @@ function buildErp() {
   cp(path.join(NM, 'html2canvas/dist/html2canvas.min.js'), path.join(out, 'vendor/html2canvas.min.js'));
   cp(path.join(NM, 'jspdf/dist/jspdf.umd.min.js'), path.join(out, 'vendor/jspdf.umd.min.js'));
   cp(path.join(NM, 'xlsx/dist/xlsx.full.min.js'), path.join(out, 'vendor/xlsx.full.min.js'));
+  cp(path.join(NM, 'jsbarcode/dist/JsBarcode.all.min.js'), path.join(out, 'vendor/jsbarcode.min.js'));
+  cp(path.join(NM, 'qrcode-generator/qrcode.js'), path.join(out, 'vendor/qrcode.js'));
+  cp(path.join(NM, '@zxing/library/umd/index.min.js'), path.join(out, 'vendor/zxing.min.js'));
+  cp(path.join(NM, 'docx/build/index.iife.js'), path.join(out, 'vendor/docx.js'));
+  cp(path.join(NM, 'exceljs/dist/exceljs.min.js'), path.join(out, 'vendor/exceljs.min.js'));
   cp(L.file, path.join(out, 'logo.' + L.ext));
-  fs.writeFileSync(path.join(out, '_headers'), `/*\n  X-Frame-Options: DENY\n  X-Content-Type-Options: nosniff\n  Referrer-Policy: no-referrer\n  X-Robots-Tag: noindex, nofollow\n  Permissions-Policy: camera=(), microphone=(), geolocation=()\n  Content-Security-Policy: default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' data: blob: https://*.supabase.co wss://*.supabase.co; frame-ancestors 'none'; base-uri 'none'; form-action 'none'\n`);
+  fs.writeFileSync(path.join(out, '_headers'), `/*\n  X-Frame-Options: DENY\n  X-Content-Type-Options: nosniff\n  Referrer-Policy: no-referrer\n  X-Robots-Tag: noindex, nofollow\n  Permissions-Policy: camera=(self), microphone=(), geolocation=()\n  Content-Security-Policy: default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' data: blob: https://*.supabase.co wss://*.supabase.co; frame-ancestors 'none'; base-uri 'none'; form-action 'none'\n`);
   fs.writeFileSync(path.join(out, 'robots.txt'), 'User-agent: *\nDisallow: /\n');
   console.log('ERP:', files.length, 'ملف JS →', (fs.statSync(path.join(out, 'index.html')).size / 1024).toFixed(0), 'KB');
 }

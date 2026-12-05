@@ -33,18 +33,22 @@ function paper(title, body, { sub, sigs, by, kind } = {}) {
 function showOutput(title, paperHtml, { fileName, phone, waText } = {}) {
   const ov = document.createElement('div'); ov.className = 'viewer';
   ov.innerHTML = `<div class="viewer-bar"><b>${esc(title)}</b><div class="out-btns">
-      <button class="btn sm" data-a="print">🖨 طباعة</button><button class="btn sm" data-a="pdf">PDF</button>
-      <button class="btn sm" data-a="xls">Excel</button><button class="btn sm wa" data-a="share">مشاركة واتساب</button>
+      <button class="btn sm" data-a="print">🖨 طباعة</button><button class="btn sm" data-a="vpdf" title="نص قابل للنسخ والبحث، حجم صغير، أعلى دقة">PDF عالي الدقة</button><button class="btn sm" data-a="pdf" title="ملف جاهز للتنزيل والمشاركة">PDF سريع</button>
+      <button class="btn sm" data-a="doc">Word</button><button class="btn sm" data-a="xls">Excel</button><select class="ori" data-a="ori" title="اتجاه الصفحة"><option value="p">عمودي</option><option value="l">أفقي</option></select><button class="btn sm wa" data-a="share">مشاركة واتساب</button>
       <button class="btn sm" data-a="close">إغلاق</button></div></div><div class="viewer-body">${paperHtml}</div>`;
   document.body.appendChild(ov); document.body.classList.add('has-viewer');
   const p = $('.paper', ov), name = (fileName || title).replace(/[\\/:*?"<>|]/g, '-');
-  $$('[data-a]', ov).forEach(b => b.onclick = async () => {
+  const ori = $('.ori', ov); ori.onchange = () => p.classList.toggle('landscape', ori.value === 'l');
+  if (p.querySelector('table') && Math.max(0, ...$$('table', p).map(t => (t.rows[0] || { cells: [] }).cells.length)) >= 9) { ori.value = 'l'; p.classList.add('landscape'); }
+  $$('button[data-a]', ov).forEach(b => b.onclick = async () => {
     const a = b.dataset.a;
     try {
       if (a === 'close') { ov.remove(); document.body.classList.remove('has-viewer'); }
       if (a === 'print') printPaper(p);
+      if (a === 'vpdf') { toast('في نافذة الطباعة اختر «حفظ بتنسيق PDF» كوجهة الطباعة', 'warn'); setTimeout(() => printPaper(p), 400); }
       if (a === 'pdf') { b.disabled = true; const blob = await toPdf(p); downloadFile(name + '.pdf', blob); b.disabled = false; }
-      if (a === 'xls') toExcel(p, name, title);
+      if (a === 'doc') { b.disabled = true; await toWord(p, name, title); b.disabled = false; }
+      if (a === 'xls') { b.disabled = true; await toExcelPro(p, name, title).catch(e => { console.warn(e); toExcel(p, name, title); }); b.disabled = false; }
       if (a === 'share') { b.disabled = true; await sharePdf(p, name, phone, waText || title); b.disabled = false; }
     } catch (e) { b.disabled = false; toast(e.message || String(e), 'err'); }
   });
@@ -52,6 +56,7 @@ function showOutput(title, paperHtml, { fileName, phone, waText } = {}) {
 }
 function printPaper(p) {
   const holder = document.createElement('div'); holder.id = 'print-root'; holder.appendChild(p.cloneNode(true));
+  const st = document.createElement('style'); st.textContent = `@page{size:A4 ${p.classList.contains('landscape') ? 'landscape' : 'portrait'};margin:10mm}`; holder.appendChild(st);
   document.body.appendChild(holder); document.body.classList.add('printing');
   setTimeout(() => { window.print(); setTimeout(() => { holder.remove(); document.body.classList.remove('printing'); }, 300); }, 50);
 }
@@ -59,17 +64,18 @@ function printPaper(p) {
 async function toPdf(p) {
   if (!window.html2canvas || !window.jspdf) throw new Error('مكتبات PDF غير محمّلة (مجلد vendor)');
   await document.fonts.ready;
-  const SC = 2, W = 794;
+  const land = p.classList.contains('landscape'), SC = 3, W = land ? 1123 : 794;
   const box = document.createElement('div'); box.className = 'pdf-box'; document.body.appendChild(box);
   const clone = p.cloneNode(true); clone.classList.add('pdf-render'); box.appendChild(clone);
   const run = document.createElement('div'); run.className = 'pdf-run';
   run.innerHTML = `<img src="${LOGO}" alt=""><div><b>${esc(S.settings.company)}</b><span>${esc(S.settings.branchLine)}</span></div><em>${esc(p.dataset.title || '')} — تابع</em>`;
   box.appendChild(run);
   try {
+    if (land) { box.style.width = W + 'px'; clone.style.width = W + 'px'; run.style.width = W + 'px'; }
     const canvas = await html2canvas(clone, { scale: SC, backgroundColor: '#ffffff', logging: false, windowWidth: W });
     const runCv = await html2canvas(run, { scale: SC, backgroundColor: '#ffffff', logging: false, windowWidth: W });
-    const pdf = new jspdf.jsPDF({ unit: 'mm', format: 'a4', orientation: 'portrait', compress: true });
-    const pw = 210, ph = 297, k = canvas.width / pw;
+    const pdf = new jspdf.jsPDF({ unit: 'mm', format: 'a4', orientation: land ? 'landscape' : 'portrait', compress: true });
+    const pw = land ? 297 : 210, ph = land ? 210 : 297, k = canvas.width / pw;
     const footPx = Math.round(12 * k), runPx = runCv.height, botPad = Math.round(6 * k);
     const top0 = clone.getBoundingClientRect().top;
     const pos = el => { const r = el.getBoundingClientRect(); return { t: (r.top - top0) * SC, b: (r.bottom - top0) * SC }; };
@@ -98,7 +104,7 @@ async function toPdf(p) {
       x.textAlign = 'right'; x.fillText(S.settings.company + ' · ' + S.settings.branchLine + ' · ' + S.settings.phones[0], canvas.width - 38 * SC, fy + 14 * SC);
       x.textAlign = 'left'; x.fillText('صفحة ' + (i + 1) + ' من ' + n, 38 * SC, fy + 14 * SC);
       if (i) pdf.addPage();
-      pdf.addImage(cv.toDataURL('image/jpeg', 0.9), 'JPEG', 0, 0, pw, ph, undefined, 'FAST');
+      pdf.addImage(cv.toDataURL('image/jpeg', 0.94), 'JPEG', 0, 0, pw, ph, undefined, 'FAST');
     });
     return pdf.output('blob');
   } finally { box.remove(); }
@@ -133,6 +139,88 @@ function toExcel(p, name, title) {
   const wb = XLSX.utils.book_new(); wb.Workbook = { Views: [{ RTL: true }] };
   XLSX.utils.book_append_sheet(wb, ws, 'تقرير');
   XLSX.writeFile(wb, name + '.xlsx');
+}
+/* ---------- استخراج محتوى الورقة كهيكل (للـWord والـExcel) ---------- */
+function paperModel(p) {
+  const cellVal = td => { const t = td.innerText.trim(); const n = t.replace(/,/g, '').replace(/ ر\.س$/, '').replace(/%$/, ''); const code = /^\d{4,}$/.test(t); return !code && /^-?\d+(\.\d+)?$/.test(n) && t.length < 20 && !/^0\d/.test(n) ? { v: Number(n), num: true, pct: /%$/.test(t), dec: /\.\d/.test(t) } : { v: t }; };
+  const blocks = [];
+  for (const el of $$('.pb > *', p)) {
+    if (el.classList.contains('meta')) blocks.push({ t: 'meta', rows: $$(':scope > div', el).map(d => [d.children[0].innerText, d.children[1].innerText]) });
+    else if (el.classList.contains('kpis')) blocks.push({ t: 'meta', rows: $$('.kpi', el).map(k => [k.children[0].innerText, k.children[1].innerText]) });
+    else if (el.querySelector('table') || el.tagName === 'TABLE') { const tb = el.tagName === 'TABLE' ? el : el.querySelector('table'); blocks.push({ t: 'table', head: $$('thead th', tb).map(th => th.innerText.trim()), rows: $$('tbody tr', tb).filter(tr => !tr.hidden).map(tr => $$('td', tr).map(cellVal)), foot: tb.tFoot ? $$('td', tb.tFoot).map(cellVal) : null }); }
+    else if (el.innerText && el.innerText.trim()) blocks.push({ t: 'text', v: el.innerText.trim(), h: /^H\d$/.test(el.tagName) });
+  }
+  const sig = $$('.sigs .sig b', p).map(b => b.innerText);
+  return { title: p.dataset.title || '', kind: ($('.ph-title small', p) || {}).innerText || '', sub: ($('.ph-title span', p) || {}).innerText || '', blocks, sig, land: p.classList.contains('landscape') };
+}
+const logoBytes = () => Uint8Array.from(atob(LOGO.split(',')[1]), c => c.charCodeAt(0));
+/** Word (.docx) حقيقي من اليمين لليسار بالترويسة والشعار والجداول */
+async function toWord(p, name, title) {
+  await loadLib('docx');
+  const D = window.docx, m = paperModel(p), s = S.settings, G = '07740B', F = 'IBM Plex Sans Arabic';
+  const R = (text, o = {}) => new D.TextRun({ text: String(text ?? ''), rightToLeft: true, font: F, size: o.size || 20, bold: o.bold, color: o.color });
+  const P = (runs, o = {}) => new D.Paragraph({ children: Array.isArray(runs) ? runs : [runs], bidirectional: true, alignment: o.align || D.AlignmentType.RIGHT, spacing: { after: o.after ?? 60 }, ...(o.border ? { border: o.border } : {}) });
+  const none = { style: D.BorderStyle.NONE, size: 0, color: 'FFFFFF' }, noB = { top: none, bottom: none, left: none, right: none, insideHorizontal: none, insideVertical: none };
+  const thin = { style: D.BorderStyle.SINGLE, size: 4, color: 'D6DFD8' };
+  const head = new D.Table({ width: { size: 100, type: D.WidthType.PERCENTAGE }, visuallyRightToLeft: true, borders: noB, rows: [new D.TableRow({ children: [
+    new D.TableCell({ width: { size: 80, type: D.WidthType.PERCENTAGE }, borders: noB, children: [P(R(s.company, { size: 30, bold: true, color: G })), P(R(s.branchLine, { size: 22, bold: true })), P(R('جوال: ' + s.phones.join(' · '), { size: 18 })), P(R(s.email + ' · ' + s.social + (s.vatNo ? ' · الرقم الضريبي: ' + s.vatNo : ''), { size: 16, color: '555555' }))] }),
+    new D.TableCell({ width: { size: 20, type: D.WidthType.PERCENTAGE }, borders: noB, children: [new D.Paragraph({ alignment: D.AlignmentType.LEFT, children: [new D.ImageRun({ data: logoBytes(), transformation: { width: 82, height: 82 } })] })] })] })] });
+  const kids = [head, P(R(''), { border: { bottom: { style: D.BorderStyle.SINGLE, size: 18, color: G, space: 1 } }, after: 160 })];
+  if (m.kind) kids.push(P(R(m.kind, { size: 16, color: '9A7A2C' }), { after: 0 }));
+  kids.push(P([R(m.title || title, { size: 34, bold: true, color: G }), ...(m.sub ? [R('    ' + m.sub, { size: 18, color: '555555' })] : [])], { after: 160 }));
+  const cellP = (c, o = {}) => new D.TableCell({ shading: o.fill ? { type: D.ShadingType.CLEAR, color: 'auto', fill: o.fill } : undefined, margins: { top: 50, bottom: 50, left: 80, right: 80 }, borders: { top: thin, bottom: thin, left: thin, right: thin }, children: [P(R(c && c.num ? (c.pct ? fmt(c.v, 1) + '%' : c.dec ? fmt(c.v) : fmt(c.v, 0)) : (c ? c.v : ''), { size: o.size || 17, bold: o.bold, color: o.color }), { after: 0, align: c && c.num ? D.AlignmentType.LEFT : D.AlignmentType.RIGHT })] });
+  for (const b of m.blocks) {
+    if (b.t === 'meta') kids.push(new D.Table({ width: { size: 100, type: D.WidthType.PERCENTAGE }, visuallyRightToLeft: true, rows: Array.from({ length: Math.ceil(b.rows.length / 2) }, (_, i) => new D.TableRow({ children: [0, 1].flatMap(j => { const r = b.rows[i * 2 + j] || ['', '']; return [cellP({ v: r[0] }, { fill: 'F3F8F3', color: '555555' }), cellP({ v: r[1] }, { bold: true })]; }) })) }), P(R(''), { after: 120 }));
+    else if (b.t === 'table') {
+      const rows = [new D.TableRow({ tableHeader: true, children: b.head.map(h => cellP({ v: h }, { fill: G, color: 'FFFFFF', bold: true })) })];
+      b.rows.forEach((r, i) => rows.push(new D.TableRow({ cantSplit: true, children: b.head.map((_, j) => cellP(r[j], { fill: i % 2 ? 'F7FAF7' : undefined, money: true })) })));
+      if (b.foot) rows.push(new D.TableRow({ children: b.head.map((_, j) => cellP(b.foot[j], { fill: 'EAF3EA', bold: true, money: true })) }));
+      kids.push(new D.Table({ width: { size: 100, type: D.WidthType.PERCENTAGE }, visuallyRightToLeft: true, rows }), P(R(''), { after: 120 }));
+    } else kids.push(P(R(b.v, { size: b.h ? 24 : 18, bold: b.h, color: b.h ? G : undefined })));
+  }
+  if (m.sig.length) kids.push(P(R(''), { after: 400 }), new D.Table({ width: { size: 100, type: D.WidthType.PERCENTAGE }, visuallyRightToLeft: true, borders: noB, rows: [new D.TableRow({ children: m.sig.map(t => new D.TableCell({ borders: { top: { style: D.BorderStyle.SINGLE, size: 6, color: '999999' }, bottom: none, left: none, right: none }, children: [P(R(t, { bold: true, size: 18 }), { align: D.AlignmentType.CENTER })] })) })] }));
+  const footer = new D.Footer({ children: [new D.Paragraph({ bidirectional: true, alignment: D.AlignmentType.CENTER, border: { top: { style: D.BorderStyle.SINGLE, size: 8, color: G, space: 4 } }, children: [R(s.company + ' · ' + s.branchLine + ' · أُعد بواسطة ' + ((me() || {}).name || '') + ' ' + today() + ' · صفحة ', { size: 15, color: '666666' }), new D.TextRun({ children: [D.PageNumber.CURRENT], size: 15, color: '666666' }), R(' من ', { size: 15, color: '666666' }), new D.TextRun({ children: [D.PageNumber.TOTAL_PAGES], size: 15, color: '666666' })] })] });
+  const doc = new D.Document({ creator: s.company, title: m.title || title, styles: { default: { document: { run: { font: F, rightToLeft: true } } } }, sections: [{ properties: { page: { size: { orientation: m.land ? D.PageOrientation.LANDSCAPE : D.PageOrientation.PORTRAIT, width: 11906, height: 16838 }, margin: { top: 720, bottom: 720, left: 720, right: 720 } } }, footers: { default: footer }, children: kids }] });
+  downloadFile(name + '.docx', await D.Packer.toBlob(doc));
+  logAct('تصدير Word', name);
+}
+/** Excel منسّق: شعار، ترويسة، ألوان، تنسيق أرقام، تثبيت الرأس، إجماليات بمعادلات */
+async function toExcelPro(p, name, title) {
+  await loadLib('exceljs');
+  const m = paperModel(p), s = S.settings, wb = new ExcelJS.Workbook(); wb.creator = s.company;
+  const nc = Math.max(4, ...m.blocks.filter(b => b.t === 'table').map(b => b.head.length), 4);
+  const ws = wb.addWorksheet('تقرير', { views: [{ rightToLeft: true, showGridLines: false }], pageSetup: { paperSize: 9, orientation: m.land || nc > 8 ? 'landscape' : 'portrait', fitToPage: true, fitToWidth: 1, fitToHeight: 0, margins: { left: .4, right: .4, top: .5, bottom: .6, header: .2, footer: .3 } } });
+  ws.headerFooter.oddFooter = '&L&8صفحة &P من &N&R&8' + s.company.replace(/&/g, '&&');
+  const G = 'FF07740B', thin = { style: 'thin', color: { argb: 'FFD6DFD8' } }, box = { top: thin, bottom: thin, left: thin, right: thin };
+  const line = (vals, st = {}) => { const r = ws.addRow(vals); r.eachCell({ includeEmpty: true }, c => { c.font = { name: 'Arial', size: st.size || 10, bold: st.bold, color: st.color ? { argb: st.color } : undefined }; c.alignment = { horizontal: 'right', vertical: 'middle', readingOrder: 'rtl', wrapText: !!st.wrap }; }); return r; };
+  const merged = (text, st) => { const r = line([text], st); ws.mergeCells(r.number, 1, r.number, nc - 1); r.height = st.h || 18; return r; };
+  merged(s.company, { size: 16, bold: true, color: G, h: 24 }); merged(s.branchLine, { size: 12, bold: true }); merged('جوال: ' + s.phones.join(' · ') + ' · ' + s.email, { size: 9, color: 'FF555555' });
+  const img = wb.addImage({ base64: LOGO, extension: 'png' }); ws.addImage(img, { tl: { col: nc - 1 + .15, row: .1 }, ext: { width: 64, height: 64 } });
+  const tr = merged((m.kind ? m.kind + ' — ' : '') + (m.title || title), { size: 14, bold: true, color: G, h: 22 });
+  tr.getCell(1).border = { bottom: { style: 'medium', color: { argb: G } } };
+  merged('أُعد بواسطة ' + ((me() || {}).name || '') + ' — ' + today() + ' ' + nowTime() + (m.sub ? ' · ' + m.sub : ''), { size: 9, color: 'FF666666' });
+  ws.addRow([]);
+  let frozen = 0;
+  for (const b of m.blocks) {
+    if (b.t === 'meta') { for (let i = 0; i < b.rows.length; i += 2) { const r = line([b.rows[i][0], b.rows[i][1], b.rows[i + 1] ? b.rows[i + 1][0] : '', b.rows[i + 1] ? b.rows[i + 1][1] : '']); [1, 3].forEach(j => { r.getCell(j).font = { name: 'Arial', size: 9, color: { argb: 'FF555555' } }; r.getCell(j).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF3F8F3' } }; }); [2, 4].forEach(j => r.getCell(j).font = { name: 'Arial', size: 10, bold: true }); } ws.addRow([]); continue; }
+    if (b.t === 'text') { merged(b.v, { size: b.h ? 12 : 9, bold: b.h, color: b.h ? G : 'FF4B554F', wrap: true, h: b.h ? 20 : Math.min(60, 14 * Math.ceil(b.v.length / 120)) }); continue; }
+    const hr = line(b.head, { bold: true, color: 'FFFFFFFF' }); hr.height = 20;
+    hr.eachCell(c => { c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: G } }; c.border = box; });
+    if (!frozen) { frozen = hr.number; ws.views = [{ rightToLeft: true, showGridLines: false, state: 'frozen', ySplit: hr.number }]; }
+    const first = hr.number + 1;
+    b.rows.forEach((r, i) => { const row = line(b.head.map((_, j) => r[j] ? r[j].v : '')); row.eachCell({ includeEmpty: true }, (c, j) => { const x = r[j - 1]; c.border = box; if (x && x.num) { c.numFmt = x.pct ? '0.0"%"' : x.dec ? '#,##0.00' : '#,##0'; c.alignment = { horizontal: 'left', vertical: 'middle' }; } if (i % 2) c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF7FAF7' } }; }); });
+    const last = hr.number + b.rows.length;
+    if (b.foot) {
+      const fr = line(b.head.map((_, j) => { const x = b.foot[j]; if (x && x.num && b.rows.length && b.rows.every(r => !r[j] || r[j].num || r[j].v === '')) { const col = ws.getColumn(j + 1).letter; return { formula: `SUM(${col}${first}:${col}${last})`, result: x.v }; } return x ? x.v : ''; }), { bold: true });
+      fr.eachCell({ includeEmpty: true }, (c, j) => { c.border = { ...box, top: { style: 'medium', color: { argb: G } } }; c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFEAF3EA' } }; if (b.foot[j - 1] && b.foot[j - 1].num) { c.numFmt = '#,##0.00'; c.alignment = { horizontal: 'left' }; } });
+    }
+    ws.addRow([]);
+  }
+  ws.columns.forEach((col, i) => { let w = 8; col.eachCell({ includeEmpty: false }, c => { if (c.isMerged) return; const v = c.value && c.value.result != null ? c.value.result : c.value; w = Math.max(w, String(v ?? '').length * (typeof v === 'number' ? 1.1 : 1.25) + 2); }); col.width = Math.min(48, w); });
+  if (m.sig.length) { ws.addRow([]); line(m.sig.map(t => '____________ ' + t), { bold: true }); }
+  const buf = await wb.xlsx.writeBuffer();
+  downloadFile(name + '.xlsx', new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
+  logAct('تصدير Excel', name);
 }
 async function sharePdf(p, name, phone, text) {
   const blob = await toPdf(p);

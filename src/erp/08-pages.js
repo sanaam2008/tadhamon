@@ -48,7 +48,7 @@ route('pos', () => {
   const draw = () => {
     const t = docTotals(W);
     view().innerHTML = `<div class="pos">
-      <div class="card pos-left"><div class="row">${fld('الفرع', `<select id="p-b">${branchOptions(W.branch)}</select>`)}${fld('بحث صنف', `<input id="p-q" list="dl-items" placeholder="رقم الصنف أو الاسم">`)}</div>${itemDatalist()}
+      <div class="card pos-left"><div class="row">${fld('الفرع', `<select id="p-b">${branchOptions(W.branch)}</select>`)}${fld('امسح الباركود أو ابحث', `<input id="p-q" list="dl-items" autocomplete="off" placeholder="باركود، رقم صنف، رقم رول أو الاسم">`)}<button class="btn sm" id="p-cam" title="مسح بالكاميرا">📷</button></div>${itemDatalist()}
         <div class="pos-items">${S.items.filter(i => i.active !== false).slice(0, 60).map(i => `<button class="pos-it" data-id="${i.id}"><b>${esc(i.name)}</b><small>${esc(i.code)} · ${money(i.price)}/${esc(i.unit)}</small>${isStock(i) ? `<small class="muted">رصيد ${fmtQ(stockQty(i.id, W.branch))}</small>` : ''}</button>`).join('')}</div></div>
       <div class="card pos-right"><div class="row">${fld('العميل', `<select id="p-c">${custOptions(W.partner)}</select>`)}<button class="btn sm" id="p-nc">+</button></div>
         <div class="tbl-wrap"><table class="tbl"><thead><tr><th>الصنف</th><th>الرول</th><th>الكمية</th><th>السعر</th><th>خصم%</th><th>الإجمالي</th><th></th></tr></thead><tbody>
@@ -68,8 +68,29 @@ route('pos', () => {
       if (isRollItem(it)) { const s = suggestRoll(it.id, W.branch, 1, {}); if (s) l.rollId = s.roll.id; }
       W.lines.push(l); draw();
     };
-    $$('.pos-it').forEach(b => b.onclick = () => addItem(item(b.dataset.id)));
-    $('#p-q').onchange = e => { const v = e.target.value.trim(); addItem(itemByCode(v) || S.items.find(x => x.name.includes(v))); };
+    const used = () => { const u = {}; W.lines.forEach(x => { if (x.rollId) u[x.rollId] = (u[x.rollId] || 0) + num(x.qty); }); return u; };
+    const meters = (it, rem) => modal('كم متر؟ — ' + it.name, `${rem != null ? `<p class="muted">المتبقي في الرول: <b>${fmtQ(rem)} م</b></p>` : ''}${fld('الأمتار', '<input id="mq" type="number" step="0.01" min="0.1" inputmode="decimal" style="font-size:26px">')}`, { actions: [{ label: 'إضافة', cls: 'primary', onClick: ov => { const q = r3(num($('#mq', ov).value)); if (!(q > 0)) throw new Error('أدخل الأمتار'); if (rem != null && q > rem + 0.0001) throw new Error('الرول ما يكفي'); return q; } }, { label: 'إلغاء', value: null }], onOpen: ov => { const i = $('#mq', ov); i.onkeydown = e => { if (e.key === 'Enter') $('.modal-f .primary', ov).click(); }; } });
+    /** المسح: رول ← يختاره ويطلب الأمتار، قطعة مقصوصة ← الطول من الباركود، صنف بالمتر ← يطلب الأمتار ويقترح الرول، قطعة/كرتون ← +1 */
+    const addScan = async raw => {
+      raw = String(raw || '').trim(); if (!raw) return;
+      let p = parseScan(raw); if (!p) { const it = S.items.find(x => x.name.includes(raw)); p = it ? { kind: 'item', item: it } : null; }
+      if (!p || p.kind === 'loc') return toast('الكود غير معروف: ' + raw, 'err');
+      const it = p.item, u = used();
+      if (p.kind === 'piece') { const pr = rollsOf(it.id, W.branch).find(r => r.piece && Math.abs(r.rem - (u[r.id] || 0) - p.qty) < 0.001); const s = pr ? { roll: pr } : suggestRoll(it.id, W.branch, p.qty, u); W.lines.push({ itemId: it.id, qty: p.qty, price: it.price, disc: 0, rollId: s ? s.roll.id : '' }); return draw(); }
+      if (p.kind === 'roll') {
+        if (p.roll.branch !== W.branch) return toast('الرول في فرع آخر: ' + branchName(p.roll.branch), 'err');
+        const rem = r3(rollRemaining(p.roll.id) - (u[p.roll.id] || 0)); if (rem <= 0) return toast('الرول مستخدم بالكامل في هذه الفاتورة', 'err');
+        const q = p.roll.piece ? rem : await meters(it, rem); if (!q) return;
+        W.lines.push({ itemId: it.id, qty: q, price: it.price, disc: 0, rollId: p.roll.id }); return draw();
+      }
+      if (isRollItem(it)) { const q = await meters(it); if (!q) return; const s = suggestRoll(it.id, W.branch, q, u); W.lines.push({ itemId: it.id, qty: q, price: it.price, disc: 0, rollId: s ? s.roll.id : '' }); if (s && s.warn) toast('سيبقى من الرول ' + fmtQ(s.leftover) + ' م (أقل من ' + S.settings.minCut + ' م)', 'warn'); if (!s) toast('لا يوجد رول واحد يكفي — اختر الرول يدوياً', 'err'); return draw(); }
+      addItem(it);
+    };
+    $$('.pos-it').forEach(b => b.onclick = () => addScan(item(b.dataset.id).code));
+    $('#p-q').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); const v = e.target.value; e.target.value = ''; addScan(v); } };
+    $('#p-q').onchange = e => { const v = e.target.value; if (v) { e.target.value = ''; addScan(v); } };
+    $('#p-cam').onclick = async () => { const c = await scanCamera(); if (c) addScan(c); };
+    setTimeout(() => { const q = $('#p-q'); if (q && !$('.modal-ov') && !$('.viewer') && matchMedia('(min-width:900px)').matches) q.focus(); }, 30);
     $$('.pos-right tr[data-i]').forEach(tr => {
       const l = W.lines[+tr.dataset.i];
       $('.p-qty', tr).onchange = e => { l.qty = num(e.target.value); const it = item(l.itemId); if (isRollItem(it)) { const u = {}; W.lines.forEach(x => { if (x !== l && x.rollId) u[x.rollId] = (u[x.rollId] || 0) + num(x.qty); }); const s = suggestRoll(it.id, W.branch, l.qty, u); l.rollId = s ? s.roll.id : ''; } draw(); };
@@ -221,20 +242,25 @@ route('items', () => {
   const cost = canCost(), stock = stockMap();
   listPage({
     title: 'الأصناف', mod: 'inventory', rows: S.items,
-    cols: [{ k: 'code', t: 'رقم الصنف' }, { k: 'name', t: 'الاسم' }, { k: 'dept', t: 'القسم' }, { k: 'color', t: 'اللون' }, { k: 'origin', t: 'المنشأ' }, { k: 's', t: 'المورد', v: i => (supp(i.supplierId) || {}).name || '' }, { k: 'width', t: 'العرض', f: 'num' }, { k: 'unit', t: 'الوحدة' }, { k: 'price', t: 'سعر البيع', f: 'money' }, ...(cost ? [{ k: 'cost', t: 'التكلفة', f: 'money' }] : []), { k: 'q', t: 'الرصيد', f: 'num', v: i => stock[i.id] || 0 }, { k: 'minQty', t: 'الحد الأدنى', f: 'num' }, { k: 'w', t: 'بالموقع', v: i => i.web ? '✔' : '' }],
+    cols: [{ k: 'code', t: 'رقم الصنف' }, { k: 'name', t: 'الاسم' }, { k: 'dept', t: 'القسم' }, { k: 'color', t: 'اللون' }, { k: 'origin', t: 'المنشأ' }, { k: 's', t: 'المورد', v: i => (supp(i.supplierId) || {}).name || '' }, { k: 'width', t: 'العرض', f: 'num' }, { k: 'unit', t: 'الوحدة' }, { k: 'price', t: 'سعر البيع', f: 'money' }, ...(cost ? [{ k: 'cost', t: 'التكلفة', f: 'money' }] : []), { k: 'q', t: 'الرصيد', f: 'num', v: i => stock[i.id] || 0 }, { k: 'minQty', t: 'الحد الأدنى', f: 'num' }, { k: 'w', t: 'بالموقع', v: i => i.web ? '✔' : '' }, { k: 'bc', t: 'الباركود', v: i => itemBarcode(i) }, { k: 'pc', t: 'البطاقة', f: 'html', v: i => i.priceChangedAt && (!i.labelPrintedAt || i.labelPrintedAt < i.priceChangedAt) ? badge('تحتاج طباعة', 'warn') : '' }],
     onNew: () => itemModal(), onRow: i => itemModal(i),
-    extra: `<button class="btn" id="exp-web">تصدير أصناف الموقع</button>`
+    extra: `<button class="btn" id="exp-web">تصدير أصناف الموقع</button><button class="btn" id="it-price">🏷 بطاقات السعر</button><button class="btn" id="it-lbl">ملصقات الباركود</button><button class="btn" id="it-disp">بطاقات العرض (QR)</button>`
   });
   $('#exp-web').onclick = exportWebProducts;
+  const its = () => S.items.filter(i => i.active !== false && i.unit !== 'خدمة').map(it => ({ item: it, qty: 1 }));
+  $('#it-price').onclick = () => openLabels('price', its());
+  $('#it-lbl').onclick = () => openLabels('item', its());
+  $('#it-disp').onclick = () => openLabels('display', its().filter(x => x.item.web));
 });
 async function itemModal(it) {
   const isNew = !it; it = it || { id: uid(), unit: 'م طولي', dept: DEPTS[0], width: 4, web: true, active: true, cost: 0 };
+  const before = { price: it.price, oldPrice: it.oldPrice };
   const r = await editModal(isNew ? 'صنف جديد' : it.name, [
     { k: 'code', t: 'رقم الصنف', req: 1 }, { k: 'name', t: 'الاسم', req: 1 }, { k: 'dept', t: 'القسم', type: 'select', opts: DEPTS },
     { k: 'color', t: 'اللون' }, { k: 'origin', t: 'المنشأ' }, { k: 'supplierId', t: 'المورد', type: 'select', opts: () => [['', '—']].concat(S.suppliers.map(s => [s.id, s.name])) },
     { k: 'width', t: 'العرض (م)', type: 'number' }, { k: 'unit', t: 'الوحدة', type: 'select', opts: UNITS }, { k: 'price', t: 'سعر البيع (شامل الضريبة)', type: 'number' },
-    { k: 'minQty', t: 'الحد الأدنى', type: 'number' }, { k: 'noRolls', t: 'بدون تتبع رولات', type: 'checkbox' }, { k: 'web', t: 'يظهر في الموقع', type: 'checkbox' }, { k: 'desc', t: 'وصف للموقع', type: 'textarea' }
-  ], it, { wide: true, onSave: o => { if (S.items.some(x => x.id !== o.id && String(x.code) === String(o.code))) throw new Error('رقم الصنف مكرر'); if (isNew) S.items.push(o); logAct(isNew ? 'إضافة صنف' : 'تعديل صنف', o.code + ' ' + o.name); } });
+    { k: 'oldPrice', t: 'السعر قبل العرض (اختياري)', type: 'number' }, { k: 'barcode', t: 'باركود المصنع (اختياري)' }, { k: 'minQty', t: 'الحد الأدنى', type: 'number' }, { k: 'noRolls', t: 'بدون تتبع رولات', type: 'checkbox' }, { k: 'web', t: 'يظهر في الموقع', type: 'checkbox' }, { k: 'desc', t: 'وصف للموقع', type: 'textarea' }
+  ], it, { wide: true, onSave: o => { if (S.items.some(x => x.id !== o.id && String(x.code) === String(o.code))) throw new Error('رقم الصنف مكرر'); if (o.barcode && S.items.some(x => x.id !== o.id && (x.barcode === o.barcode || itemEan(x) === o.barcode))) throw new Error('الباركود مستخدم لصنف آخر'); if (isNew || num(before.price) !== num(o.price) || num(before.oldPrice) !== num(o.oldPrice)) o.priceChangedAt = new Date().toISOString(); if (isNew) S.items.push(o); logAct(isNew ? 'إضافة صنف' : 'تعديل صنف', o.code + ' ' + o.name); } });
   if (r) ROUTES.items();
 }
 function exportWebProducts() {
@@ -250,11 +276,25 @@ route('rolls', () => {
   listPage({
     title: 'الرولات', mod: 'inventory', rows,
     cols: [{ k: 'no', t: 'رقم الرول' }, { k: 'c', t: 'الصنف', v: r => (item(r.itemId) || {}).code + ' ' + (item(r.itemId) || {}).name }, { k: 'b', t: 'الفرع', v: r => r.branch === 'transit' ? 'في الطريق' : branchName(r.branch) }, { k: 'origLen', t: 'الطول الأصلي', f: 'num' }, { k: 'rem', t: 'المتبقي', f: 'num' }, { k: 'at', t: 'تاريخ الدخول' }, { k: 'age', t: 'العمر (يوم)', f: 'num', v: r => daysBetween(r.at, today()) }, { k: 'f', t: 'تنبيه', f: 'html', v: r => r.rem < S.settings.minCut ? badge('بواقي < ' + S.settings.minCut + ' م', 'warn') : '' }],
-    onRow: r => modal('حركات الرول ' + r.no, table([{ k: 'date', t: 'التاريخ' }, { k: 'refNo', t: 'المستند' }, { k: 'qty', t: 'الكمية', f: 'num' }, { k: 'note', t: 'ملاحظة' }], S.moves.filter(m => m.rollId === r.id)), { wide: true }),
-    extra: `<select id="rl-b">${branchOptions(br, true)}</select>`
+    onRow: r => rollModal(roll(r.id)),
+    extra: `<select id="rl-b">${branchOptions(br, true)}</select><button class="btn" id="rl-lbl">🏷 ملصقات الرولات المعروضة</button><button class="btn" id="rl-scan">📷 مسح رول</button>`
   });
   $('#rl-b').onchange = e => go('#/rolls?b=' + e.target.value);
+  $('#rl-lbl').onclick = () => openLabels('roll', rows.map(r => ({ item: item(r.itemId), roll: roll(r.id), qty: 1 })));
+  $('#rl-scan').onclick = async () => { const c = await scanCamera('امسح ملصق الرول'); const p = c && parseScan(c); if (p && p.roll) rollModal(p.roll); else if (c) toast('ليس رقم رول: ' + c, 'err'); };
 });
+function rollModal(r) {
+  const it = item(r.itemId), rem = rollRemaining(r.id);
+  modal('الرول ' + r.no, `${kpis([{ t: 'الصنف', v: it.name }, { t: 'الأصلي', v: fmtQ(r.origLen) + ' م' }, { t: 'المتبقي', v: fmtQ(rem) + ' م' }, { t: 'الفرع', v: branchName(r.branch) }])}
+    <div class="form-grid">${fld('التشغيلة (الصبغة)', `<input id="rm-lot" value="${esc(r.lot || '')}">`)}${fld('الموقع (منطقة-صف-رف)', `<input id="rm-loc" dir="ltr" value="${esc(r.loc || '')}">`)}${r.piece ? '' : fld('قص قطعة بطول (م)', '<input id="rm-cut" type="number" step="0.01" min="0.1">')}</div>
+    <h4>الحركات</h4>${table([{ k: 'date', t: 'التاريخ' }, { k: 'refNo', t: 'المستند' }, { k: 'qty', t: 'الكمية', f: 'num' }, { k: 'note', t: 'ملاحظة' }], S.moves.filter(m => m.rollId === r.id))}`, {
+    wide: true, actions: [
+      { label: 'حفظ التشغيلة والموقع', onClick: ov => { r.lot = $('#rm-lot', ov).value.trim(); r.loc = $('#rm-loc', ov).value.trim().toUpperCase(); logAct('تعديل بيانات رول', r.no); commit(); toast('تم الحفظ'); return false; } },
+      { label: '🏷 طباعة ملصق الرول', cls: 'primary', onClick: () => openLabels(r.piece ? 'piece' : 'roll', [{ item: it, roll: r, piece: r.piece ? r.origLen : 0, qty: 1 }]) },
+      ...(r.piece ? [] : [{ label: '✂ قص وطباعة ملصق القطعة', onClick: ov => { const pr = cutPiece(r.id, $('#rm-cut', ov).value); toast('القطعة ' + pr.no + ' جاهزة'); openLabels('piece', [{ item: it, roll: pr, piece: pr.origLen, qty: 1 }]); } }]),
+      { label: 'إغلاق', value: null }]
+  });
+}
 /* الجرد الفعلي: إدخال الكمية المعدودة ← تسوية تلقائية */
 route('stocktake', () => {
   guard('inventory'); setTitle('جرد فعلي');

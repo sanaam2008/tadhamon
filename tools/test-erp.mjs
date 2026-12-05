@@ -153,6 +153,7 @@ await page.click('.viewer [data-a=close]');
 // نقطة البيع عبر الواجهة
 await page.evaluate(() => { location.hash = '#/pos'; }); await page.waitForSelector('.pos-it');
 await page.click('.pos-it >> nth=0'); await page.waitForTimeout(150);
+if (await page.$('#mq')) { await page.fill('#mq', '3'); await page.press('#mq', 'Enter'); await page.waitForTimeout(150); }
 await page.click('#p-go'); await page.waitForSelector('.viewer', { timeout: 10000 });
 ok('بيع من نقطة البيع (واجهة)', true);
 // PDF و Excel
@@ -172,6 +173,112 @@ ok('تصدير PDF لتقرير', fs.statSync(p2).size > 20000);
 const [x2] = await Promise.all([page.waitForEvent('download'), page.click('.viewer [data-a=xls]')]);
 const xp2 = path.join(OUT, 'trial-balance.xlsx'); await x2.saveAs(xp2); ok('تصدير Excel لتقرير', fs.statSync(xp2).size > 3000);
 await page.click('.viewer [data-a=close]');
+// ===== الباركود والملصقات والجرد والتصدير ولوحة التحكم =====
+const bc = await page.evaluate(() => {
+  const its = S.items.filter(isStock), eans = its.map(itemEan);
+  const okCheck = eans.every(e => /^20\d{11}$/.test(e) && eanCheck(e.slice(0, 12)) === e[12]);
+  const uniq = new Set(eans).size === eans.length;
+  const it = its[0], p1 = parseScan(itemEan(it));
+  const rl = S.rolls.find(r => !r.piece && r.branch === defaultBranch() && rollRemaining(r.id) > 12), ri = item(rl.itemId);
+  const p2 = parseScan(rl.no), p3 = parseScan(pieceEan(ri, 3.25)), p4 = parseScan('LOC-A-01-2');
+  return { okCheck, uniq, n: eans.length, p1: p1 && p1.kind === 'item' && p1.item.id === it.id, p2: p2 && p2.kind === 'roll' && p2.roll.id === rl.id, p3: p3 && p3.kind === 'piece' && p3.qty === 3.25 && p3.item.id === ri.id, p4: p4 && p4.kind === 'loc' && p4.loc === 'A-01-2', rollId: rl.id };
+});
+ok('باركود EAN-13 لكل صنف (رقم تحقق صحيح وبدون تكرار)', bc.okCheck && bc.uniq, bc.n + ' صنف');
+ok('قراءة الباركود: صنف / رول / قطعة بطولها / موقع', bc.p1 && bc.p2 && bc.p3 && bc.p4, JSON.stringify(bc));
+const cut = await page.evaluate(id => { const r = roll(id), before = rollRemaining(id), st = stockQty(r.itemId, r.branch); const p = cutPiece(id, 2.5); return { parent: r3(before - rollRemaining(id)), piece: rollRemaining(p.id), same: Math.abs(stockQty(r.itemId, r.branch) - st) < 1e-6, no: p.no, pid: p.id }; }, bc.rollId);
+ok('قص قطعة من رول (الرصيد ثابت والقطعة رول مستقل)', cut.parent === 2.5 && cut.piece === 2.5 && cut.same, JSON.stringify(cut));
+await bal('بعد قص قطعة');
+// البيع بالمسح في نقطة البيع: قطعة + رول + صنف بالمتر
+await page.evaluate(() => { location.hash = '#/pos'; }); await page.waitForSelector('#p-q');
+const posInfo = await page.evaluate(pid => { const r = roll(pid), it = item(r.itemId); const other = S.rolls.find(x => x.itemId !== it.id && !x.piece && x.branch === $('#p-b').value && rollRemaining(x.id) > 6); return { piece: pieceEan(it, 2.5), rollNo: other ? other.no : '', rollItem: other ? item(other.itemId).code : '' }; }, cut.pid);
+await page.fill('#p-q', posInfo.piece); await page.press('#p-q', 'Enter'); await page.waitForTimeout(150);
+if (posInfo.rollNo) { await page.fill('#p-q', posInfo.rollNo); await page.press('#p-q', 'Enter'); await page.waitForSelector('#mq'); await page.fill('#mq', '4'); await page.press('#mq', 'Enter'); await page.waitForTimeout(150); }
+const posLines = await page.$$eval('.pos-cart tbody tr[data-i], table tbody tr[data-i]', trs => trs.length);
+ok('نقطة البيع بالمسح: قطعة مقصوصة بطولها + رول بالأمتار', posLines >= (posInfo.rollNo ? 2 : 1), posLines + ' سطر');
+await page.click('#p-go'); await page.waitForSelector('.viewer', { timeout: 10000 }); await page.click('.viewer [data-a=close]');
+ok('القطعة المباعة انتهى رصيدها', await page.evaluate(pid => rollRemaining(pid) === 0, cut.pid));
+await bal('بعد البيع بالمسح');
+// استوديو الملصقات: كل نوع وكل تصميم يُرسم بباركود صالح
+const lbl = await page.evaluate(async () => {
+  const out = [];
+  for (const [t, T] of Object.entries(DES)) {
+    lblDefaults(t);
+    if (t === 'roll' || t === 'piece') { const r = S.rolls.find(r => rollRemaining(r.id) > 0); LBL.list = [{ item: item(r.itemId), roll: r, piece: t === 'piece' ? 2 : 0, qty: 1 }]; }
+    else if (t === 'loc') LBL.list = [{ item: S.items[0], loc: 'A-01-1', qty: 1 }];
+    else LBL.list = S.items.filter(isStock).slice(0, 2).map(it => ({ item: it, qty: 1 }));
+    for (let di = 0; di < T.d.length; di++) {
+      LBL.design = di; location.hash = '#/labels?x=' + t + di; await new Promise(r => setTimeout(r, 160));
+      const L = document.querySelectorAll('#lb-prev .L, .lbl-mat .L');
+      const bad = document.querySelectorAll('.lbl-mat .bc-err').length, bars = document.querySelectorAll('.lbl-mat svg.bc rect').length;
+      const over = [...L].some(l => { const z = l.getBoundingClientRect(); return [...l.querySelectorAll('p,span,svg,img,.qr')].some(e => { const a = e.getBoundingClientRect(); return a.width && (a.bottom > z.bottom + 1.5 || a.top < z.top - 1.5 || a.left < z.left - 1.5 || a.right > z.right + 1.5); }); });
+      out.push({ t, di, n: L.length, bad, bars, over, svgs: document.querySelectorAll('.lbl-mat svg.bc').length, qrs: document.querySelectorAll('.lbl-mat .qr svg').length });
+    }
+  }
+  return out;
+});
+const lblBad = lbl.filter(x => !x.n || x.bad || (x.svgs && !x.bars) || (!x.svgs && !x.qrs) || x.over);
+ok('الملصقات: ' + lbl.length + ' تصميم في 6 أنواع ترسم بدون أخطاء وبدون فيضان', !lblBad.length, JSON.stringify(lblBad));
+await page.evaluate(() => { lblDefaults('price'); LBL.list = S.items.filter(isStock).slice(0, 3).map(it => ({ item: it, qty: 1 })); location.hash = '#/labels?t=price'; }); await page.waitForTimeout(300);
+await page.screenshot({ path: path.join(OUT, 'erp-labels.png') });
+const [lpdf] = await Promise.all([page.waitForEvent('download', { timeout: 60000 }), page.click('#lb-pdf')]);
+const lpdfP = path.join(OUT, 'price-cards.pdf'); await lpdf.saveAs(lpdfP);
+ok('PDF بطاقات الأسعار بالمقاس', fs.statSync(lpdfP).size > 15000, (fs.statSync(lpdfP).size / 1024).toFixed(0) + ' KB');
+ok('تسجيل طباعة البطاقة على الصنف', await page.evaluate(() => S.items.filter(isStock).slice(0, 3).every(i => i.labelPrintedAt)));
+await page.evaluate(() => { lblDefaults('item'); LBL.mode = 'a4'; LBL.list = [{ item: S.items.find(isStock), qty: 40 }]; location.hash = '#/labels?t=item&a4=1'; }); await page.waitForTimeout(300);
+const [lpdf2] = await Promise.all([page.waitForEvent('download', { timeout: 60000 }), page.click('#lb-pdf')]);
+const lp2 = path.join(OUT, 'item-labels-a4.pdf'); await lpdf2.saveAs(lp2);
+ok('PDF ملصقات على ورق A4 (توزيع تلقائي)', fs.statSync(lp2).size > 15000);
+// الجرد: تجميد ← مسح ← Excel ← CSV ← ترحيل
+await page.evaluate(() => { location.hash = '#/count'; }); await page.waitForSelector('#cn-new');
+await page.click('#cn-new'); await page.waitForSelector('#cn-b'); await page.click('.modal-f .btn.primary'); await page.waitForSelector('#cs-in');
+const cinfo = await page.evaluate(() => { const c = S.counts[S.counts.length - 1]; const rs = c.snap.filter(s => s.rollId); const us = c.snap.filter(s => !s.rollId); return { id: c.id, n: c.snap.length, r1: rs[0] && roll(rs[0].rollId).no, rk: rs.slice(1, 4).map(s => s.key), uk: us[0] ? itemEan(item(us[0].itemId)) : '', ukey: us[0] && us[0].key, book: us[0] && us[0].book, rbook: rs.slice(1, 4).map(s => s.book) }; });
+await page.fill('#cs-in', 'LOC-B-02-1'); await page.press('#cs-in', 'Enter'); await page.waitForTimeout(100);
+await page.fill('#cs-in', cinfo.r1); await page.press('#cs-in', 'Enter'); await page.waitForTimeout(150);
+// ورقة Excel: تنزيل ← تعبئة ← رفع
+const [sh] = await Promise.all([page.waitForEvent('download'), page.click('#cs-sheet')]);
+const shP = path.join(OUT, 'count-sheet.xlsx'); await sh.saveAs(shP);
+const XLSX = require('xlsx'); const wb = XLSX.readFile(shP); const rows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { defval: '' });
+const blind = !Object.keys(rows[0] || {}).includes('الدفتري');
+for (const r of rows) { const i = cinfo.rk.indexOf(r['المفتاح (لا تعدّله)']); if (i >= 0) r['المعدود'] = i === 0 ? cinfo.rbook[0] - 1.5 : cinfo.rbook[i]; }
+const wb2 = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb2, XLSX.utils.json_to_sheet(rows), 'العد'); const up = path.join(OUT, 'count-sheet-filled.xlsx'); XLSX.writeFile(wb2, up);
+await page.setInputFiles('#cs-xl', up); await page.waitForTimeout(300);
+fs.writeFileSync(path.join(OUT, 'count.csv'), 'barcode,qty\n' + cinfo.uk + ',' + (cinfo.book + 2) + '\n');
+if (cinfo.uk) { await page.setInputFiles('#cs-csv', path.join(OUT, 'count.csv')); await page.waitForTimeout(300); }
+const cst = await page.evaluate(id => { const c = countOf(id); return { counted: Object.keys(c.counted).length, loc: roll(c.snap.find(s => s.rollId).rollId).loc, rows: countRows(c).filter(r => r.diff).map(r => r.diff) }; }, cinfo.id);
+ok('الجرد: ورقة Excel عمياء (بدون الكمية الدفترية)', blind);
+ok('الجرد: مسح الموقع والرول + رفع Excel + ملف CSV', cst.counted >= (cinfo.uk ? 5 : 4) && cst.loc === 'B-02-1', JSON.stringify(cst));
+await page.screenshot({ path: path.join(OUT, 'erp-count.png') });
+const stBefore = await page.evaluate(() => checkBalanced());
+await page.click('#cs-post'); await page.waitForSelector('.modal-f .btn.primary'); await page.click('.modal-f .btn.primary'); await page.waitForTimeout(500);
+const posted = await page.evaluate(id => { const c = countOf(id); const d = S.docs.find(x => x.id === c.adjId); return { st: c.status, adj: d && d.status, reason: d && d.reason, lines: d && d.lines.length }; }, cinfo.id);
+ok('ترحيل الجرد بتسوية «فرق جرد» مرحّلة', posted.st === 'posted' && posted.adj === 'posted' && posted.reason === 'فرق جرد', JSON.stringify(posted));
+await bal('بعد ترحيل الجرد');
+// لوحة التحكم
+await page.evaluate(() => { location.hash = '#/home?p=d30'; }); await page.waitForSelector('.dline');
+const dash = await page.evaluate(() => ({ kpi: document.querySelectorAll('.dash-k .kpi').length, hero: !!document.querySelector('.kpi.hero'), line: document.querySelectorAll('.dline path').length, bars: document.querySelectorAll('.hb').length, cols: document.querySelectorAll('.vc').length }));
+ok('لوحة التحكم: مؤشرات بمقارنة + منحنى + أعمدة', dash.kpi >= 8 && dash.hero && dash.line >= 3 && dash.bars > 3 && dash.cols === 12, JSON.stringify(dash));
+await page.click('.dash-f .chip[data-p=year]'); await page.waitForTimeout(200);
+ok('لوحة التحكم: تغيير الفترة', await page.evaluate(() => location.hash.includes('p=year') && document.querySelector('.chip.on').dataset.p === 'year'));
+await page.screenshot({ path: path.join(OUT, 'erp-dashboard.png'), fullPage: true });
+// التصدير: Word و Excel المنسّق و PDF أفقي
+await page.evaluate(() => { location.hash = '#/reports?r=acc-tb&from=2000-01-01'; }); await page.waitForSelector('#r-out');
+await page.click('#r-out'); await page.waitForSelector('.viewer');
+const [dw] = await Promise.all([page.waitForEvent('download', { timeout: 60000 }), page.click('.viewer [data-a=doc]')]);
+const dwP = path.join(OUT, 'trial-balance.docx'); await dw.saveAs(dwP);
+const unz = p => { try { return require('child_process').execSync(`unzip -p "${p}" word/document.xml`, { maxBuffer: 64 << 20 }).toString(); } catch (e) { return ''; } };
+const dx = unz(dwP);
+ok('تصدير Word (.docx) بالترويسة والجدول واتجاه RTL', dx.includes('التضامن') && dx.includes('<w:bidiVisual/>') && dx.includes('<w:tblHeader/>') && /word\/media\//.test(require('child_process').execSync(`unzip -l "${dwP}"`).toString()), (fs.statSync(dwP).size / 1024).toFixed(0) + ' KB');
+const [xw] = await Promise.all([page.waitForEvent('download', { timeout: 60000 }), page.click('.viewer [data-a=xls]')]);
+const xwP = path.join(OUT, 'trial-balance-pro.xlsx'); await xw.saveAs(xwP);
+const xsheet = require('child_process').execSync(`unzip -p "${xwP}" xl/worksheets/sheet1.xml`).toString();
+const xlist = require('child_process').execSync(`unzip -l "${xwP}"`).toString();
+ok('تصدير Excel منسّق (RTL + شعار + معادلات SUM + تثبيت الرأس)', xsheet.includes('rightToLeft="1"') && /<f>SUM\(/.test(xsheet) && xsheet.includes('state="frozen"') && /xl\/media\//.test(xlist));
+await page.selectOption('.viewer select.ori', 'l');
+const [pl] = await Promise.all([page.waitForEvent('download', { timeout: 60000 }), page.click('.viewer [data-a=pdf]')]);
+const plP = path.join(OUT, 'trial-balance-landscape.pdf'); await pl.saveAs(plP);
+const plTxt = fs.readFileSync(plP, 'latin1'); const mb = plTxt.match(/\/MediaBox\s*\[\s*0\s+0\s+([\d.]+)\s+([\d.]+)/);
+ok('PDF أفقي عالي الدقة', mb && +mb[1] > +mb[2], mb ? mb[1] + '×' + mb[2] : '');
+await page.click('.viewer [data-a=close]');
 // لقطات الكمبيوتر
 for (const [h, n] of [['#/home', 'erp-home'], ['#/reports?r=d-gm&from=2000-01-01', 'erp-gm'], ['#/list/inv', 'erp-invoices'], ['#/forms', 'erp-forms'], ['#/leads', 'erp-leads']]) { await page.evaluate(h => { location.hash = h; }, h); await page.waitForTimeout(250); await page.screenshot({ path: path.join(OUT, n + '.png') }); }
 // الجوال 390
@@ -182,7 +289,7 @@ await mp.goto(URL0); await mp.waitForTimeout(400);
 await mp.evaluate(async st => { S = JSON.parse(st); await Store.save(S); }, state);
 await mp.reload(); await mp.waitForSelector('#l-go'); await mp.fill('#l-pin', '1234'); await mp.click('#l-go'); await mp.waitForSelector('#menu-btn');
 let overflow = [];
-for (const h of ['#/home', '#/list/inv', '#/pos', '#/reports?r=acc-tb', '#/forms', '#/request/' + reqIds[0], '#/settings?tab=excel', '#/leads', '#/doc/quote/new', '#/settings?tab=users']) {
+for (const h of ['#/home', '#/list/inv', '#/pos', '#/reports?r=acc-tb', '#/forms', '#/request/' + reqIds[0], '#/settings?tab=excel', '#/leads', '#/doc/quote/new', '#/settings?tab=users', '#/labels', '#/count', '#/count/' + cinfo.id]) {
   await mp.evaluate(h => { location.hash = h; }, h); await mp.waitForTimeout(200);
   const w = await mp.evaluate(() => document.documentElement.scrollWidth);
   if (w > 392) overflow.push(h + ':' + w);

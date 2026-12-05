@@ -17,12 +17,12 @@ const srv = http.createServer((q, s) => { let p = decodeURIComponent(q.url.split
 const URL0 = `http://127.0.0.1:${srv.address().port}/`;
 const browser = await chromium.launch();
 const errors = [], failed404 = [];
-async function open(opts) {
+async function open(opts, hash = '') {
   const c = await browser.newContext(opts); const p = await c.newPage();
   p.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
   p.on('pageerror', e => errors.push(e.message));
   p.on('response', r => { if (r.status() >= 400) failed404.push(r.url()); });
-  await p.goto(URL0, { waitUntil: 'networkidle' }); return p;
+  await p.goto(URL0 + hash, { waitUntil: 'networkidle' }); return p;
 }
 const d = await open({ viewport: { width: 1440, height: 900 } });
 await d.waitForTimeout(600);
@@ -52,6 +52,11 @@ ok('الجوال: شبكة الأقسام بدون فراغات', gaps);
 await m.evaluate(() => document.querySelector('#sections').scrollIntoView()); await m.waitForTimeout(1300); await m.screenshot({ path: path.join(OUT, 'site-mobile-sections.png') });
 await m.tap('#menu'); await m.waitForTimeout(500); await m.screenshot({ path: path.join(OUT, 'site-mobile-menu.png') });
 const sw2 = await m.evaluate(() => document.documentElement.scrollWidth); ok('الجوال: بدون تمرير أفقي بعد التفاعل', sw2 <= 390, String(sw2));
+// رابط QR لبطاقة العرض: #p-<رقم الصنف>
+const q = await open({ viewport: { width: 390, height: 844 }, isMobile: true }, '#p-1003');
+await q.waitForTimeout(900);
+const qr = await q.evaluate(() => { const el = document.getElementById('p-1003'); if (!el) return null; const r = el.getBoundingClientRect(); return { vis: r.top >= 0 && r.bottom <= innerHeight, hl: el.classList.contains('hl') }; });
+ok('رابط بطاقة العرض (QR) يفتح المنتج ويبرزه', !!qr && qr.vis && qr.hl, JSON.stringify(qr));
 // تقليل الحركة
 const r = await open({ viewport: { width: 1200, height: 800 }, reducedMotion: 'reduce' });
 ok('يحترم تقليل الحركة', await r.evaluate(() => getComputedStyle(document.querySelector('.rv')).opacity === '1'));

@@ -125,3 +125,6 @@ button{font:inherit;cursor:pointer}
   html{scroll-behavior:auto}*{transition:none!important;animation:none!important}
   .rv{opacity:1;transform:none}.slide img{transform:none!important}
 }
+
+.prow{scroll-margin-top:90px}.prow.hl{animation:phl 2.4s ease-out}@keyframes phl{0%,35%{box-shadow:0 0 0 3px #b8963e;background:#fbf6e8}100%{box-shadow:0 0 0 0 transparent}}
+@media (prefers-reduced-motion:reduce){.prow.hl{animation:none;box-shadow:0 0 0 3px #b8963e}}

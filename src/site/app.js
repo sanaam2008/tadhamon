@@ -75,13 +75,24 @@
     $('#plist').innerHTML = list.map(function (p) {
       var price = SHOW.prices && Number(p.price) > 0 ? '<div class="price">' + fmt(p.price) + ' ' + esc(SITE.currency) + (p.unit ? ' <small>/ ' + esc(p.unit) + '</small>' : '') + '</div>' : '<div class="price"><small>السعر عند الطلب</small></div>';
       var msg = 'أهلاً، أبغى أستفسر عن: ' + p.name + (p.id ? ' (رقم ' + p.id + ')' : '');
-      return '<div class="prow"><img src="' + esc(p.img) + '" alt="' + esc(p.name) + '" loading="lazy" width="120" height="84"><div><h3>' + esc(p.name) + '</h3><p>' + esc(secName(p.section)) + (p.desc ? ' · ' + esc(p.desc) : '') + '</p></div>' + price + '<button class="btn line" data-wa="' + esc(msg) + '">اطلب عبر واتساب</button></div>';
+      return '<div class="prow"' + (p.id ? ' id="p-' + esc(String(p.id)) + '"' : '') + '><img src="' + esc(p.img) + '" alt="' + esc(p.name) + '" loading="lazy" width="120" height="84"><div><h3>' + esc(p.name) + '</h3><p>' + esc(secName(p.section)) + (p.desc ? ' · ' + esc(p.desc) : '') + '</p></div>' + price + '<button class="btn line" data-wa="' + esc(msg) + '">اطلب عبر واتساب</button></div>';
     }).join('') || '<p class="muted" style="text-align:center;padding:30px">لا توجد منتجات في هذا القسم حالياً — راسلنا واتساب.</p>';
   }
   function setFilter(k) { active = k; $$('#filters button').forEach(function (b) { b.setAttribute('aria-selected', b.getAttribute('data-f') === k); }); drawProducts(); }
   $('#filters').addEventListener('click', function (e) { var b = e.target.closest('button'); if (b) setFilter(b.getAttribute('data-f')); });
   $('#mosaic').addEventListener('click', function (e) { var b = e.target.closest('[data-sec]'); if (b) { setFilter(b.getAttribute('data-sec')); $('#products').scrollIntoView({ behavior: RM ? 'auto' : 'smooth' }); } });
   drawProducts();
+  /* رابط بطاقة العرض في المعرض (QR): #p-<رقم الصنف> يفتح المنتج ويبرزه */
+  function openFromHash() {
+    var m = /^#p-(.+)$/.exec(location.hash); if (!m) return;
+    var id = decodeURIComponent(m[1]), pr = PRODUCTS.filter(function (x) { return String(x.id) === id; })[0];
+    if (!pr) return;
+    setFilter(pr.section);
+    var el = document.getElementById('p-' + id); if (!el) return;
+    el.scrollIntoView({ behavior: RM ? 'auto' : 'smooth', block: 'center' });
+    el.classList.remove('hl'); void el.offsetWidth; el.classList.add('hl');
+  }
+  window.addEventListener('hashchange', openFromHash); setTimeout(openFromHash, 60);
 
   /* السياسة */
   $('#pol-b').innerHTML = POLICY.map(function (s) { return '<h3>' + esc(s[0]) + '</h3><ol>' + s[1].map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ol>'; }).join('')

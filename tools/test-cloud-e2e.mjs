@@ -100,7 +100,7 @@ ok('عميل أضافه الجهاز الأول ظهر لحظياً في الث�
 
 // 5) تعارض: بيع نفس الرول من جهازين بنفس اللحظة
 A.deaf = true; B.deaf = true;
-const sell = (p, q) => p.evaluate(q => { const br = S.branches[0].id; const d = { id: uid(), type: 'inv', date: today(), branch: br, partner: 'cust1', method: 'cash', paid: 1e9, status: 'draft', lines: [{ itemId: 'it1', qty: q, price: 85, rollId: rollsOf('it1', br)[0].id }] }; S.docs.push(d); postDoc(d); commit(); return d.no; }, q);
+const sell = (p, q) => p.evaluate(q => { const br = rollsOf('it1')[0].branch; const d = { id: uid(), type: 'inv', date: today(), branch: br, partner: 'cust1', method: 'cash', paid: 1e9, status: 'draft', lines: [{ itemId: 'it1', qty: q, price: 85, rollId: rollsOf('it1', br)[0].id }] }; S.docs.push(d); postDoc(d); commit(); return d.no; }, q);
 const [nB, nA] = [await sell(B.page, 20), await sell(A.page, 20)];
 await Promise.all([B.page.evaluate(() => Cloud.flush()), sleep(50).then(() => A.page.evaluate(() => Cloud.flush()))]);
 await sleep(800);

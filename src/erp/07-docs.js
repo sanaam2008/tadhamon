@@ -71,6 +71,7 @@ function viewDoc(d) {
   if (['so', 'inv'].includes(d.type) && L) acts.push(['install', 'جدولة تركيب']);
   if (d.type === 'po' && d.status === 'waiting') acts.push(['approve', 'اعتماد أمر الشراء', 'primary']);
   if (d.type === 'po' && d.status === 'confirmed' && rem('grn')) acts.push(['grn', 'استلام البضاعة', 'primary']);
+  if (['grn', 'ob', 'bill'].includes(d.type) && L && d.lines.some(l => (l.rollIds || []).length)) acts.push(['labels', '🏷 ملصقات الرولات']);
   if (d.type === 'grn' && L) { if (rem('bill')) acts.push(['bill', 'فاتورة المورد', 'primary']); if (rem('pret')) acts.push(['pret', 'مرتجع للمورد']); }
   if (d.type === 'bill' && L) { if (billDue(d) > 0.004) acts.push(['pv', 'سند صرف']); if (rem('pret')) acts.push(['pret', 'مرتجع للمورد']); }
   if (d.type === 'trf' && d.status === 'sent') acts.push(['receive', 'استلام التحويل', 'primary']);
@@ -94,6 +95,7 @@ async function docAction(d, a) {
     if (['so', 'dn', 'inv', 'sret', 'grn', 'bill', 'pret'].includes(a)) return go(`#/doc/${a}/new?from=${d.id}`);
     if (a === 'rv' || a === 'pv') return go(`#/doc/${a}/new?from=${d.id}`);
     if (a === 'install') return go(`#/installs?new=1&ref=${d.id}`);
+    if (a === 'labels') return openLabels('roll', d.lines.flatMap(l => (l.rollIds || []).map(id => ({ item: item(l.itemId), roll: roll(id), qty: 1 }))).filter(x => x.roll));
     if (a === 'approve') {
       const u = await managerPin('اعتماد أمر شراء فوق ' + money(S.settings.poApproval), x => ['owner', 'gm'].includes(x.role)); if (!u) return;
       d.approvedBy = u.name; d.status = 'draft'; postDoc(d); commit(); toast('تم اعتماد أمر الشراء'); return viewDoc(d);
@@ -177,10 +179,12 @@ function editDoc(type, W) {
     $$('#lines tr[data-i]').forEach(tr => {
       const i = +tr.dataset.i, l = W.lines[i];
       $('.l-code', tr).onchange = e => {
-        const v = e.target.value.trim(); const it = itemByCode(v) || S.items.find(x => x.name === v) || S.items.find(x => x.name.includes(v));
+        const v = e.target.value.trim(); const sc = parseScan(v); const it = (sc && sc.item && sc.kind !== 'loc' ? sc.item : null) || S.items.find(x => x.name === v) || S.items.find(x => x.name.includes(v));
         if (!it) { toast('صنف غير موجود', 'err'); return; }
         l.itemId = it.id; l.price = buy ? (it.lastCost || it.cost || 0) : type === 'ob' ? it.cost : it.price; l.cost = type === 'ob' ? (it.cost || 0) : l.cost; l.rollId = '';
-        if (out && isRollItem(it) && type !== 'adj') { const s = suggestRoll(it.id, W.branch, num(l.qty), usedRolls(i)); if (s) l.rollId = s.roll.id; }
+        if (sc && sc.kind === 'piece') l.qty = sc.qty;
+        if (sc && sc.kind === 'roll' && out && sc.roll.branch === W.branch) { l.rollId = sc.roll.id; if (sc.roll.piece) l.qty = rollRemaining(sc.roll.id); }
+        if (out && isRollItem(it) && type !== 'adj' && !l.rollId) { const s = suggestRoll(it.id, W.branch, num(l.qty), usedRolls(i)); if (s) l.rollId = s.roll.id; }
         renderLines(); renderTotals();
       };
       const set = (cls, k, f = num) => { const el = $(cls, tr); if (el) el.onchange = e => { l[k] = f(e.target.value); if (k === 'price' && type === 'ob') l.cost = l.price; if (k === 'qty' && out && isRollItem(item(l.itemId)) && !l.rollId && type !== 'adj') { const s = suggestRoll(l.itemId, W.branch, num(l.qty), usedRolls(i)); if (s) l.rollId = s.roll.id; } renderLines(); renderTotals(); }; };
