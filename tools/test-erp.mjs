@@ -374,6 +374,8 @@ await page.click('.modal-f .btn.primary'); await page.waitForTimeout(300);
 const npr = await page.evaluate(() => { const p = S.promos.find(x => x.name === 'بواقي الرولات'); return p && { t: p.type, v: p.value, m: p.leftoverM, d: p.scope.depts.length, no: p.no }; });
 ok('العروض: إنشاء عرض «بواقي الرولات» من الشاشة', npr && npr.t === 'leftover' && npr.v === 25 && npr.m === 6 && npr.d === 1 && /يشمل \d+/.test(ppn), JSON.stringify(npr) + ' ' + ppn);
 await page.screenshot({ path: path.join(OUT, 'erp-promos.png') });
+const bcx = await page.evaluate(() => { const a = { id: uid(), code: '06-123-200300NAV', name: 'ت1', dept: 'قطع سجاد', unit: 'قطعة', price: 1, cost: 1 }, b = { id: uid(), code: '06-124-B7-200300RED', name: 'ت2', dept: 'قطع سجاد', unit: 'قطعة', price: 1, cost: 1 }; S.items.push(a, b); const ea = itemEan(a), eb = itemEan(b), pa = parseScan(ea), pb = parseScan(eb), pc = parseScan(pieceEan(b, 2.5)); const all = new Set(S.items.map(i => itemEan(i))); const r = { diff: ea !== eb, a: pa && pa.item.id === a.id, b: pb && pb.item.id === b.id, piece: pc && pc.item.id === b.id && pc.qty === 2.5, uniq: all.size === S.items.length }; S.items.splice(-2); return r; });
+ok('الباركود الداخلي فريد لكل صنف حتى لو تشابهت آخر أرقام رقم الصنف', bcx.diff && bcx.a && bcx.b && bcx.piece && bcx.uniq, JSON.stringify(bcx));
 // ===== دليل الحسابات الجديد (المرحلة 1) =====
 const coa = await page.evaluate(() => {
   const bad = S.journals.flatMap(j => j.lines).filter(l => !/^\d{8}$/.test(l.acc) || !acc(l.acc));

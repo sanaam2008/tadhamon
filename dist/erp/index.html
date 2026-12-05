@@ -4642,8 +4642,24 @@ function loadLib(k) {
 const eanCheck = v12 => { const s = v12.split('').reduce((a, x, i) => a + (+x) * (i % 2 ? 3 : 1), 0); return String((10 - s % 10) % 10); };
 const eanFull = v12 => v12 + eanCheck(v12);
 const codeDigits = code => String(code).replace(/\D/g, '').slice(-5).padStart(5, '0');
-const itemEan = it => eanFull('20' + codeDigits(it.code) + '00000');
-const pieceEan = (it, m) => eanFull('21' + codeDigits(it.code) + String(Math.round(m * 100)).padStart(5, '0'));
+/** رقم باركود داخلي فريد (5 خانات) لكل صنف: آخر 5 أرقام من رقم الصنف، وإذا تكرر عند صنف آخر يُعطى رقماً من 90000 فما فوق ويُحفظ */
+let _bcn = { key: '', map: null };
+function bcnMap() {
+  const key = S.items.length + '|' + S.items.map(i => i.id + ':' + i.code + ':' + (i.bcn || '')).join(',');
+  if (_bcn.key === key) return _bcn.map;
+  const map = new Map(), owner = new Map();
+  for (const it of S.items) if (it.bcn) owner.set(it.bcn, it.id);
+  const late = [];
+  for (const it of S.items) { if (it.bcn) { map.set(it.id, it.bcn); continue; } const d = codeDigits(it.code); if (owner.has(d)) late.push(it); else { owner.set(d, it.id); map.set(it.id, d); } }
+  let n = 90000;
+  for (const it of late) { while (owner.has(String(n))) n++; it.bcn = String(n); owner.set(it.bcn, it.id); map.set(it.id, it.bcn); }
+  _bcn = { key: late.length ? S.items.length + '|' + S.items.map(i => i.id + ':' + i.code + ':' + (i.bcn || '')).join(',') : key, map, owner };
+  return map;
+}
+const bcnOf = it => bcnMap().get(it.id) || codeDigits(it.code);
+const itemByBcn = d => { bcnMap(); const id = _bcn.owner.get(d); return id ? item(id) : null; };
+const itemEan = it => eanFull('20' + bcnOf(it) + '00000');
+const pieceEan = (it, m) => eanFull('21' + bcnOf(it) + String(Math.round(m * 100)).padStart(5, '0'));
 const itemBarcode = it => it.barcode || itemEan(it);
 /** تفسير أي كود ممسوح: رول، قطعة مقصوصة، صنف داخلي، باركود مصنع، رقم صنف، موقع */
 function parseScan(raw) {
@@ -4653,8 +4669,8 @@ function parseScan(raw) {
   const r = S.rolls.find(x => x.no === v || x.no.toUpperCase() === v.toUpperCase());
   if (r) return { kind: 'roll', roll: r, item: item(r.itemId) };
   if (/^\d{13}$/.test(v) && eanCheck(v.slice(0, 12)) === v[12]) {
-    if (v.startsWith('21')) { const it = S.items.find(i => codeDigits(i.code) === v.slice(2, 7)); if (it) return { kind: 'piece', item: it, qty: +v.slice(7, 12) / 100 }; }
-    if (v.startsWith('20')) { const it = S.items.find(i => codeDigits(i.code) === v.slice(2, 7)); if (it) return { kind: 'item', item: it }; }
+    if (v.startsWith('21')) { const it = itemByBcn(v.slice(2, 7)); if (it) return { kind: 'piece', item: it, qty: +v.slice(7, 12) / 100 }; }
+    if (v.startsWith('20')) { const it = itemByBcn(v.slice(2, 7)); if (it) return { kind: 'item', item: it }; }
   }
   const it = S.items.find(i => i.barcode && i.barcode === v) || itemByCode(v);
   return it ? { kind: 'item', item: it } : null;
