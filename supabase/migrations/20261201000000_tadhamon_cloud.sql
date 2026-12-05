@@ -210,7 +210,7 @@ begin
   insert into public.records (coll, id, data) values ('users', p_user->>'id', p_user)
     on conflict (coll, id) do update set data = excluded.data;
   perform public._create_login(p_username, p_password, p_user->>'id');
-  delete from public.setup_code;
+  delete from public.setup_code where id = 1;
   return jsonb_build_object('ok', true);
 end $$;
 grant execute on function public.bootstrap_owner(text, text, jsonb, text) to anon, authenticated;
