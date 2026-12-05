@@ -221,7 +221,7 @@ const Cloud = {
       try {
         const u = $('#c-u').value.trim(), p = $('#c-p').value;
         if (!init) {
-          const pin = $('#c-pin').value; if (!/^\d{4,}$/.test(pin)) throw new Error('الرقم السري 4 أرقام أو أكثر');
+          const pin = $('#c-pin').value; if (!pinOk(pin)) throw new Error('الرقم السري 4 أرقام أو أكثر');
           const owner = { id: uid(), name: $('#c-n').value.trim() || 'المالك', username: u, role: 'owner', branches: [], approvalRoles: [], allowedForms: [], active: true };
           await setPin(owner, pin);
           const { error } = await this.sb.rpc('bootstrap_owner', { p_username: u, p_password: p, p_user: owner, p_code: ($('#c-code') || {}).value || null }); if (error) throw error;

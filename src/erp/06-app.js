@@ -70,7 +70,7 @@ function showLogin() {
   const pin = $('#l-pin');
   if (first) {
     $('#l-create').onclick = async () => {
-      if (!/^\d{4,}$/.test(pin.value)) return toast('الرقم السري 4 أرقام أو أكثر', 'err');
+      if (!pinOk(pin.value)) return toast('الرقم السري 4 أرقام أو أكثر', 'err');
       if (!S.branches.length) seedBase();
       const u = { id: uid(), name: $('#l-name').value.trim() || 'المالك', username: 'owner', role: 'owner', branches: [], approvalRoles: [], allowedForms: [], active: true };
       await setPin(u, pin.value); S.users.push(u); SESSION.userId = u.id; sessionStorage.setItem('t-user', u.id); logAct('إنشاء حساب المالك'); commit(); go('#/home');

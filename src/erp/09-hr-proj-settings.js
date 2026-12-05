@@ -196,8 +196,8 @@ async function userModal(u) {
     actions: [{
       label: 'حفظ', cls: 'primary', onClick: async ov => {
         const f = readForm(ov); if (!f.name.trim()) throw new Error('الاسم مطلوب');
-        if (isNew && !/^\d{4,}$/.test(f.pin)) throw new Error('الرقم السري 4 أرقام أو أكثر');
-        if (f.pin && !/^\d{4,}$/.test(f.pin)) throw new Error('الرقم السري 4 أرقام أو أكثر');
+        if (isNew && !pinOk(f.pin)) throw new Error('الرقم السري 4 أرقام أو أكثر');
+        if (f.pin && !pinOk(f.pin)) throw new Error('الرقم السري 4 أرقام أو أكثر');
         if (u.role === 'owner' && f.role !== 'owner' && S.users.filter(x => x.role === 'owner').length < 2) throw new Error('لازم يبقى مالك واحد على الأقل');
         Object.assign(u, { name: f.name.trim(), username: f.username, role: f.role, branch: f.branch, canCost: f.canCost, active: f.active });
         u.branches = Array.from($('[name=branches]', ov).selectedOptions).map(o => o.value);

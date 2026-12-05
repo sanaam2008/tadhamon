@@ -469,6 +469,8 @@ ok('استلام التحويل: يقفل حساب الطريق والمطابق
 ok('مخصص انخفاض المخزون: 360 ومنع التكرار والتقرير مطابق', ph2.nrv1 === 360 && ph2.prov === -360 && ph2.dup === 'مُنع' && ph2.nrvRep[2].startsWith('0.00'), JSON.stringify(ph2));
 ok('قفل الفترة: يمنع الترحيل بتاريخ مقفل ولا يقبل اليوم', ph2.locked && ph2.lockPost.startsWith('مُنع') && ph2.future === 'مُنع' && ph2.unlocked === '', JSON.stringify(ph2));
 await bal('بعد قيود المرحلة 2');
+const pinAr = await page.evaluate(async () => { const u = {}; await setPin(u, '١٢٣٤'); return { ok: pinOk('١٢٣٤') && pinOk('۱۲۳۴') && !pinOk('١٢٣'), same: await checkPin(u, '1234'), ar: await checkPin(u, '١٢٣٤'), wrong: await checkPin(u, '1235') }; });
+ok('الرقم السري يقبل الأرقام العربية ويطابق الإنجليزية', pinAr.ok && pinAr.same && pinAr.ar && !pinAr.wrong, JSON.stringify(pinAr));
 // ===== المرحلة 3: التشغيلة، المواقع، الحجز =====
 const ph3 = await page.evaluate(() => {
   const P = d => { d.id = uid(); d.status = 'draft'; S.docs.push(d); postDoc(d); return d; };

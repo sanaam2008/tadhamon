@@ -495,7 +495,11 @@ const myBranches = () => { const u = me(); if (!u || !u.branches || !u.branches.
 const defaultBranch = () => { const u = me(); return (u && u.branch) || (myBranches()[0] || {}).id; };
 
 /* ---------- الرقم السري: لا يُخزن نصاً واضحاً ---------- */
+/** الرقم السري يقبل الأرقام العربية (١٢٣٤) والفارسية والإنجليزية، وتُحوّل كلها للإنجليزية */
+const normPin = p => String(p ?? '').replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/[۰-۹]/g, d => '۰۱۲۳۴۵۶۷۸۹'.indexOf(d)).replace(/\s/g, '');
+const pinOk = p => /^\d{4,}$/.test(normPin(p));
 async function hashPin(pin, salt) {
+  pin = normPin(pin);
   const data = new TextEncoder().encode(salt + ':' + pin + ':tadhamon');
   if (crypto && crypto.subtle) {
     const h = await crypto.subtle.digest('SHA-256', data);
@@ -2064,7 +2068,7 @@ function showLogin() {
   const pin = $('#l-pin');
   if (first) {
     $('#l-create').onclick = async () => {
-      if (!/^\d{4,}$/.test(pin.value)) return toast('الرقم السري 4 أرقام أو أكثر', 'err');
+      if (!pinOk(pin.value)) return toast('الرقم السري 4 أرقام أو أكثر', 'err');
       if (!S.branches.length) seedBase();
       const u = { id: uid(), name: $('#l-name').value.trim() || 'المالك', username: 'owner', role: 'owner', branches: [], approvalRoles: [], allowedForms: [], active: true };
       await setPin(u, pin.value); S.users.push(u); SESSION.userId = u.id; sessionStorage.setItem('t-user', u.id); logAct('إنشاء حساب المالك'); commit(); go('#/home');
@@ -3016,8 +3020,8 @@ async function userModal(u) {
     actions: [{
       label: 'حفظ', cls: 'primary', onClick: async ov => {
         const f = readForm(ov); if (!f.name.trim()) throw new Error('الاسم مطلوب');
-        if (isNew && !/^\d{4,}$/.test(f.pin)) throw new Error('الرقم السري 4 أرقام أو أكثر');
-        if (f.pin && !/^\d{4,}$/.test(f.pin)) throw new Error('الرقم السري 4 أرقام أو أكثر');
+        if (isNew && !pinOk(f.pin)) throw new Error('الرقم السري 4 أرقام أو أكثر');
+        if (f.pin && !pinOk(f.pin)) throw new Error('الرقم السري 4 أرقام أو أكثر');
         if (u.role === 'owner' && f.role !== 'owner' && S.users.filter(x => x.role === 'owner').length < 2) throw new Error('لازم يبقى مالك واحد على الأقل');
         Object.assign(u, { name: f.name.trim(), username: f.username, role: f.role, branch: f.branch, canCost: f.canCost, active: f.active });
         u.branches = Array.from($('[name=branches]', ov).selectedOptions).map(o => o.value);
@@ -4655,7 +4659,7 @@ const Cloud = {
       try {
         const u = $('#c-u').value.trim(), p = $('#c-p').value;
         if (!init) {
-          const pin = $('#c-pin').value; if (!/^\d{4,}$/.test(pin)) throw new Error('الرقم السري 4 أرقام أو أكثر');
+          const pin = $('#c-pin').value; if (!pinOk(pin)) throw new Error('الرقم السري 4 أرقام أو أكثر');
           const owner = { id: uid(), name: $('#c-n').value.trim() || 'المالك', username: u, role: 'owner', branches: [], approvalRoles: [], allowedForms: [], active: true };
           await setPin(owner, pin);
           const { error } = await this.sb.rpc('bootstrap_owner', { p_username: u, p_password: p, p_user: owner, p_code: ($('#c-code') || {}).value || null }); if (error) throw error;

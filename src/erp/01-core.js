@@ -184,7 +184,11 @@ const myBranches = () => { const u = me(); if (!u || !u.branches || !u.branches.
 const defaultBranch = () => { const u = me(); return (u && u.branch) || (myBranches()[0] || {}).id; };
 
 /* ---------- الرقم السري: لا يُخزن نصاً واضحاً ---------- */
+/** الرقم السري يقبل الأرقام العربية (١٢٣٤) والفارسية والإنجليزية، وتُحوّل كلها للإنجليزية */
+const normPin = p => String(p ?? '').replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/[۰-۹]/g, d => '۰۱۲۳۴۵۶۷۸۹'.indexOf(d)).replace(/\s/g, '');
+const pinOk = p => /^\d{4,}$/.test(normPin(p));
 async function hashPin(pin, salt) {
+  pin = normPin(pin);
   const data = new TextEncoder().encode(salt + ':' + pin + ':tadhamon');
   if (crypto && crypto.subtle) {
     const h = await crypto.subtle.digest('SHA-256', data);
