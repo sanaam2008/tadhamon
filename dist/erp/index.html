@@ -535,6 +535,7 @@ function postJE({ date, memo, ref, refType, refId, branch, lines, manual, projec
   // الأبعاد على كل سطر: الفرع (= المستودع)، مركز التكلفة، المشروع
   lines = lines.filter(l => r2(l.dr) || r2(l.cr)).map(l => ({ ...l, dr: r2(l.dr), cr: r2(l.cr), branch: l.branch || branch || '', cc: l.cc || cc || '', projectId: l.projectId || projectId || '' }));
   if (!lines.length) return null;
+  if (isLocked(date || today())) throw new Error('الفترة مقفلة حتى ' + S.settings.lockTo + ' — ما ينفع ترحيل قيد بتاريخ ' + (date || today()));
   for (const l of lines) if (!acc(l.acc)) throw new Error('حساب غير موجود: ' + l.acc);
   const d = r2(sum(lines, 'dr')), c = r2(sum(lines, 'cr')), diff = r3(d - c);
   if (Math.abs(diff) > 0.001) {
@@ -646,8 +647,11 @@ function rollRemaining(rollId) { let q = 0; for (const m of S.moves) if (m.rollI
 function rollsOf(itemId, branch) {
   return S.rolls.filter(r => r.itemId === itemId && (!branch || r.branch === branch)).map(r => ({ ...r, rem: rollRemaining(r.id) })).filter(r => r.rem > 0.0001);
 }
-function addMove({ date, itemId, branch, qty, cost, rollId, refType, refId, refNo, note, projectId }) {
+/** قيمة الحركة: الكمية × التكلفة + تعديل قيمة (إعادة تقييم بدون كمية) */
+const mval = m => m.qty * m.cost + (m.val || 0);
+function addMove({ date, itemId, branch, qty, cost, rollId, refType, refId, refNo, note, projectId, val }) {
   const m = { id: uid(), date: date || today(), at: new Date().toISOString(), itemId, branch, qty: r3(qty), cost: r2(cost ?? (item(itemId) || {}).cost ?? 0), rollId: rollId || '', refType: refType || '', refId: refId || '', refNo: refNo || '', note: note || '', projectId: projectId || '' };
+  if (val) m.val = r2(val);
   S.moves.push(m);
   return m;
 }
@@ -782,7 +786,7 @@ const LINK_DEF = {
   extInstall: ['52110001', 'أجور تركيب خارجية'], priceDiff: ['53110001', 'فروقات أسعار الشراء'],
   salaryExp: ['61110001', 'الرواتب والأجور'], otExp: ['61110002', 'العمل الإضافي والبدلات'], rentExp: ['62110001', 'الإيجارات'], maintExp: ['62110003', 'الصيانة'], mktExp: ['64110001', 'التسويق والإعلان'], miscExp: ['65110009', 'مصروفات متنوعة (افتراضي سند الصرف)'],
   invShort: ['71110001', 'عجز الجرد'], invDamage: ['71110002', 'التالف'], invLost: ['71110003', 'المفقود'], depExp: ['72110001', 'مصروف الإهلاك'], cashDiff: ['73110009', 'فروقات الصندوق'],
-  invGain: ['82110001', 'زيادة الجرد']
+  invGain: ['82110001', 'زيادة الجرد'], nrvProv: ['11610001', 'مخصص انخفاض المخزون'], nrvExp: ['71110004', 'تكوين مخصص الانخفاض'], nrvRev: ['82110002', 'رد مخصص الانخفاض']
 };
 /** القسم ← حسابات المخزون والمبيعات والتكلفة */
 const DEPT_LINK_DEF = {
@@ -801,7 +805,7 @@ function DL(dept, kind) { const m = (S.settings.deptLinks || {})[dept]; const v 
 const itemAcc = (itemOrId, kind) => { const it = typeof itemOrId === 'string' ? item(itemOrId) : itemOrId; return DL(it && it.dept, kind); };
 /** كل حسابات المخزون (بدون في الطريق) */
 const invAccs = () => [...new Set(DEPTS.map(d => DL(d, 'inv')).concat(DEPT_FALLBACK[0]))];
-const invBalance = (o = {}) => r2(sum(invAccs(), a => accBalance(a, o)));
+const invBalance = (o = {}) => r2(sum(invAccs().concat(L('transit')), a => accBalance(a, o)));
 const isCashAcc = code => code.startsWith(L('cashGroup')) || code === L('bank') || code === L('mada') || (acc(code) && acc(code).cash);
 const cashAccs = () => postable().filter(a => isCashAcc(a.code));
 /** تجميع مبالغ حسب الحساب → أسطر قيد */
@@ -1266,7 +1270,23 @@ function postDocInner(d, opts = {}) {
       const t = docTotals(d);
       const fromGrn = d.lines.filter(l => l.src), direct = d.lines.filter(l => !l.src);
       let grnVal = 0, directVal = 0, directExp = 0; const dInv = [];
-      for (const l of fromGrn) { const g = doc(l.src.id); const gl = g && g.lines[l.src.i]; grnVal += num(l.qty) * num(gl ? gl.price : l.price); }
+      const revalue = [];
+      for (const l of fromGrn) {
+        const g = doc(l.src.id); const gl = g && g.lines[l.src.i]; const gp = num(gl ? gl.price : l.price);
+        grnVal += num(l.qty) * gp;
+        // فرق سعر الفاتورة عن الاستلام: الجزء الموجود في المخزون يعدّل تكلفته، والمُباع يروح لفروقات الأسعار
+        const it = item(l.itemId), ld = r2(lineTotal(l) - num(l.qty) * gp);
+        if (it && isStock(it) && Math.abs(ld) >= 0.01) { const onHand = Math.max(0, Math.min(num(l.qty), stockQty(it.id))); const part = r2(ld * (num(l.qty) ? onHand / num(l.qty) : 0)); if (part) revalue.push({ it, part, onHand }); }
+      }
+      const dReval = [];
+      for (const { it, part } of revalue) {
+        const q = stockQty(it.id); if (q <= 0) continue;
+        it.cost = r2(num(it.cost) + part / q);
+        const byB = {}; for (const m of S.moves) if (m.itemId === it.id) byB[m.branch] = (byB[m.branch] || 0) + m.qty;
+        const bs = Object.entries(byB).filter(([, x]) => x > 0.0001), tq = sum(bs, x => x[1]); let used = 0;
+        bs.forEach(([b, x], i) => { const v = i < bs.length - 1 ? r2(part * x / tq) : r2(part - used); used += v; if (v) d.moveIds.push(addMove({ date: d.date, itemId: it.id, branch: b, qty: 0, cost: 0, val: v, refType: 'bill', refId: d.id, refNo: ref, note: 'فرق سعر الفاتورة' }).id); });
+        dReval.push([DL(it.dept, 'inv'), part]);
+      }
       for (const l of direct) {
         const it = item(l.itemId); if (!it) continue;
         if (isStock(it)) {
@@ -1278,9 +1298,11 @@ function postDocInner(d, opts = {}) {
       }
       grnVal = r2(grnVal); directVal = r2(directVal); directExp = r2(directExp);
       // فرق السعر بين الاستلام والفاتورة (أو الخصم العام) يُقيد على فروقات المخزون حتى يبقى حساب مخزون القسم مطابقاً لدفتر الحركات
-      const diff = r2(t.net - grnVal - directVal - directExp);
+      const revalT = r2(sum(dReval, x => x[1]));
+      const diff = r2(t.net - grnVal - directVal - directExp - revalT);
+      const revP = byAcc(dReval.filter(x => x[1] > 0), 'dr'), revN = byAcc(dReval.filter(x => x[1] < 0).map(([a, v]) => [a, -v]), 'cr');
       je('فاتورة مورد ' + ref + (d.supplierRef ? ' (' + d.supplierRef + ')' : ''), [
-        { acc: L('grni'), dr: grnVal }, ...byAcc(dInv, 'dr'), { acc: L('miscExp'), dr: directExp }, { acc: L('priceDiff'), dr: Math.max(0, diff) }, { acc: L('vatIn'), dr: t.vat },
+        { acc: L('grni'), dr: grnVal }, ...byAcc(dInv, 'dr'), ...revP, ...revN, { acc: L('miscExp'), dr: directExp }, { acc: L('priceDiff'), dr: Math.max(0, diff) }, { acc: L('vatIn'), dr: t.vat },
         { acc: L('priceDiff'), cr: Math.max(0, -diff) }, { acc: L('ap'), cr: t.total, party: d.partner }]);
       d.dueDate = d.dueDate || addDays(d.date, (supp(d.partner) || {}).terms || 30);
       d.status = 'posted'; break;
@@ -1297,7 +1319,12 @@ function postDocInner(d, opts = {}) {
     case 'trf': {
       if (!d.toBranch || d.toBranch === d.branch) throw new Error('اختر فرعاً مستلماً مختلفاً');
       const v = validateStockOut(d, d.branch); if (v.errs.length) throw new Error(v.errs.join('\n'));
-      d.moveIds.push(...stockOut(d, d.branch, -1));
+      const outIds = stockOut(d, d.branch, -1); d.moveIds.push(...outIds);
+      // القيد: مدين بضاعة في الطريق [الفرع المستلم] / دائن مخزون القسم [الفرع المرسل]
+      const outs = S.moves.filter(m => outIds.includes(m.id));
+      const cr = byAcc(outs.map(m => [DL((item(m.itemId) || {}).dept, 'inv'), -mval(m)]), 'cr').map(l => ({ ...l, branch: d.branch }));
+      const tv = r2(sum(cr, 'cr'));
+      if (tv) { je('إرسال تحويل ' + ref + ' إلى ' + branchName(d.toBranch), [{ acc: L('transit'), dr: tv, branch: d.toBranch }, ...cr]); d.transitJe = true; }
       d.status = 'sent'; d.sentAt = new Date().toISOString(); break;
     }
     case 'adj': {
@@ -1384,6 +1411,13 @@ function receiveTransfer(d) {
       else { const nr = newRoll(it.id, d.toBranch, num(l.qty), (r ? r.no : 'R') + '-T'); d.moveIds.push(addMove({ date: today(), itemId: it.id, branch: d.toBranch, qty: num(l.qty), cost: l.cost, rollId: nr.id, refType: 'trf', refId: d.id, refNo: d.no }).id); l.toRoll = nr.id; }
     } else d.moveIds.push(addMove({ date: today(), itemId: it.id, branch: d.toBranch, qty: num(l.qty), cost: l.cost, refType: 'trf', refId: d.id, refNo: d.no }).id);
   }
+  if (d.transitJe) {
+    const ins = S.moves.filter(m => m.refId === d.id && m.qty > 0 && m.branch === d.toBranch);
+    const dr = byAcc(ins.map(m => [DL((item(m.itemId) || {}).dept, 'inv'), mval(m)]), 'dr');
+    const tv = r2(sum(dr, 'dr'));
+    const j = tv && postJE({ date: today(), memo: 'استلام تحويل ' + d.no + ' من ' + branchName(d.branch), ref: d.no, refType: 'trf', refId: d.id, branch: d.toBranch, lines: [...dr, { acc: L('transit'), cr: tv }] });
+    if (j) d.jeIds.push(j.id);
+  }
   d.status = 'received'; d.receivedAt = new Date().toISOString(); d.receivedBy = (me() || {}).name;
   logAct('استلام تحويل', d.no, d.id);
 }
@@ -1402,7 +1436,7 @@ function cancelDoc(d, reason) {
   const rev = [];
   for (const id of d.moveIds || []) {
     const m = S.moves.find(x => x.id === id); if (!m) continue;
-    rev.push(addMove({ date: today(), itemId: m.itemId, branch: m.branch, qty: -m.qty, cost: m.cost, rollId: m.rollId, refType: d.type, refId: d.id, refNo: d.no, note: 'إلغاء' }).id);
+    rev.push(addMove({ date: today(), itemId: m.itemId, branch: m.branch, qty: -m.qty, cost: m.cost, val: -(m.val || 0), rollId: m.rollId, refType: d.type, refId: d.id, refNo: d.no, note: 'إلغاء' }).id);
     if (d.type === 'trf' && m.qty > 0 && m.rollId) { const r = roll(m.rollId); if (r && r.branch === d.toBranch && rollRemaining(r.id) <= 0.0001) r.branch = d.branch; }
   }
   if (d.type === 'trf') for (const l of d.lines) if (l.rollId) { const r = roll(l.rollId); if (r && r.branch !== d.branch && d.status === 'sent') r.branch = d.branch; }
@@ -2698,10 +2732,12 @@ route('stocktake', () => {
 route('journals', () => {
   guard('accounting'); setTitle('القيود اليومية');
   const rows = S.journals.slice().reverse().slice(0, 500);
-  view().innerHTML = `<div class="toolbar"><a class="btn primary" href="#/doc/mj/new">+ قيد يدوي</a><button class="btn" id="dep">ترحيل الإهلاك الشهري</button></div>
+  view().innerHTML = `<div class="toolbar"><a class="btn primary" href="#/doc/mj/new">+ قيد يدوي</a><button class="btn" id="dep">ترحيل الإهلاك الشهري</button><button class="btn" id="nrv">مخصص انخفاض المخزون</button>${['owner', 'gm'].includes((me() || {}).role) ? `<button class="btn" id="lock">🔒 قفل الفترة${S.settings.lockTo ? ' (' + esc(S.settings.lockTo) + ')' : ''}</button>` : ''}</div>
     <div class="card">${table([{ k: 'no', t: 'رقم القيد' }, { k: 'date', t: 'التاريخ' }, { k: 'time', t: 'الوقت' }, { k: 'memo', t: 'البيان' }, { k: 'ref', t: 'المرجع' }, { k: 't', t: 'النوع', v: j => j.manual ? 'يدوي' : 'تلقائي' }, { k: 'amt', t: 'المبلغ', f: 'money', v: j => sum(j.lines, 'dr') }, { k: 'r', t: '', f: 'html', v: j => j.reversedBy ? badge('معكوس', 'bad') : j.reversalOf ? badge('عكسي', 'muted') : '' }], rows, { onRow: 1 })}</div>`;
   bindRows(view(), rows, j => modal('قيد ' + j.no, `<p>${esc(j.date)} ${esc(j.time)} — ${esc(j.memo)} — بواسطة ${esc(j.by)}</p>` + table([{ k: 'acc', t: 'الحساب', v: l => accLabel(l.acc) }, { k: 'p', t: 'الطرف', v: l => l.party ? ((cust(l.party) || supp(l.party) || emp(l.party) || {}).name || '') : '' }, { k: 'b', t: 'الفرع', v: l => branchName(l.branch || j.branch) }, { k: 'dr', t: 'مدين', f: 'money' }, { k: 'cr', t: 'دائن', f: 'money' }], j.lines, { total: { dr: sum(j.lines, 'dr'), cr: sum(j.lines, 'cr') } }), { wide: true }));
   $('#dep').onclick = async () => { const m = await promptBox('الإهلاك الشهري', 'الشهر', monthOf(today()), 'month'); if (!m) return; try { const t = runDepreciation(m); commit(); toast('تم ترحيل إهلاك ' + money(t)); ROUTES.journals(); } catch (e) { toast(e.message, 'err'); } };
+  $('#nrv').onclick = async () => { const m = await promptBox('مخصص انخفاض المخزون (صافي القيمة القابلة للتحقق)', 'الشهر', monthOf(addDays(today().slice(0, 8) + '01', -1)), 'month'); if (!m) return; try { const r = runNrv(m); commit(); toast((r.delta > 0 ? 'تكوين ' : 'رد ') + money(Math.abs(r.delta)) + ' — المخصص ' + money(r.target)); ROUTES.journals(); } catch (e) { toast(e.message, 'err'); } };
+  const lk = $('#lock'); if (lk) lk.onclick = async () => { try { if (await lockDialog()) ROUTES.journals(); } catch (e) { toast(e.message, 'err'); } };
 });
 route('accounts', () => {
   guard('accounting');
@@ -3596,10 +3632,10 @@ R('p-waiting', 'المشتريات', 'أوامر شراء بانتظار الا�
 
 /* ===================== المخزون (20) ===================== */
 const stockNote = 'الرصيد يُحسب من دفتر حركات المخزون (لا يعدل يدوياً)، والقيمة بالمتوسط المرجّح.';
-R('i-balance', 'المخزون', 'أرصدة المخزون وقيمته', F => { const map = {}, val = {}; for (const m of S.moves) if (inB(m.branch, F) && (!F.to || m.date <= F.to)) { map[m.itemId] = (map[m.itemId] || 0) + m.qty; val[m.itemId] = (val[m.itemId] || 0) + m.qty * m.cost; } const cc = canCost(); const rows = S.items.filter(i => isStock(i) && Math.abs(map[i.id] || 0) > 0.0001).map(i => ({ code: i.code, name: i.name, dept: i.dept, unit: i.unit, qty: r3(map[i.id]), cost: cc ? (map[i.id] ? r2(val[i.id] / map[i.id]) : i.cost) : '', value: cc ? r2(val[i.id]) : '', sale: r2(map[i.id] * i.price) })); return { kpis: [{ t: 'عدد الأصناف', v: rows.length }, ...(cc ? [{ t: 'قيمة المخزون (تكلفة)', v: money(sum(rows, 'value')) }] : []), { t: 'القيمة بسعر البيع', v: money(sum(rows, 'sale')) }], cols: [C('code', 'رقم الصنف'), C('name', 'الصنف'), C('dept', 'القسم'), C('unit', 'الوحدة'), C('qty', 'الرصيد', 'num'), ...(cc ? [C('cost', 'متوسط التكلفة', 'money'), C('value', 'القيمة', 'money')] : []), C('sale', 'بسعر البيع', 'money')], rows, total: totals(rows, ['value', 'sale']), note: stockNote + ' لا يشمل البضاعة في الطريق بين الفروع (' + money(transitValue()) + ').' }; }, { asOf: 1 });
+R('i-balance', 'المخزون', 'أرصدة المخزون وقيمته', F => { const map = {}, val = {}; for (const m of S.moves) if (inB(m.branch, F) && (!F.to || m.date <= F.to)) { map[m.itemId] = (map[m.itemId] || 0) + m.qty; val[m.itemId] = (val[m.itemId] || 0) + mval(m); } const cc = canCost(); const rows = S.items.filter(i => isStock(i) && Math.abs(map[i.id] || 0) > 0.0001).map(i => ({ code: i.code, name: i.name, dept: i.dept, unit: i.unit, qty: r3(map[i.id]), cost: cc ? (map[i.id] ? r2(val[i.id] / map[i.id]) : i.cost) : '', value: cc ? r2(val[i.id]) : '', sale: r2(map[i.id] * i.price) })); return { kpis: [{ t: 'عدد الأصناف', v: rows.length }, ...(cc ? [{ t: 'قيمة المخزون (تكلفة)', v: money(sum(rows, 'value')) }] : []), { t: 'القيمة بسعر البيع', v: money(sum(rows, 'sale')) }], cols: [C('code', 'رقم الصنف'), C('name', 'الصنف'), C('dept', 'القسم'), C('unit', 'الوحدة'), C('qty', 'الرصيد', 'num'), ...(cc ? [C('cost', 'متوسط التكلفة', 'money'), C('value', 'القيمة', 'money')] : []), C('sale', 'بسعر البيع', 'money')], rows, total: totals(rows, ['value', 'sale']), note: stockNote + ' لا يشمل البضاعة في الطريق بين الفروع (' + money(transitValue()) + ').' }; }, { asOf: 1 });
 R('i-reserved', 'المخزون', 'المخزون المحجوز', F => { const res = {}; for (const d of docsOf('so', d => live(d) && inB(d.branch, F))) d.lines.forEach((l, i) => { const rem = num(l.qty) - consumed(d.id, i, ['dn']); if (rem > 0) res[l.itemId] = (res[l.itemId] || 0) + rem; }); const rows = Object.entries(res).map(([id, q]) => { const it = item(id) || {}; const have = stockQty(id, F.b); return { name: it.code + ' ' + it.name, have, reserved: r3(q), free: r3(have - q) }; }); return { cols: [C('name', 'الصنف'), C('have', 'الرصيد', 'num'), C('reserved', 'المحجوز لأوامر البيع', 'num'), C('free', 'المتاح', 'num')], rows, note: 'المحجوز = كميات أوامر البيع المؤكدة غير المسلّمة.' }; }, { asOf: 1 });
 R('i-forecast', 'المخزون', 'توقع النفاد (مبيعات 90 يوم)', F => { const from = addDays(today(), -90); const out = {}; for (const m of S.moves) if (m.date >= from && m.qty < 0 && ['inv', 'dn'].includes(m.refType) && inB(m.branch, F)) out[m.itemId] = (out[m.itemId] || 0) - m.qty; const rows = S.items.filter(i => isStock(i)).map(i => { const daily = (out[i.id] || 0) / 90, have = stockQty(i.id, F.b); return { name: i.code + ' ' + i.name, sold: r3(out[i.id] || 0), daily: r2(daily), have, days: daily ? Math.floor(have / daily) : '', date: daily ? addDays(today(), Math.floor(have / daily)) : '' }; }).filter(r => r.sold > 0).sort(by(r => r.days === '' ? 1e9 : r.days)); return { cols: [C('name', 'الصنف'), C('sold', 'مبيعات 90 يوم', 'num'), C('daily', 'المعدل اليومي', 'num'), C('have', 'الرصيد', 'num'), C('days', 'أيام متبقية', 'num'), C('date', 'تاريخ النفاد المتوقع')], rows, note: 'المعدل اليومي = مبيعات آخر 90 يوماً ÷ 90؛ الأيام المتبقية = الرصيد ÷ المعدل.' }; }, { asOf: 1 });
-R('i-turnover', 'المخزون', 'دوران المخزون', F => { const from = F.from || addDays(today(), -365), to = F.to || today(); const rows = S.items.filter(isStock).map(i => { let cogs = 0; for (const m of S.moves) if (m.itemId === i.id && m.qty < 0 && ['inv', 'dn'].includes(m.refType) && m.date >= from && m.date <= to && inB(m.branch, F)) cogs += -m.qty * m.cost; const avgQ = (stockQty(i.id, F.b, from) + stockQty(i.id, F.b, to)) / 2; const avgV = avgQ * i.cost; return { name: i.code + ' ' + i.name, cogs: r2(cogs), avg: r2(avgV), turn: avgV > 0 ? r2(cogs / avgV) : 0, days: cogs > 0 ? Math.round(avgV / cogs * daysBetween(from, to)) : '' }; }).filter(r => r.cogs || r.avg).sort(by(r => r.turn, true)); return { cols: [C('name', 'الصنف'), C('cogs', 'تكلفة المبيعات', 'money'), C('avg', 'متوسط المخزون', 'money'), C('turn', 'معدل الدوران', 'num'), C('days', 'أيام البقاء', 'num')], rows, note: 'الدوران = تكلفة المبيعات ÷ متوسط قيمة المخزون (أول وآخر الفترة).' }; }, { cost: 1 });
+R('i-turnover', 'المخزون', 'دوران المخزون', F => { const from = F.from || addDays(today(), -365), to = F.to || today(); const rows = S.items.filter(isStock).map(i => { let cogs = 0; for (const m of S.moves) if (m.itemId === i.id && m.qty < 0 && ['inv', 'dn'].includes(m.refType) && m.date >= from && m.date <= to && inB(m.branch, F)) cogs += -mval(m); const avgQ = (stockQty(i.id, F.b, from) + stockQty(i.id, F.b, to)) / 2; const avgV = avgQ * i.cost; return { name: i.code + ' ' + i.name, cogs: r2(cogs), avg: r2(avgV), turn: avgV > 0 ? r2(cogs / avgV) : 0, days: cogs > 0 ? Math.round(avgV / cogs * daysBetween(from, to)) : '' }; }).filter(r => r.cogs || r.avg).sort(by(r => r.turn, true)); return { cols: [C('name', 'الصنف'), C('cogs', 'تكلفة المبيعات', 'money'), C('avg', 'متوسط المخزون', 'money'), C('turn', 'معدل الدوران', 'num'), C('days', 'أيام البقاء', 'num')], rows, note: 'الدوران = تكلفة المبيعات ÷ متوسط قيمة المخزون (أول وآخر الفترة).' }; }, { cost: 1 });
 R('i-rollage', 'المخزون', 'عمر الرولات', F => { const rows = S.rolls.filter(r => inB(r.branch, F)).map(r => ({ no: r.no, name: (item(r.itemId) || {}).name, b: branchName(r.branch), at: r.at, age: daysBetween(r.at, today()), rem: rollRemaining(r.id) })).filter(r => r.rem > 0.0001).sort(by(r => r.age, true)); const b = [[0, 90], [90, 180], [180, 365], [365, 99999]]; return { kpis: b.map(([x, y]) => ({ t: y > 9999 ? 'أكثر من سنة' : x + '–' + y + ' يوم', v: fmtQ(sum(rows.filter(r => r.age >= x && r.age < y), 'rem')) + ' م' })), cols: [C('no', 'الرول'), C('name', 'الصنف'), C('b', 'الفرع'), C('at', 'تاريخ الدخول'), C('age', 'العمر (يوم)', 'num'), C('rem', 'المتبقي', 'num')], rows, total: totals(rows, ['rem']), note: 'العمر من تاريخ دخول الرول.' }; }, { asOf: 1 });
 R('i-damaged', 'المخزون', 'التالف والمفقود', F => { const rows = []; for (const d of docsOf('adj', d => live(d) && ['تالف', 'مفقود'].includes(d.reason) && inP(d.date, F) && inB(d.branch, F))) for (const l of d.lines) { const it = item(l.itemId) || {}; rows.push({ no: d.no, date: d.date, reason: d.reason, name: it.code + ' ' + it.name, qty: num(l.qty), value: r2(num(l.qty) * num(l.cost)) }); } return { cols: [C('no', 'التسوية'), C('date', 'التاريخ'), C('reason', 'السبب'), C('name', 'الصنف'), C('qty', 'الكمية', 'num'), C('value', 'القيمة', 'money')], rows, total: totals(rows, ['qty', 'value']), note: 'من التسويات المخزنية بسبب تالف أو مفقود (قيدها على حسابات عجز/تالف/مفقود الجرد ' + L('invShort') + '–' + L('invLost') + ').' }; });
 R('i-remnants', 'المخزون', 'بواقي الرولات أقل من 5 م', F => { const rows = S.rolls.filter(r => inB(r.branch, F)).map(r => ({ no: r.no, name: (item(r.itemId) || {}).name, b: branchName(r.branch), rem: rollRemaining(r.id), price: (item(r.itemId) || {}).price })).filter(r => r.rem > 0.0001 && r.rem < S.settings.minCut).sort(by(r => r.rem)); return { cols: [C('no', 'الرول'), C('name', 'الصنف'), C('b', 'الفرع'), C('rem', 'المتبقي (م)', 'num'), C('price', 'سعر المتر', 'money')], rows, total: totals(rows, ['rem']), note: 'بواقي يُنصح بعرضها كقطع سجاد أو بتخفيض.' }; }, { asOf: 1 });
@@ -3796,7 +3832,7 @@ function matrix(list, rk, rl, ck, colDefs, val, f = 'money', label = 'البند
 const profitCols = lab => [C('label', lab), C('count', 'السطور', 'num'), C('net', 'المبيعات قبل الضريبة', 'money'), C('cost', 'التكلفة', 'money'), C('profit', 'الربح', 'money'), C('margin', 'الهامش', 'pct')];
 const withProfit = rows => rows.map(r => ({ ...r, profit: r2(r.net - r.cost), margin: r.net ? r2((r.net - r.cost) / r.net * 100) : 0 })).sort(by(r => r.profit, true));
 const transitValue = () => r2(sum(docsOf('trf', d => d.status === 'sent'), d => sum(d.lines, l => num(l.qty) * num(l.cost))));
-const moveValue = branch => r2(sum(S.moves.filter(m => !branch || m.branch === branch), m => m.qty * m.cost));
+const moveValue = branch => r2(sum(S.moves.filter(m => !branch || m.branch === branch), m => mval(m)));
 
 /* ===================== المبيعات ===================== */
 salesBy('s-color', 'المبيعات حسب اللون', l => (item(l.itemId) || {}).color || '—', l => (item(l.itemId) || {}).color || 'بدون لون', 'اللون');
@@ -3843,7 +3879,7 @@ R('p-unbilled', 'المشتريات', 'بضاعة مستلمة لم تُفوتر
 
 /* ===================== المخزون ===================== */
 R('i-movement', 'المخزون', 'حركة المخزون (أول المدة، وارد، صادر، آخر المدة)', F => { const from = F.from || '0000', to = F.to || '9999'; const m = {}; for (const x of S.moves) { if (!inB(x.branch, F) || x.date > to) continue; const o = m[x.itemId] || (m[x.itemId] = { open: 0, in: 0, out: 0 }); if (x.date < from) o.open += x.qty; else if (x.qty > 0) o.in += x.qty; else o.out -= x.qty; } const rows = Object.entries(m).map(([id, o]) => { const it = item(id) || {}; return { name: it.code + ' ' + it.name, unit: it.unit, open: r3(o.open), in: r3(o.in), out: r3(o.out), close: r3(o.open + o.in - o.out) }; }).filter(r => r.open || r.in || r.out); return { cols: [C('name', 'الصنف'), C('unit', 'الوحدة'), C('open', 'أول المدة', 'num'), C('in', 'الوارد', 'num'), C('out', 'الصادر', 'num'), C('close', 'آخر المدة', 'num')], rows, total: totals(rows, ['open', 'in', 'out', 'close']), note: 'من دفتر الحركات: آخر المدة = أول المدة + الوارد − الصادر.' }; });
-R('i-bydoc', 'المخزون', 'حركات المخزون حسب نوع المستند', F => { const names = { ...Object.fromEntries(Object.entries(DOC_TYPES).map(([k, v]) => [k, v.t])) }; const rows = agg(S.moves.filter(m => inP(m.date, F) && inB(m.branch, F)).map(m => ({ t: m.refType, in: m.qty > 0 ? m.qty : 0, out: m.qty < 0 ? -m.qty : 0, v: m.qty * m.cost })), x => x.t, x => names[x.t] || x.t, ['in', 'out', 'v']); return { cols: [C('label', 'نوع المستند'), C('count', 'الحركات', 'num'), C('in', 'وارد', 'num'), C('out', 'صادر', 'num'), ...(canCost() ? [C('v', 'صافي القيمة', 'money')] : [])], rows, total: totals(rows, ['count', 'in', 'out', 'v']), note: '' }; });
+R('i-bydoc', 'المخزون', 'حركات المخزون حسب نوع المستند', F => { const names = { ...Object.fromEntries(Object.entries(DOC_TYPES).map(([k, v]) => [k, v.t])) }; const rows = agg(S.moves.filter(m => inP(m.date, F) && inB(m.branch, F)).map(m => ({ t: m.refType, in: m.qty > 0 ? m.qty : 0, out: m.qty < 0 ? -m.qty : 0, v: mval(m) })), x => x.t, x => names[x.t] || x.t, ['in', 'out', 'v']); return { cols: [C('label', 'نوع المستند'), C('count', 'الحركات', 'num'), C('in', 'وارد', 'num'), C('out', 'صادر', 'num'), ...(canCost() ? [C('v', 'صافي القيمة', 'money')] : [])], rows, total: totals(rows, ['count', 'in', 'out', 'v']), note: '' }; });
 const stockBy = (id, t, keyFn, lab) => R(id, 'المخزون', t, F => { const sm = stockMap(F.b); const rows = agg(S.items.filter(isStock).filter(i => Math.abs(sm[i.id] || 0) > 0.0001).map(i => ({ k: keyFn(i), qty: sm[i.id], value: r2(sm[i.id] * i.cost), sale: r2(sm[i.id] * i.price) })), x => x.k, x => x.k, ['qty', 'value', 'sale']).sort(by(r => r.sale, true)); return { cols: [C('label', lab), C('count', 'الأصناف', 'num'), C('qty', 'الكمية', 'num'), ...(canCost() ? [C('value', 'بالتكلفة', 'money')] : []), C('sale', 'بسعر البيع', 'money')], rows, total: totals(rows, ['count', 'qty', 'value', 'sale']), note: 'الرصيد الحالي من دفتر الحركات.' }; }, { asOf: 1 });
 stockBy('i-color', 'المخزون حسب اللون', i => i.color || 'بدون لون', 'اللون');
 stockBy('i-origin', 'المخزون حسب المنشأ', i => i.origin || 'غير محدد', 'المنشأ');
@@ -5838,6 +5874,63 @@ function bindCodeBuilder(ov, { isNew, hasMv }) {
     }
     if (!p && isNew && !(await confirmBox('رقم الصنف «' + o.code + '» ما يطابق صيغة الترميز (القسم-المجموعة-المقاس). تحفظه بدون ترميز؟', 'حفظ بدون ترميز'))) throw new Error('أُلغي الحفظ — عدّل رقم الصنف');
   };
+}
+
+/* ==== 21-close.js ==== */
+/* ===================== المرحلة 2: مخصص انخفاض المخزون وقفل الفترات ===================== */
+
+/* ---------- صافي القيمة القابلة للتحقق (IAS 2) ---------- */
+const nrvSellPct = () => num(S.settings.nrvSellPct ?? 10);
+/** لكل صنف برصيد: التكلفة، سعر البيع قبل الضريبة، NRV = السعر × (1 − نسبة تكاليف البيع)، المخصص = max(0، التكلفة − NRV) × الكمية */
+function nrvRows(asOf) {
+  const vat = 1 + num(S.settings.vat) / 100, pct = nrvSellPct() / 100, q = {};
+  for (const m of S.moves) if (!asOf || m.date <= asOf) q[m.itemId] = (q[m.itemId] || 0) + m.qty;
+  return S.items.filter(i => isStock(i) && (q[i.id] || 0) > 0.0001).map(i => {
+    const qty = r3(q[i.id]), cost = num(i.cost), sale = r2(num(i.price) / vat), nrv = r2(sale * (1 - pct));
+    return { it: i, qty, cost, sale, nrv, prov: r2(Math.max(0, cost - nrv) * qty) };
+  });
+}
+const nrvBooked = asOf => r2(-accBalance(L('nrvProv'), { to: asOf }));
+/** ترحيل فرق المخصص لنهاية الشهر: زيادة ← مدين تكوين المخصص / دائن المخصص، نقص ← مدين المخصص / دائن رد المخصص */
+function runNrv(month) {
+  const end = [monthEnd(month), today()].sort()[0];
+  if (isLocked(end)) throw new Error('الفترة مقفلة حتى ' + S.settings.lockTo);
+  if (S.journals.some(j => j.refType === 'nrv' && j.ref === 'NRV-' + month && !j.reversedBy && !j.reversalOf)) throw new Error('مخصص ' + monthName(month) + ' مرحّل مسبقاً');
+  const target = r2(sum(nrvRows(end), 'prov')), booked = nrvBooked(end), delta = r2(target - booked);
+  if (Math.abs(delta) < 0.01) throw new Error('المخصص مطابق (' + money(target) + ') — لا يحتاج قيد');
+  const lines = delta > 0 ? [{ acc: L('nrvExp'), dr: delta }, { acc: L('nrvProv'), cr: delta }] : [{ acc: L('nrvProv'), dr: -delta }, { acc: L('nrvRev'), cr: -delta }];
+  postJE({ date: end, memo: (delta > 0 ? 'تكوين' : 'رد') + ' مخصص انخفاض المخزون ' + monthName(month) + ' (المطلوب ' + money(target) + ')', ref: 'NRV-' + month, refType: 'nrv', lines });
+  logAct('مخصص انخفاض المخزون', monthName(month) + ': ' + money(delta));
+  return { target, booked, delta };
+}
+function monthEnd(month) { const [y, m] = month.split('-').map(Number); return month + '-' + String(new Date(y, m, 0).getDate()).padStart(2, '0'); }
+
+R('i-nrv', 'المخزون', 'صافي القيمة القابلة للتحقق ومخصص الانخفاض', F => {
+  const to = F.to || today(), rows = nrvRows(to).filter(r => r.prov > 0).sort(by(r => r.prov, true)).map(r => ({ code: r.it.code, name: r.it.name, dept: r.it.dept, qty: r.qty, cost: r.cost, sale: r.sale, nrv: r.nrv, prov: r.prov }));
+  const T = totals(rows, ['prov']), booked = nrvBooked(to);
+  return { kpis: [{ t: 'المخصص المطلوب', v: money(T.prov) }, { t: 'المرحّل في ' + L('nrvProv'), v: money(booked) }, { t: 'الفرق', v: money(r2(T.prov - booked)), cls: Math.abs(T.prov - booked) < 1 ? 'ok' : 'warn' }],
+    cols: [C('code', 'الرقم'), C('name', 'الصنف'), C('dept', 'القسم'), C('qty', 'الكمية', 'num'), C('cost', 'التكلفة', 'money'), C('sale', 'سعر البيع قبل الضريبة', 'money'), C('nrv', 'صافي القيمة القابلة للتحقق', 'money'), C('prov', 'المخصص', 'money')], rows, total: T,
+    note: 'NRV = سعر البيع قبل الضريبة × (1 − ' + nrvSellPct() + '% تكاليف بيع). المخصص = (التكلفة − NRV) × الكمية للأصناف اللي تكلفتها أعلى. الترحيل الشهري من «القيود اليومية ← مخصص انخفاض المخزون».' };
+}, { asOf: 1, cost: 1 });
+
+/* ---------- قفل الفترات ---------- */
+const isLocked = date => !!S.settings.lockTo && String(date || today()) <= S.settings.lockTo;
+function setLock(date) {
+  if (!['owner', 'gm'].includes((me() || {}).role)) throw new Error('قفل الفترة للمالك والمدير العام');
+  if (date && date >= today()) throw new Error('ما ينفع تقفل اليوم أو المستقبل');
+  const old = S.settings.lockTo || '';
+  S.settings.lockTo = date || '';
+  logAct(date ? 'قفل الفترة' : 'فتح الفترات', (old || '—') + ' ← ' + (date || 'مفتوحة'));
+}
+async function lockDialog() {
+  const cur = S.settings.lockTo || '';
+  const r = await modal('قفل الفترة', `<p>القيود والمستندات بتاريخ <b>حتى</b> التاريخ المختار يُمنع ترحيلها. الإلغاء بعد القفل يُرحّل عكسه بتاريخ اليوم.</p>
+    <p>الحالي: <b>${cur ? 'مقفلة حتى ' + esc(cur) : 'كل الفترات مفتوحة'}</b></p>
+    ${fld('قفل حتى تاريخ', `<input id="lk-d" type="date" value="${esc(cur || monthEnd(monthOf(addDays(today().slice(0, 8) + '01', -1))))}" max="${addDays(today(), -1)}">`)}`, {
+    actions: [{ label: 'قفل', cls: 'primary', onClick: ov => { setLock($('#lk-d', ov).value); return true; } }, ...(cur ? [{ label: 'فتح كل الفترات', onClick: async () => { if (!(await managerPin('فتح الفترات المقفلة', u => u.role === 'owner'))) return false; setLock(''); return true; } }] : []), { label: 'إلغاء', value: null }]
+  });
+  if (r) { commit(); toast(S.settings.lockTo ? 'مقفلة حتى ' + S.settings.lockTo : 'الفترات مفتوحة'); }
+  return r;
 }
 
 </script>

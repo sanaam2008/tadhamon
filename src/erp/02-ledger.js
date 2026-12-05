@@ -22,6 +22,7 @@ function postJE({ date, memo, ref, refType, refId, branch, lines, manual, projec
   // الأبعاد على كل سطر: الفرع (= المستودع)، مركز التكلفة، المشروع
   lines = lines.filter(l => r2(l.dr) || r2(l.cr)).map(l => ({ ...l, dr: r2(l.dr), cr: r2(l.cr), branch: l.branch || branch || '', cc: l.cc || cc || '', projectId: l.projectId || projectId || '' }));
   if (!lines.length) return null;
+  if (isLocked(date || today())) throw new Error('الفترة مقفلة حتى ' + S.settings.lockTo + ' — ما ينفع ترحيل قيد بتاريخ ' + (date || today()));
   for (const l of lines) if (!acc(l.acc)) throw new Error('حساب غير موجود: ' + l.acc);
   const d = r2(sum(lines, 'dr')), c = r2(sum(lines, 'cr')), diff = r3(d - c);
   if (Math.abs(diff) > 0.001) {
@@ -133,8 +134,11 @@ function rollRemaining(rollId) { let q = 0; for (const m of S.moves) if (m.rollI
 function rollsOf(itemId, branch) {
   return S.rolls.filter(r => r.itemId === itemId && (!branch || r.branch === branch)).map(r => ({ ...r, rem: rollRemaining(r.id) })).filter(r => r.rem > 0.0001);
 }
-function addMove({ date, itemId, branch, qty, cost, rollId, refType, refId, refNo, note, projectId }) {
+/** قيمة الحركة: الكمية × التكلفة + تعديل قيمة (إعادة تقييم بدون كمية) */
+const mval = m => m.qty * m.cost + (m.val || 0);
+function addMove({ date, itemId, branch, qty, cost, rollId, refType, refId, refNo, note, projectId, val }) {
   const m = { id: uid(), date: date || today(), at: new Date().toISOString(), itemId, branch, qty: r3(qty), cost: r2(cost ?? (item(itemId) || {}).cost ?? 0), rollId: rollId || '', refType: refType || '', refId: refId || '', refNo: refNo || '', note: note || '', projectId: projectId || '' };
+  if (val) m.val = r2(val);
   S.moves.push(m);
   return m;
 }

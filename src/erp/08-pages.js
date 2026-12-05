@@ -321,10 +321,12 @@ route('stocktake', () => {
 route('journals', () => {
   guard('accounting'); setTitle('القيود اليومية');
   const rows = S.journals.slice().reverse().slice(0, 500);
-  view().innerHTML = `<div class="toolbar"><a class="btn primary" href="#/doc/mj/new">+ قيد يدوي</a><button class="btn" id="dep">ترحيل الإهلاك الشهري</button></div>
+  view().innerHTML = `<div class="toolbar"><a class="btn primary" href="#/doc/mj/new">+ قيد يدوي</a><button class="btn" id="dep">ترحيل الإهلاك الشهري</button><button class="btn" id="nrv">مخصص انخفاض المخزون</button>${['owner', 'gm'].includes((me() || {}).role) ? `<button class="btn" id="lock">🔒 قفل الفترة${S.settings.lockTo ? ' (' + esc(S.settings.lockTo) + ')' : ''}</button>` : ''}</div>
     <div class="card">${table([{ k: 'no', t: 'رقم القيد' }, { k: 'date', t: 'التاريخ' }, { k: 'time', t: 'الوقت' }, { k: 'memo', t: 'البيان' }, { k: 'ref', t: 'المرجع' }, { k: 't', t: 'النوع', v: j => j.manual ? 'يدوي' : 'تلقائي' }, { k: 'amt', t: 'المبلغ', f: 'money', v: j => sum(j.lines, 'dr') }, { k: 'r', t: '', f: 'html', v: j => j.reversedBy ? badge('معكوس', 'bad') : j.reversalOf ? badge('عكسي', 'muted') : '' }], rows, { onRow: 1 })}</div>`;
   bindRows(view(), rows, j => modal('قيد ' + j.no, `<p>${esc(j.date)} ${esc(j.time)} — ${esc(j.memo)} — بواسطة ${esc(j.by)}</p>` + table([{ k: 'acc', t: 'الحساب', v: l => accLabel(l.acc) }, { k: 'p', t: 'الطرف', v: l => l.party ? ((cust(l.party) || supp(l.party) || emp(l.party) || {}).name || '') : '' }, { k: 'b', t: 'الفرع', v: l => branchName(l.branch || j.branch) }, { k: 'dr', t: 'مدين', f: 'money' }, { k: 'cr', t: 'دائن', f: 'money' }], j.lines, { total: { dr: sum(j.lines, 'dr'), cr: sum(j.lines, 'cr') } }), { wide: true }));
   $('#dep').onclick = async () => { const m = await promptBox('الإهلاك الشهري', 'الشهر', monthOf(today()), 'month'); if (!m) return; try { const t = runDepreciation(m); commit(); toast('تم ترحيل إهلاك ' + money(t)); ROUTES.journals(); } catch (e) { toast(e.message, 'err'); } };
+  $('#nrv').onclick = async () => { const m = await promptBox('مخصص انخفاض المخزون (صافي القيمة القابلة للتحقق)', 'الشهر', monthOf(addDays(today().slice(0, 8) + '01', -1)), 'month'); if (!m) return; try { const r = runNrv(m); commit(); toast((r.delta > 0 ? 'تكوين ' : 'رد ') + money(Math.abs(r.delta)) + ' — المخصص ' + money(r.target)); ROUTES.journals(); } catch (e) { toast(e.message, 'err'); } };
+  const lk = $('#lock'); if (lk) lk.onclick = async () => { try { if (await lockDialog()) ROUTES.journals(); } catch (e) { toast(e.message, 'err'); } };
 });
 route('accounts', () => {
   guard('accounting');

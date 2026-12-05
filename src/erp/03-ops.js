@@ -277,7 +277,23 @@ function postDocInner(d, opts = {}) {
       const t = docTotals(d);
       const fromGrn = d.lines.filter(l => l.src), direct = d.lines.filter(l => !l.src);
       let grnVal = 0, directVal = 0, directExp = 0; const dInv = [];
-      for (const l of fromGrn) { const g = doc(l.src.id); const gl = g && g.lines[l.src.i]; grnVal += num(l.qty) * num(gl ? gl.price : l.price); }
+      const revalue = [];
+      for (const l of fromGrn) {
+        const g = doc(l.src.id); const gl = g && g.lines[l.src.i]; const gp = num(gl ? gl.price : l.price);
+        grnVal += num(l.qty) * gp;
+        // فرق سعر الفاتورة عن الاستلام: الجزء الموجود في المخزون يعدّل تكلفته، والمُباع يروح لفروقات الأسعار
+        const it = item(l.itemId), ld = r2(lineTotal(l) - num(l.qty) * gp);
+        if (it && isStock(it) && Math.abs(ld) >= 0.01) { const onHand = Math.max(0, Math.min(num(l.qty), stockQty(it.id))); const part = r2(ld * (num(l.qty) ? onHand / num(l.qty) : 0)); if (part) revalue.push({ it, part, onHand }); }
+      }
+      const dReval = [];
+      for (const { it, part } of revalue) {
+        const q = stockQty(it.id); if (q <= 0) continue;
+        it.cost = r2(num(it.cost) + part / q);
+        const byB = {}; for (const m of S.moves) if (m.itemId === it.id) byB[m.branch] = (byB[m.branch] || 0) + m.qty;
+        const bs = Object.entries(byB).filter(([, x]) => x > 0.0001), tq = sum(bs, x => x[1]); let used = 0;
+        bs.forEach(([b, x], i) => { const v = i < bs.length - 1 ? r2(part * x / tq) : r2(part - used); used += v; if (v) d.moveIds.push(addMove({ date: d.date, itemId: it.id, branch: b, qty: 0, cost: 0, val: v, refType: 'bill', refId: d.id, refNo: ref, note: 'فرق سعر الفاتورة' }).id); });
+        dReval.push([DL(it.dept, 'inv'), part]);
+      }
       for (const l of direct) {
         const it = item(l.itemId); if (!it) continue;
         if (isStock(it)) {
@@ -289,9 +305,11 @@ function postDocInner(d, opts = {}) {
       }
       grnVal = r2(grnVal); directVal = r2(directVal); directExp = r2(directExp);
       // فرق السعر بين الاستلام والفاتورة (أو الخصم العام) يُقيد على فروقات المخزون حتى يبقى حساب مخزون القسم مطابقاً لدفتر الحركات
-      const diff = r2(t.net - grnVal - directVal - directExp);
+      const revalT = r2(sum(dReval, x => x[1]));
+      const diff = r2(t.net - grnVal - directVal - directExp - revalT);
+      const revP = byAcc(dReval.filter(x => x[1] > 0), 'dr'), revN = byAcc(dReval.filter(x => x[1] < 0).map(([a, v]) => [a, -v]), 'cr');
       je('فاتورة مورد ' + ref + (d.supplierRef ? ' (' + d.supplierRef + ')' : ''), [
-        { acc: L('grni'), dr: grnVal }, ...byAcc(dInv, 'dr'), { acc: L('miscExp'), dr: directExp }, { acc: L('priceDiff'), dr: Math.max(0, diff) }, { acc: L('vatIn'), dr: t.vat },
+        { acc: L('grni'), dr: grnVal }, ...byAcc(dInv, 'dr'), ...revP, ...revN, { acc: L('miscExp'), dr: directExp }, { acc: L('priceDiff'), dr: Math.max(0, diff) }, { acc: L('vatIn'), dr: t.vat },
         { acc: L('priceDiff'), cr: Math.max(0, -diff) }, { acc: L('ap'), cr: t.total, party: d.partner }]);
       d.dueDate = d.dueDate || addDays(d.date, (supp(d.partner) || {}).terms || 30);
       d.status = 'posted'; break;
@@ -308,7 +326,12 @@ function postDocInner(d, opts = {}) {
     case 'trf': {
       if (!d.toBranch || d.toBranch === d.branch) throw new Error('اختر فرعاً مستلماً مختلفاً');
       const v = validateStockOut(d, d.branch); if (v.errs.length) throw new Error(v.errs.join('\n'));
-      d.moveIds.push(...stockOut(d, d.branch, -1));
+      const outIds = stockOut(d, d.branch, -1); d.moveIds.push(...outIds);
+      // القيد: مدين بضاعة في الطريق [الفرع المستلم] / دائن مخزون القسم [الفرع المرسل]
+      const outs = S.moves.filter(m => outIds.includes(m.id));
+      const cr = byAcc(outs.map(m => [DL((item(m.itemId) || {}).dept, 'inv'), -mval(m)]), 'cr').map(l => ({ ...l, branch: d.branch }));
+      const tv = r2(sum(cr, 'cr'));
+      if (tv) { je('إرسال تحويل ' + ref + ' إلى ' + branchName(d.toBranch), [{ acc: L('transit'), dr: tv, branch: d.toBranch }, ...cr]); d.transitJe = true; }
       d.status = 'sent'; d.sentAt = new Date().toISOString(); break;
     }
     case 'adj': {
@@ -395,6 +418,13 @@ function receiveTransfer(d) {
       else { const nr = newRoll(it.id, d.toBranch, num(l.qty), (r ? r.no : 'R') + '-T'); d.moveIds.push(addMove({ date: today(), itemId: it.id, branch: d.toBranch, qty: num(l.qty), cost: l.cost, rollId: nr.id, refType: 'trf', refId: d.id, refNo: d.no }).id); l.toRoll = nr.id; }
     } else d.moveIds.push(addMove({ date: today(), itemId: it.id, branch: d.toBranch, qty: num(l.qty), cost: l.cost, refType: 'trf', refId: d.id, refNo: d.no }).id);
   }
+  if (d.transitJe) {
+    const ins = S.moves.filter(m => m.refId === d.id && m.qty > 0 && m.branch === d.toBranch);
+    const dr = byAcc(ins.map(m => [DL((item(m.itemId) || {}).dept, 'inv'), mval(m)]), 'dr');
+    const tv = r2(sum(dr, 'dr'));
+    const j = tv && postJE({ date: today(), memo: 'استلام تحويل ' + d.no + ' من ' + branchName(d.branch), ref: d.no, refType: 'trf', refId: d.id, branch: d.toBranch, lines: [...dr, { acc: L('transit'), cr: tv }] });
+    if (j) d.jeIds.push(j.id);
+  }
   d.status = 'received'; d.receivedAt = new Date().toISOString(); d.receivedBy = (me() || {}).name;
   logAct('استلام تحويل', d.no, d.id);
 }
@@ -413,7 +443,7 @@ function cancelDoc(d, reason) {
   const rev = [];
   for (const id of d.moveIds || []) {
     const m = S.moves.find(x => x.id === id); if (!m) continue;
-    rev.push(addMove({ date: today(), itemId: m.itemId, branch: m.branch, qty: -m.qty, cost: m.cost, rollId: m.rollId, refType: d.type, refId: d.id, refNo: d.no, note: 'إلغاء' }).id);
+    rev.push(addMove({ date: today(), itemId: m.itemId, branch: m.branch, qty: -m.qty, cost: m.cost, val: -(m.val || 0), rollId: m.rollId, refType: d.type, refId: d.id, refNo: d.no, note: 'إلغاء' }).id);
     if (d.type === 'trf' && m.qty > 0 && m.rollId) { const r = roll(m.rollId); if (r && r.branch === d.toBranch && rollRemaining(r.id) <= 0.0001) r.branch = d.branch; }
   }
   if (d.type === 'trf') for (const l of d.lines) if (l.rollId) { const r = roll(l.rollId); if (r && r.branch !== d.branch && d.status === 'sent') r.branch = d.branch; }

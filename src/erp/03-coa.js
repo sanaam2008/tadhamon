@@ -101,7 +101,7 @@ const LINK_DEF = {
   extInstall: ['52110001', 'أجور تركيب خارجية'], priceDiff: ['53110001', 'فروقات أسعار الشراء'],
   salaryExp: ['61110001', 'الرواتب والأجور'], otExp: ['61110002', 'العمل الإضافي والبدلات'], rentExp: ['62110001', 'الإيجارات'], maintExp: ['62110003', 'الصيانة'], mktExp: ['64110001', 'التسويق والإعلان'], miscExp: ['65110009', 'مصروفات متنوعة (افتراضي سند الصرف)'],
   invShort: ['71110001', 'عجز الجرد'], invDamage: ['71110002', 'التالف'], invLost: ['71110003', 'المفقود'], depExp: ['72110001', 'مصروف الإهلاك'], cashDiff: ['73110009', 'فروقات الصندوق'],
-  invGain: ['82110001', 'زيادة الجرد']
+  invGain: ['82110001', 'زيادة الجرد'], nrvProv: ['11610001', 'مخصص انخفاض المخزون'], nrvExp: ['71110004', 'تكوين مخصص الانخفاض'], nrvRev: ['82110002', 'رد مخصص الانخفاض']
 };
 /** القسم ← حسابات المخزون والمبيعات والتكلفة */
 const DEPT_LINK_DEF = {
@@ -120,7 +120,7 @@ function DL(dept, kind) { const m = (S.settings.deptLinks || {})[dept]; const v 
 const itemAcc = (itemOrId, kind) => { const it = typeof itemOrId === 'string' ? item(itemOrId) : itemOrId; return DL(it && it.dept, kind); };
 /** كل حسابات المخزون (بدون في الطريق) */
 const invAccs = () => [...new Set(DEPTS.map(d => DL(d, 'inv')).concat(DEPT_FALLBACK[0]))];
-const invBalance = (o = {}) => r2(sum(invAccs(), a => accBalance(a, o)));
+const invBalance = (o = {}) => r2(sum(invAccs().concat(L('transit')), a => accBalance(a, o)));
 const isCashAcc = code => code.startsWith(L('cashGroup')) || code === L('bank') || code === L('mada') || (acc(code) && acc(code).cash);
 const cashAccs = () => postable().filter(a => isCashAcc(a.code));
 /** تجميع مبالغ حسب الحساب → أسطر قيد */

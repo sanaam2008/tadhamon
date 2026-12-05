@@ -424,14 +424,50 @@ ok('نموذج «طلب إضافة صنف»: الرقم يعبّي القسم و
 // ===== دليل الحسابات الجديد (المرحلة 1) =====
 const coa = await page.evaluate(() => {
   const bad = S.journals.flatMap(j => j.lines).filter(l => !/^\d{8}$/.test(l.acc) || !acc(l.acc));
-  const byInv = {}; for (const m of S.moves) { const a = DL((item(m.itemId) || {}).dept, 'inv'); byInv[a] = (byInv[a] || 0) + m.qty * m.cost; }
-  for (const d of docsOf('trf', d => d.status === 'sent')) for (const l of d.lines) { const a = DL((item(l.itemId) || {}).dept, 'inv'); byInv[a] = (byInv[a] || 0) + num(l.qty) * num(l.cost); }
+  const byInv = {}; for (const m of S.moves) { const a = DL((item(m.itemId) || {}).dept, 'inv'); byInv[a] = (byInv[a] || 0) + mval(m); }
+  for (const d of docsOf('trf', d => d.status === 'sent' && !d.transitJe)) for (const l of d.lines) { const a = DL((item(l.itemId) || {}).dept, 'inv'); byInv[a] = (byInv[a] || 0) + num(l.qty) * num(l.cost); }
   const deptDiff = invAccs().map(a => [a, r2(accBalance(a) - (byInv[a] || 0))]).filter(x => Math.abs(x[1]) > 1);
   const sales = [...new Set(S.journals.flatMap(j => j.lines).filter(l => /^41/.test(l.acc)).map(l => l.acc))];
   return { bad: bad.length, sample: bad.slice(0, 3).map(l => l.acc), deptDiff, sales: sales.length, ver: S.settings.coaVer, n: postable().length };
 });
 ok('الدليل الجديد: كل سطور القيود على حسابات 8 خانات موجودة', coa.bad === 0 && coa.ver === 2, JSON.stringify(coa));
 ok('المخزون لكل قسم = قيمة حركات أصنافه (حساب مخزون لكل قسم)', !coa.deptDiff.length && coa.sales >= 3, JSON.stringify(coa.deptDiff) + ' أقسام مبيعات: ' + coa.sales);
+// ===== المرحلة 2: الطريق، إعادة التقييم، المخصص، القفل =====
+const ph2 = await page.evaluate(() => {
+  const P = d => { d.id = uid(); d.status = 'draft'; S.docs.push(d); postDoc(d); return d; };
+  const rep = id => REPORTS.find(r => r.id === id).run({});
+  const kd = () => r2(invBalance() - moveValue() - transitValue());
+  const wh = S.branches.find(b => b.code === 'WH').id, br = S.branches.find(b => b.id !== wh && b.code !== 'WH').id, out = {};
+  const t0 = accBalance(L('transit')), d0 = kd(); out.d0 = d0;
+  const it = { id: uid(), code: '06-777-100150', name: 'قطعة اختبار المرحلة 2', dept: 'قطع سجاد', unit: 'قطعة', price: 115, cost: 0 }; S.items.push(it);
+  const s = { id: uid(), no: nextNo('S', 4), name: 'مورد المرحلة 2', terms: 30 }; S.suppliers.push(s);
+  const grn = P({ type: 'grn', date: today(), branch: wh, partner: s.id, lines: [{ itemId: it.id, qty: 10, price: 80 }] });
+  // فاتورة بسعر أعلى من الاستلام: 10 × 90 بدل 80 ← +100 على المخزون (كله موجود)
+  const bill = P({ type: 'bill', date: today(), branch: wh, partner: s.id, lines: remainingLines(grn, 'bill').map(l => ({ ...l, price: 90 })) });
+  out.cost = it.cost; out.billDiff = kd(); out.pd = r2(sum(S.journals.filter(j => bill.jeIds.includes(j.id)).flatMap(j => j.lines).filter(l => l.acc === L('priceDiff')), l => l.dr - l.cr));
+  const tr = P({ type: 'trf', date: today(), branch: wh, toBranch: br, lines: [{ itemId: it.id, qty: 4 }] });
+  out.transit = r2(accBalance(L('transit')) - t0); out.sentDiff = kd();
+  receiveTransfer(tr); out.transitAfter = r2(accBalance(L('transit')) - t0); out.recvDiff = kd();
+  out.stockVal = r2(sum(S.moves.filter(m => m.itemId === it.id), m => mval(m)));
+  // المخصص: سعر بيع 115 شامل ← 100 قبل الضريبة ← NRV 90 (تكلفة البيع 10%) والتكلفة 90 ← صفر؛ نخفض السعر لـ 69 ← 60 ← NRV 54 ← مخصص (90−54)×10 = 360
+  it.price = 69; const m = monthOf(today());
+  const n1 = runNrv(m); out.nrv1 = n1.delta; out.prov = accBalance(L('nrvProv'));
+  try { runNrv(m); out.dup = 'سُمح'; } catch (e) { out.dup = 'مُنع'; }
+  out.nrvRep = rep('i-nrv').kpis.map(k => k.v); out.nrvM = m;
+  // القفل
+  setLock(addDays(today(), -1)); out.locked = S.settings.lockTo;
+  try { postJE({ date: addDays(today(), -2), memo: 'اختبار القفل', lines: [{ acc: L('cash'), dr: 1 }, { acc: L('miscExp'), cr: 1 }] }); out.lockPost = 'سُمح'; } catch (e) { out.lockPost = 'مُنع: ' + e.message.slice(0, 20); }
+  try { runNrv(monthOf(addDays(today(), -40))); out.lockNrv = 'سُمح'; } catch (e) { out.lockNrv = e.message.slice(0, 25); }
+  try { setLock(today()); out.future = 'سُمح'; } catch (e) { out.future = 'مُنع'; }
+  setLock(''); out.unlocked = S.settings.lockTo;
+  commit(); return out;
+});
+ok('التحويل: قيد إرسال على «بضاعة في الطريق» والمطابقة صفر', ph2.transit === 360 && Math.abs(ph2.sentDiff - ph2.d0) < 0.02, JSON.stringify(ph2));
+ok('فاتورة مورد بسعر أعلى: يعدّل تكلفة المخزون الموجود (لا فروقات أسعار) والمطابقة صفر', ph2.cost === 90 && ph2.pd === 0 && Math.abs(ph2.billDiff - ph2.d0) < 0.02 && ph2.stockVal === 900, JSON.stringify(ph2));
+ok('استلام التحويل: يقفل حساب الطريق والمطابقة صفر', ph2.transitAfter === 0 && Math.abs(ph2.recvDiff - ph2.d0) < 0.02, JSON.stringify(ph2));
+ok('مخصص انخفاض المخزون: 360 ومنع التكرار والتقرير مطابق', ph2.nrv1 === 360 && ph2.prov === -360 && ph2.dup === 'مُنع' && ph2.nrvRep[2].startsWith('0.00'), JSON.stringify(ph2));
+ok('قفل الفترة: يمنع الترحيل بتاريخ مقفل ولا يقبل اليوم', ph2.locked && ph2.lockPost.startsWith('مُنع') && ph2.future === 'مُنع' && ph2.unlocked === '', JSON.stringify(ph2));
+await bal('بعد قيود المرحلة 2');
 // نقل بيانات على الدليل القديم ← الجديد والتحقق من الأرصدة
 const mig = await page.evaluate(() => {
   const keep = S;
@@ -477,7 +513,7 @@ await mp.goto(URL0); await mp.waitForTimeout(400);
 await mp.evaluate(async st => { S = JSON.parse(st); await Store.save(S); }, state);
 await mp.reload(); await mp.waitForSelector('#l-go'); await mp.fill('#l-pin', '1234'); await mp.click('#l-go'); await mp.waitForSelector('#menu-btn');
 let overflow = [];
-for (const h of ['#/home', '#/list/inv', '#/pos', '#/reports?r=acc-tb', '#/forms', '#/request/' + reqIds[0], '#/settings?tab=excel', '#/leads', '#/doc/quote/new', '#/settings?tab=users', '#/labels', '#/count', '#/count/' + cinfo.id, '#/pricing?t=bulk', '#/settings?tab=links', '#/reports?r=acc-tb-dim', '#/settings?tab=itemcode', '#/pricing?t=promos', '#/pricing?t=lists', '#/pricing?t=hist', '#/pricing?t=alerts']) {
+for (const h of ['#/home', '#/journals', '#/reports?r=i-nrv', '#/list/inv', '#/pos', '#/reports?r=acc-tb', '#/forms', '#/request/' + reqIds[0], '#/settings?tab=excel', '#/leads', '#/doc/quote/new', '#/settings?tab=users', '#/labels', '#/count', '#/count/' + cinfo.id, '#/pricing?t=bulk', '#/settings?tab=links', '#/reports?r=acc-tb-dim', '#/settings?tab=itemcode', '#/pricing?t=promos', '#/pricing?t=lists', '#/pricing?t=hist', '#/pricing?t=alerts']) {
   await mp.evaluate(h => { location.hash = h; }, h); await mp.waitForTimeout(200);
   const w = await mp.evaluate(() => document.documentElement.scrollWidth);
   if (w > 392) overflow.push(h + ':' + w);
