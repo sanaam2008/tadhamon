@@ -61,7 +61,7 @@ function docTotals(d) {
   const lineDiscs = r2(sum(lines, lineDisc));
   return { sub, discount, totalDiscount: r2(lineDiscs + discount), net, vat, total };
 }
-/** تقسيم الصافي بين بضاعة وخدمات (لحساب 4101/4102) */
+/** تقسيم الصافي بين بضاعة وخدمات (لحسابات مبيعات الأقسام وإيراد الخدمات) */
 function splitNet(d) {
   const t = docTotals(d), sub = t.sub || 1;
   let svc = 0;
@@ -288,7 +288,7 @@ function postDocInner(d, opts = {}) {
         if (isStock(it)) { directVal += lineTotal(l); dInv.push([DL(it.dept, 'inv'), lineTotal(l)]); } else directExp += lineTotal(l);
       }
       grnVal = r2(grnVal); directVal = r2(directVal); directExp = r2(directExp);
-      // فرق السعر بين الاستلام والفاتورة (أو الخصم العام) يُقيد على فروقات المخزون حتى يبقى 1201 مطابقاً لدفتر الحركات
+      // فرق السعر بين الاستلام والفاتورة (أو الخصم العام) يُقيد على فروقات المخزون حتى يبقى حساب مخزون القسم مطابقاً لدفتر الحركات
       const diff = r2(t.net - grnVal - directVal - directExp);
       je('فاتورة مورد ' + ref + (d.supplierRef ? ' (' + d.supplierRef + ')' : ''), [
         { acc: L('grni'), dr: grnVal }, ...byAcc(dInv, 'dr'), { acc: L('miscExp'), dr: directExp }, { acc: L('priceDiff'), dr: Math.max(0, diff) }, { acc: L('vatIn'), dr: t.vat },

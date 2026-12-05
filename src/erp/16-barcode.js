@@ -108,7 +108,7 @@ const LBL_FIELDS = {
 const LBL_OFF = ['supplier'];
 const on = (o, k) => !(o && o.f) ? !LBL_OFF.includes(k) : o.f[k] !== undefined ? !!o.f[k] : !LBL_OFF.includes(k);
 const G = (o, k, h) => on(o, k) ? h : '';
-const MJ = (it, o, ks) => ks.filter(k => on(o, k)).map(k => k === 'width' ? (num(it.width) ? 'عرض ' + it.width + ' م' : '') : k === 'size' ? (it.size ? 'مقاس ' + it.size : '') : k === 'supplier' ? it.sup : it[k]).filter(Boolean).join(' · ');
+const MJ = (it, o, ks) => ks.filter(k => on(o, k)).map(k => k === 'width' ? (num(it.width) ? 'عرض ' + it.width + ' م' : '') : k === 'size' ? (it.size ? 'مقاس ' + szT(it.size) : '') : k === 'supplier' ? it.sup : it[k]).filter(Boolean).join(' · ');
 const TXT = (o, k, st = '') => o && o.txt && on(o, 'text') ? `<p style="font-size:${k * 1.45}mm;font-weight:700;color:#9a3412;${st}">${esc(o.txt)}</p>` : '';
 const BCO = (o, v, f, hmm) => on(o, 'barcode') ? BCH(v, f, on(o, 'bcdigits') ? hmm : hmm * .8, on(o, 'bcdigits')) : '';
 const OLD = (it, o, k, st = '') => on(o, 'old') && it.old > it.price ? `<span class="num strike" style="font-size:${k}mm;${st}">${fmtP(it.old)}</span>` : '';

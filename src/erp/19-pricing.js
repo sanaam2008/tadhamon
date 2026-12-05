@@ -34,7 +34,7 @@ const staleDaysOf = it => { const d = lastSaleMap()[it.id]; return d ? daysBetwe
 const splitList = s => String(s || '').split(/[,،\s]+/).map(x => x.trim()).filter(Boolean);
 function codeIn(code, spec) {
   if (!spec) return true; const c = String(code);
-  return splitList(spec).some(p => { const m = /^(\d+)-(\d+)$/.exec(p); return m ? +c >= +m[1] && +c <= +m[2] : c === p; });
+  return splitList(spec).some(p => { if (p.endsWith('*')) return c.toUpperCase().startsWith(p.slice(0, -1).toUpperCase()); const m = /^(\d+)-(\d+)$/.exec(p); return m && !/-/.test(c) ? +c >= +m[1] && +c <= +m[2] : c.toUpperCase() === p.toUpperCase(); });
 }
 function inScope(sc, it) {
   if (!sc) return true;
@@ -42,6 +42,8 @@ function inScope(sc, it) {
   if (sc.codes && !codeIn(it.code, sc.codes)) return false;
   if (sc.widths && sc.widths.length && !sc.widths.includes(String(num(it.width)))) return false;
   if (sc.sizes && sc.sizes.length && !sc.sizes.includes(String(it.size || ''))) return false;
+  if (sc.groups && sc.groups.length && !sc.groups.includes(it.group || '')) return false;
+  if (sc.models && sc.models.length && !sc.models.includes(it.model || '')) return false;
   if (sc.suppliers && sc.suppliers.length && !sc.suppliers.includes(it.supplierId)) return false;
   if (sc.origins && sc.origins.length && !sc.origins.includes(it.origin || '')) return false;
   if (sc.colors && !splitList(sc.colors).some(c => (it.color || '').includes(c))) return false;
@@ -133,11 +135,11 @@ function applyDueBatches() {
   if (!due.length) return 0; due.forEach(applyBatch); commit(); toast('طُبّق ' + due.length + ' تعديل أسعار مجدول', 'ok'); return due.length;
 }
 /* ---------- الفلاتر المشتركة ---------- */
-const PB = { f: { depts: [], widths: [], sizes: [] }, m: { target: 'base', type: 'pct', value: 5, round: '', guard: true, showOld: false, effective: '', reason: '' }, rows: null, sort: { k: 'code', d: 1 }, view: '' };
+const PB = { f: { depts: [], widths: [], sizes: [], groups: [], models: [] }, m: { target: 'base', type: 'pct', value: 5, round: '', guard: true, showOld: false, effective: '', reason: '' }, rows: null, sort: { k: 'code', d: 1 }, view: '' };
 function itemFilter(f, br) {
   const sm = stockMap(br || undefined);
   return S.items.filter(it => it.active !== false && it.unit !== 'خدمة' || f.services).filter(it => {
-    if (!inScope({ depts: f.depts, codes: f.codes, widths: f.widths, sizes: f.sizes, suppliers: f.supplier ? [f.supplier] : null, origins: f.origin ? [f.origin] : null, colors: f.color, units: f.unit ? [f.unit] : null }, it)) return false;
+    if (!inScope({ depts: f.depts, codes: f.codes, widths: f.widths, sizes: f.sizes, groups: f.groups, models: f.models, suppliers: f.supplier ? [f.supplier] : null, origins: f.origin ? [f.origin] : null, colors: f.color, units: f.unit ? [f.unit] : null }, it)) return false;
     if (f.q && !(it.name + ' ' + it.code + ' ' + (it.barcode || '')).includes(f.q)) return false;
     const p = num(it.price), c = num(it.cost), mg = marginOf(p, c), q = sm[it.id] || 0;
     if (f.pmin !== '' && f.pmin != null && p < num(f.pmin)) return false; if (f.pmax !== '' && f.pmax != null && p > num(f.pmax)) return false;
@@ -152,13 +154,15 @@ function itemFilter(f, br) {
 const costUp = it => num(it.cost) > 0 && (num(it.priceCost) ? num(it.cost) > num(it.priceCost) * 1.005 : num(it.lastCost) > num(it.cost) * 1.005);
 const distinct = f => [...new Set(S.items.map(f).filter(v => v !== '' && v != null && v !== 0))].sort((a, b) => String(a).localeCompare(String(b), 'ar', { numeric: true }));
 function filterForm(f, cost) {
-  const chips = (key, vals, lab = v => v) => `<div class="chips">${vals.map(v => `<button type="button" class="chip ${f[key].includes(String(v)) ? 'on' : ''}" data-ck="${key}" data-cv="${esc(String(v))}">${esc(lab(v))}</button>`).join('') || '<span class="muted small">—</span>'}</div>`;
+  const chips = (key, vals, lab = v => v) => `<div class="chips">${vals.map(v => `<button type="button" class="chip ${(f[key] || []).includes(String(v)) ? 'on' : ''}" data-ck="${key}" data-cv="${esc(String(v))}">${esc(lab(v))}</button>`).join('') || '<span class="muted small">—</span>'}</div>`;
   return `<div class="pfx">
     <div class="pf-row"><b>النوع (القسم)</b>${chips('depts', DEPTS)}</div>
     <div class="pf-row"><b>العرض</b>${chips('widths', distinct(i => num(i.width)).map(String), v => v + ' م')}</div>
-    ${distinct(i => i.size).length ? `<div class="pf-row"><b>المقاس</b>${chips('sizes', distinct(i => i.size))}</div>` : ''}
+    ${distinct(i => i.size).length ? `<div class="pf-row"><b>المقاس</b>${chips('sizes', distinct(i => i.size), szT)}</div>` : ''}
+    ${distinct(i => i.group).length ? `<div class="pf-row"><b>المجموعة</b>${chips('groups', distinct(i => i.group), g => g + (groupName(g) ? ' ' + groupName(g) : ''))}</div>` : ''}
+    ${distinct(i => i.model).length ? `<div class="pf-row"><b>الموديل</b>${chips('models', distinct(i => i.model))}</div>` : ''}
     <div class="form-grid">
-      ${fld('رقم الصنف (مثال: 1001-1050, 2003)', `<input data-f="codes" dir="ltr" value="${esc(f.codes || '')}">`)}${fld('بحث بالاسم/الباركود', `<input data-f="q" value="${esc(f.q || '')}">`)}
+      ${fld('رقم الصنف (مثال: 1001-1050, 2003, 06-123*)', `<input data-f="codes" dir="ltr" value="${esc(f.codes || '')}">`)}${fld('بحث بالاسم/الباركود', `<input data-f="q" value="${esc(f.q || '')}">`)}
       ${fld('المورد', `<select data-f="supplier">${opt('', 'الكل', f.supplier)}${S.suppliers.map(s => opt(s.id, s.name, f.supplier)).join('')}</select>`)}${fld('المنشأ', `<select data-f="origin">${opt('', 'الكل', f.origin)}${distinct(i => i.origin).map(o => opt(o, o, f.origin)).join('')}</select>`)}
       ${fld('اللون يحتوي', `<input data-f="color" value="${esc(f.color || '')}">`)}${fld('الوحدة', `<select data-f="unit">${opt('', 'الكل', f.unit)}${UNITS.map(u => opt(u, u, f.unit)).join('')}</select>`)}
       ${fld('السعر من', `<input data-f="pmin" type="number" value="${esc(f.pmin ?? '')}">`)}${fld('السعر إلى', `<input data-f="pmax" type="number" value="${esc(f.pmax ?? '')}">`)}
@@ -168,7 +172,7 @@ function filterForm(f, cost) {
     </div></div>`;
 }
 function bindFilter(root, f, redraw) {
-  $$('[data-ck]', root).forEach(b => b.onclick = () => { const a = f[b.dataset.ck], v = b.dataset.cv, i = a.indexOf(v); if (i >= 0) a.splice(i, 1); else a.push(v); redraw(); });
+  $$('[data-ck]', root).forEach(b => b.onclick = () => { const a = f[b.dataset.ck] || (f[b.dataset.ck] = []), v = b.dataset.cv, i = a.indexOf(v); if (i >= 0) a.splice(i, 1); else a.push(v); redraw(); });
   $$('[data-f]', root).forEach(el => el.onchange = () => { f[el.dataset.f] = el.value.trim(); redraw(); });
 }
 /* ---------- الصفحة ---------- */
@@ -197,7 +201,7 @@ function pBulk(box) {
     <div id="pm-out"></div>`;
   const redraw = () => { PB.rows = null; pBulk(box); };
   bindFilter(box, f, redraw);
-  $('#pf-clr').onclick = () => { PB.f = { depts: [], widths: [], sizes: [] }; PB.rows = null; go('#/pricing?t=bulk'); };
+  $('#pf-clr').onclick = () => { PB.f = { depts: [], widths: [], sizes: [], groups: [], models: [] }; PB.rows = null; go('#/pricing?t=bulk'); };
   const rd = () => { m.target = $('#pm-target').value; m.type = $('#pm-type').value; m.value = num($('#pm-val').value); m.round = $('#pm-round').value; m.effective = $('#pm-eff').value; m.reason = $('#pm-reason').value.trim(); m.guard = $('#pm-guard') ? $('#pm-guard').checked : true; m.showOld = $('#pm-old').checked; };
   $('#pm-type').onchange = () => { rd(); pBulk(box); };
   const curOf = it => m.target === 'base' ? num(it.price) : listPriceOf(S.priceLists.find(l => l.id === m.target), it);
@@ -217,7 +221,7 @@ function pBulk(box) {
       const map = {}; let bad = [];
       for (const r of rs) { const code = String(r['رقم الصنف']).trim(), np = r['السعر الجديد']; if (!code || np === '' || np == null) continue; const it = S.items.find(i => String(i.code) === code); if (!it || !(num(np) > 0)) { bad.push(code); continue; } map[it.id] = r2(num(np)); }
       const ids = Object.keys(map); if (!ids.length) return toast('ما لقيت أسعار جديدة في الملف (عمود «السعر الجديد»)', 'err');
-      PB.f = { depts: [], widths: [], sizes: [] }; const sm = stockMap();
+      PB.f = { depts: [], widths: [], sizes: [], groups: [], models: [] }; const sm = stockMap();
       PB.rows = ids.map(id => { const it = item(id), c = curOf(it); return { it, cur: c, nw: map[id], q: sm[id] || 0, sel: r2(c) !== map[id], edited: true }; });
       drawPrev(); toast(ids.length + ' سعر من Excel' + (bad.length ? ' — مرفوض: ' + bad.slice(0, 5).join('، ') : ''), bad.length ? 'warn' : 'ok');
     } catch (err) { toast('ملف غير صالح: ' + err.message, 'err'); }
@@ -234,7 +238,7 @@ function pBulk(box) {
       ${kpis([{ t: 'المحدد للاعتماد', v: sel.length + ' / ' + rows.length }, { t: 'متوسط التغير', v: pct(sel.length ? sum(sel, 'dp') / sel.length : 0) }, { t: 'زيادة', v: sel.filter(r => r.d > 0).length }, { t: 'تخفيض', v: sel.filter(r => r.d < 0).length }, ...(cost ? [{ t: 'تحت التكلفة', v: rows.filter(r => r.bad).length, cls: rows.some(r => r.bad) ? 'bad' : '' }, { t: 'تحت ' + minMargin() + '% هامش', v: rows.filter(r => r.low).length, cls: rows.some(r => r.low) ? 'warn' : '' }, { t: 'أثره على قيمة المخزون بسعر البيع', v: money(sum(sel, 'imp')) }] : [])])}
       <div class="toolbar">${[['', 'الكل'], ['sel', 'المحدد'], ['flag', 'تنبيهات'], ['up', 'زيادة'], ['down', 'تخفيض']].map(([k, t]) => `<button class="btn sm ${PB.view === k ? 'primary' : ''}" data-vw="${k}">${t}</button>`).join('')}<button class="btn sm" id="pv-all">تحديد الكل</button><button class="btn sm" id="pv-none">إلغاء التحديد</button><button class="btn sm" id="pv-out">طباعة / PDF / Excel / Word</button></div>
       <div class="tbl-wrap"><table class="tbl pcmp"><thead><tr><th></th>${H('code', 'الرقم')}${H('name', 'الصنف')}${H('dept', 'القسم')}${H('w', 'العرض/المقاس')}${cost ? H('cost', 'التكلفة') : ''}${H('cur', 'السعر الحالي')}${H('nw', 'السعر الجديد')}${H('d', 'الفرق')}${H('dp', 'الفرق %')}${cost ? H('m0', 'الهامش قبل') + H('m1', 'الهامش بعد') : ''}${H('q', 'الرصيد')}${cost ? H('imp', 'الأثر') : ''}<th></th></tr></thead><tbody>
-      ${shown.map(r => `<tr class="${r.bad ? 'badrow' : r.low ? 'flagrow' : ''}" data-id="${r.it.id}"><td><input type="checkbox" class="pv-s" ${r.sel ? 'checked' : ''}></td><td class="nw">${esc(r.it.code)}</td><td>${esc(r.it.name)}</td><td>${esc(r.it.dept || '')}</td><td class="nw">${num(r.it.width) ? r.it.width + ' م' : ''}${r.it.size ? ' ' + esc(r.it.size) : ''}</td>${cost ? `<td class="n">${fmt(r.it.cost)}</td>` : ''}<td class="n">${fmt(r.cur)}</td><td><input class="pv-n" type="number" step="0.01" value="${r.nw}" style="width:92px"></td><td class="n ${r.d < 0 ? 'bad' : r.d > 0 ? 'okc' : ''}">${fmt(r.d)}</td><td class="n">${fmt(r.dp, 1)}%</td>${cost ? `<td class="n">${fmt(r.m0, 1)}%</td><td class="n ${r.low ? 'bad' : ''}">${fmt(r.m1, 1)}%</td>` : ''}<td class="n">${fmtQ(r.q)}</td>${cost ? `<td class="n">${fmt(r.imp)}</td>` : ''}<td>${r.bad ? badge('تحت التكلفة', 'bad') : r.low ? badge('هامش منخفض', 'warn') : ''}</td></tr>`).join('') || '<tr><td colspan="15" class="empty">لا شيء</td></tr>'}</tbody></table></div>
+      ${shown.map(r => `<tr class="${r.bad ? 'badrow' : r.low ? 'flagrow' : ''}" data-id="${r.it.id}"><td><input type="checkbox" class="pv-s" ${r.sel ? 'checked' : ''}></td><td class="nw">${esc(r.it.code)}</td><td>${esc(r.it.name)}</td><td>${esc(r.it.dept || '')}</td><td class="nw">${num(r.it.width) ? r.it.width + ' م' : ''}${r.it.size ? ' ' + esc(szT(r.it.size)) : ''}</td>${cost ? `<td class="n">${fmt(r.it.cost)}</td>` : ''}<td class="n">${fmt(r.cur)}</td><td><input class="pv-n" type="number" step="0.01" value="${r.nw}" style="width:92px"></td><td class="n ${r.d < 0 ? 'bad' : r.d > 0 ? 'okc' : ''}">${fmt(r.d)}</td><td class="n">${fmt(r.dp, 1)}%</td>${cost ? `<td class="n">${fmt(r.m0, 1)}%</td><td class="n ${r.low ? 'bad' : ''}">${fmt(r.m1, 1)}%</td>` : ''}<td class="n">${fmtQ(r.q)}</td>${cost ? `<td class="n">${fmt(r.imp)}</td>` : ''}<td>${r.bad ? badge('تحت التكلفة', 'bad') : r.low ? badge('هامش منخفض', 'warn') : ''}</td></tr>`).join('') || '<tr><td colspan="15" class="empty">لا شيء</td></tr>'}</tbody></table></div>
       <div class="toolbar sticky-actions"><button class="btn primary" id="pv-ok">اعتماد ${sel.length} سعر${m.effective && m.effective > today() ? ' (مجدول ' + esc(m.effective) + ')' : ''}</button><button class="btn" id="pv-cancel">إلغاء المعاينة</button></div></div>`;
     const R = id => PB.rows.find(r => r.it.id === id);
     $$('th.srt', out).forEach(th => th.onclick = () => { PB.sort = { k: th.dataset.k, d: PB.sort.k === th.dataset.k ? -PB.sort.d : 1 }; drawPrev(); });
@@ -271,7 +275,7 @@ function pPromos(box) {
   $('#pr-new').onclick = () => promoModal();
 }
 async function promoModal(p) {
-  const isNew = !p; p = p ? JSON.parse(JSON.stringify(p)) : { id: uid(), type: 'pct', value: 10, from: today(), to: addDays(today(), 14), active: true, branches: [], scope: { depts: [], widths: [], sizes: [] } };
+  const isNew = !p; p = p ? JSON.parse(JSON.stringify(p)) : { id: uid(), type: 'pct', value: 10, from: today(), to: addDays(today(), 14), active: true, branches: [], scope: { depts: [], widths: [], sizes: [], groups: [], models: [] } };
   p.scope = p.scope || {}; ['depts', 'widths', 'sizes'].forEach(k => p.scope[k] = p.scope[k] || []);
   const body = () => `<div class="form-grid">${fld('اسم العرض', `<input id="pp-name" value="${esc(p.name || '')}" placeholder="مثال: تخفيضات الصيف">`)}${fld('النوع', `<select id="pp-type">${Object.entries(PROMO_T).map(([k, t]) => opt(k, t, p.type)).join('')}</select>`)}
     ${p.type !== 'gift' ? fld(p.type === 'amount' ? 'مبلغ الخصم (ر.س)' : p.type === 'fixed' ? 'سعر العرض (ر.س)' : 'نسبة الخصم %', `<input id="pp-val" type="number" step="0.01" value="${esc(p.value ?? '')}">`) : ''}

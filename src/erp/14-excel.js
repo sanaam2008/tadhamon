@@ -4,7 +4,7 @@
    ===================================================================== */
 const YES = v => /^(نعم|yes|y|1|true|✔|صح)$/i.test(String(v).trim());
 const XL = [
-  { key: 'items', name: 'الأصناف', cols: [['رقم الصنف*', 'code'], ['اسم الصنف*', 'name'], ['القسم', 'dept'], ['اللون', 'color'], ['المنشأ', 'origin'], ['المورد', 'supplier'], ['العرض (م)', 'width', 'n'], ['الوحدة', 'unit'], ['سعر البيع شامل الضريبة', 'price', 'n'], ['الحد الأدنى', 'minQty', 'n'], ['بدون تتبع رولات (نعم/لا)', 'noRolls', 'b'], ['يظهر في الموقع (نعم/لا)', 'web', 'b'], ['وصف للموقع', 'desc']],
+  { key: 'items', name: 'الأصناف', cols: [['رقم الصنف*', 'code'], ['اسم الصنف*', 'name'], ['القسم', 'dept'], ['اللون', 'color'], ['المنشأ', 'origin'], ['المورد', 'supplier'], ['العرض (م)', 'width', 'n'], ['الوحدة', 'unit'], ['سعر البيع شامل الضريبة', 'price', 'n'], ['الحد الأدنى', 'minQty', 'n'], ['بدون تتبع رولات (نعم/لا)', 'noRolls', 'b'], ['يظهر في الموقع (نعم/لا)', 'web', 'b'], ['وصف للموقع', 'desc'], ['المقاس (سم، اختياري — رقم الصنف هو المرجع)', 'size']],
     rows: () => S.items.map(i => ({ ...i, supplier: (supp(i.supplierId) || {}).name || '' })) },
   { key: 'customers', name: 'العملاء', cols: [['الاسم*', 'name'], ['الجوال', 'phone'], ['الرقم الضريبي', 'vatNo'], ['شروط الدفع (يوم)', 'terms', 'n'], ['حد الائتمان', 'limit', 'n'], ['العنوان', 'address'], ['المدينة', 'city']],
     rows: () => S.customers.filter(c => !c.cash) },
@@ -32,10 +32,10 @@ function xlBook(withData) {
     ['1) عبّ كل ورقة تحتاجها واترك الباقي فاضي. الأعمدة اللي عليها * إلزامية. لا تغيّر عناوين الأعمدة.'],
     ['2) الأصناف والعملاء والموردون والموظفون: لو الرقم أو الاسم موجود يتحدّث، وإلا ينضاف جديد.'],
     ['3) رصيد المخزون الافتتاحي: يرحّل قيد (مدين المخزون / دائن الأرصدة الافتتاحية). أصناف المتر الطولي تنقسم رولات حسب الأطوال، ومجموعها لازم يساوي الكمية.'],
-    ['4) أرصدة الحسابات الافتتاحية: الفرق بين المدين والدائن يُقفل تلقائياً على حساب 3104 الأرصدة الافتتاحية. رصيد العميل على 1104 ورصيد المورد على 2101 مع كتابة اسمه.'],
+    ['4) أرصدة الحسابات الافتتاحية: الفرق بين المدين والدائن يُقفل تلقائياً على حساب ' + L('openBal') + ' الأرصدة الافتتاحية. رصيد العميل على ' + L('ar') + ' ورصيد المورد على ' + L('ap') + ' مع كتابة اسمه. أرقام الحسابات 8 خانات.'],
     ['5) الأرصدة الافتتاحية تُرفع مرة وحدة فقط — رفعها مرتين يكرّرها.'],
     ['6) التواريخ بصيغة 2026-01-31، ونعم/لا للأعمدة المنطقية.'], [],
-    ['الأقسام المسموحة: ' + DEPTS.join('، ')], ['الوحدات المسموحة: ' + UNITS.join('، ')], ['الفروع: ' + S.branches.map(b => b.name).join('، ')]];
+    ['الأقسام المسموحة: ' + DEPTS.join('، ')], ['رقم الصنف بالصيغة 06-123-200300NAV يعبّي القسم والمقاس والعرض واللون تلقائياً (الإعدادات ← ترميز الأصناف). الوحدة: قطعة أو متر.'], ['الوحدات المسموحة: ' + UNITS.join('، ')], ['الفروع: ' + S.branches.map(b => b.name).join('، ')]];
   const hs = XLSX.utils.aoa_to_sheet(help); hs['!cols'] = [{ wch: 120 }];
   XLSX.utils.book_append_sheet(wb, hs, 'تعليمات');
   for (const sh of XL) {
@@ -72,6 +72,7 @@ function xlPlan(wb) {
       if (empty) return;
       for (const [h, k] of sh.cols) if (h.includes('*') && (o[k] === '' || o[k] == null)) return err('الحقل الإلزامي فاضي: ' + clean(h));
       if (sh.key === 'items') {
+        { const u0 = o.unit; if (u0) o.unit = erpUnit(u0); const ic = applyItemCode(o); for (const n of ic.notes) plan.warns.push({ s: sh.name, r: rn, m: o.code + ': ' + n }); }
         if (o.dept && !DEPTS.includes(o.dept)) return err('قسم غير معروف: ' + o.dept);
         if (o.unit && !UNITS.includes(o.unit)) return err('وحدة غير معروفة: ' + o.unit);
         if (o.supplier && !S.suppliers.some(s => s.name === o.supplier) && !(plan.sheets.suppliers || { add: [] }).add.some(s => s.name === o.supplier)) plan.warns.push({ s: sh.name, r: rn, m: 'المورد غير موجود وسيُترك فاضي: ' + o.supplier });
@@ -121,9 +122,10 @@ function xlApply(plan) {
   for (const o of g('suppliers').add) S.suppliers.push({ id: uid(), no: nextNo('S', 4), name: o.name, phone: o.phone, vatNo: o.vatNo, country: o.country, terms: o.terms === '' ? 30 : o.terms, contact: o.contact });
   for (const o of g('customers').upd) setFields(S.customers.find(c => c.name === o.name), o, ['phone', 'vatNo', 'terms', 'limit', 'address', 'city']);
   for (const o of g('customers').add) S.customers.push({ id: uid(), no: nextNo('C', 4), name: o.name, phone: o.phone, vatNo: o.vatNo, terms: num(o.terms), limit: num(o.limit), address: o.address, city: o.city, active: true, createdAt: today(), source: 'Excel' });
-  const itemFields = ['name', 'dept', 'color', 'origin', 'width', 'unit', 'price', 'minQty', 'noRolls', 'web', 'desc'];
+  const CODE_F = ['size', 'area', 'group', 'model', 'colorCode', 'groupName', 'lengthCm', 'widthCm'];
+  const itemFields = ['name', 'dept', 'color', 'origin', 'width', 'unit', ...CODE_F, 'price', 'minQty', 'noRolls', 'web', 'desc'];
   for (const o of g('items').upd) { const it = itemByCode(o.code); setFields(it, o, itemFields); if (o.supplier) { const s = S.suppliers.find(x => x.name === o.supplier); if (s) it.supplierId = s.id; } }
-  for (const o of g('items').add) { const s = S.suppliers.find(x => x.name === o.supplier); S.items.push({ id: uid(), code: String(o.code), name: o.name, dept: o.dept || DEPTS[0], color: o.color, origin: o.origin, supplierId: s ? s.id : '', width: o.width === '' ? (o.unit === 'م طولي' || !o.unit ? 4 : 0) : o.width, unit: o.unit || 'م طولي', price: num(o.price), minQty: num(o.minQty), noRolls: o.noRolls === true, web: o.web === '' ? true : o.web, desc: o.desc, cost: 0, active: true }); }
+  for (const o of g('items').add) { const s = S.suppliers.find(x => x.name === o.supplier); S.items.push({ id: uid(), code: String(o.code), name: o.name, dept: o.dept || DEPTS[0], color: o.color, origin: o.origin, supplierId: s ? s.id : '', width: o.width === '' ? (o.unit === 'م طولي' || !o.unit ? 4 : 0) : o.width, unit: o.unit || 'م طولي', price: num(o.price), minQty: num(o.minQty), noRolls: o.noRolls === true, web: o.web === '' ? true : o.web, desc: o.desc, cost: 0, active: true, ...Object.fromEntries(CODE_F.filter(k => o[k] !== undefined && o[k] !== '').map(k => [k, o[k]])) }); }
   const empFields = ['job', 'phone', 'hireDate', 'contractEnd', 'salary', 'housing', 'transport', 'otherAllow', 'annualLeave', 'leaveOpening'];
   for (const o of g('employees').upd) { const e = S.employees.find(x => x.name === o.name); setFields(e, o, empFields); if (o.branchName) e.branch = B(o.branchName).id; }
   for (const o of g('employees').add) { const e = { id: uid(), no: nextNo('E', 4), name: o.name, branch: o.branchName ? B(o.branchName).id : defaultBranch(), hireDate: today(), contractEnd: '', annualLeave: 21, active: true }; setFields(e, o, empFields); S.employees.push(e); }

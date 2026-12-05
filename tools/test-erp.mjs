@@ -123,7 +123,7 @@ const xl = await page.evaluate(() => {
   const wb = xlBook(false); const put = (name, rows) => { const ws = wb.Sheets[name]; XLSX.utils.sheet_add_aoa(ws, rows, { origin: 'A2' }); };
   const b = S.branches[0].name;
   put('الموردون', [['مورد إكسل', '0500009999', '', 'الصين', 45, '']]);
-  put('الأصناف', [['X100', 'موكيت إكسل', 'موكيت سادة', 'أزرق', 'السعودية', 'مورد إكسل', 4, 'م طولي', 70, 20, 'لا', 'نعم', ''], ['1001', 'موكيت سادة بيج فاخر', '', '', '', '', '', '', 90, '', '', '', ''], ['X200', 'خطأ', 'قسم غلط', '', '', '', '', '', 1, '', '', '', '']]);
+  put('الأصناف', [['X100', 'موكيت إكسل', 'موكيت سادة', 'أزرق', 'السعودية', 'مورد إكسل', 4, 'م طولي', 70, 20, 'لا', 'نعم', ''], ['1001', 'موكيت سادة بيج فاخر', '', '', '', '', '', '', 90, '', '', '', ''], ['06-777-160230RED', 'سجاد ترميز', 'موكيت سادة', '', '', '', '', 'قطعة', 300, '', '', '', '', '120×170'], ['X200', 'خطأ', 'قسم غلط', '', '', '', '', '', 1, '', '', '', '']]);
   put('العملاء', [['عميل إكسل', '0500008888', '', 30, 10000, 'الطائف', 'الطائف']]);
   put('الموظفون', [['موظف إكسل', 'بائع', b, '', '2025-01-01', '2027-01-01', 4000, 1000, 400, 0, 21, 5]]);
   put('رصيد المخزون الافتتاحي', [[b, 'X100', 55, 33, '30,25'], [b, 'X100', 10, 33, '4,4']]);
@@ -134,6 +134,8 @@ const xl = await page.evaluate(() => {
   const it = itemByCode('X100'), c = S.customers.find(x => x.name === 'عميل إكسل');
   return { errors: plan.errors.length, price1001: itemByCode('1001').price, stock: it ? stockQty(it.id) : 0, rolls: it ? rollsOf(it.id).length : 0, cust: c ? custBalance(c.id) : null, supp: suppBalance(S.suppliers.find(x => x.name === 'مورد إكسل').id), emp: !!S.employees.find(e => e.name === 'موظف إكسل'), je: res.je, docs: res.docs.length };
 });
+const xic = await page.evaluate(() => { const it = itemByCode('06-777-160230RED'); return it && { dept: it.dept, size: it.size, area: it.area, color: it.color, unit: it.unit, group: it.group, inGrp: inScope({ groups: ['06-777'] }, it), pre: codeIn(it.code, '06-777*') }; });
+ok('استيراد Excel برقم صنف مرمّز: القسم والمقاس والمساحة واللون من الرقم', xic && xic.dept === 'قطع سجاد' && xic.size === '160×230' && xic.area === 3.68 && xic.color === 'أحمر' && xic.unit === 'قطعة' && xic.inGrp && xic.pre, JSON.stringify(xic));
 ok('استيراد Excel: أصناف/عملاء/موردون/موظفون', xl.price1001 === 90 && xl.emp && xl.errors === 2, JSON.stringify(xl));
 ok('استيراد Excel: رصيد مخزون بالرولات (ورفض سطر أطواله لا تساوي الكمية)', xl.stock === 55 && xl.rolls === 2);
 ok('استيراد Excel: أرصدة الحسابات الافتتاحية', xl.cust === 2500 && xl.supp === 4000 && !!xl.je);
@@ -376,6 +378,13 @@ ok('العروض: إنشاء عرض «بواقي الرولات» من الشا�
 await page.screenshot({ path: path.join(OUT, 'erp-promos.png') });
 const bcx = await page.evaluate(() => { const a = { id: uid(), code: '06-123-200300NAV', name: 'ت1', dept: 'قطع سجاد', unit: 'قطعة', price: 1, cost: 1 }, b = { id: uid(), code: '06-124-B7-200300RED', name: 'ت2', dept: 'قطع سجاد', unit: 'قطعة', price: 1, cost: 1 }; S.items.push(a, b); const ea = itemEan(a), eb = itemEan(b), pa = parseScan(ea), pb = parseScan(eb), pc = parseScan(pieceEan(b, 2.5)); const all = new Set(S.items.map(i => itemEan(i))); const r = { diff: ea !== eb, a: pa && pa.item.id === a.id, b: pb && pb.item.id === b.id, piece: pc && pc.item.id === b.id && pc.qty === 2.5, uniq: all.size === S.items.length }; S.items.splice(-2); return r; });
 ok('الباركود الداخلي فريد لكل صنف حتى لو تشابهت آخر أرقام رقم الصنف', bcx.diff && bcx.a && bcx.b && bcx.piece && bcx.uniq, JSON.stringify(bcx));
+const icp = await page.evaluate(() => { const P = c => parseItemCode(c); const a = P('06-123-200300NAV'), b = P('06-123-B7-300200'), c = P('06-200-400'), d = P('06-123-20030'), e = P('ABC-1'), f0 = P('11-123-400'); S.settings.deptCodes = { '11': 'موكيت سادة' }; const f1 = P('11-123-400'); const o = { code: '11-500-0366GRY', unit: 'متر' }; applyItemCode(o); delete S.settings.deptCodes;
+  return { a: a.kind === 'piece' && a.size === '200×300' && a.area === 6 && a.color === 'NAV' && a.dept === 'قطع سجاد' && a.group === '06-123', b: b.model === 'B7' && b.size === '200×300', c: c.kind === 'roll' && c.width === 4, d: d.kind === 'odd', e: e === null, f: f0.dept === '' && f1.dept === 'موكيت سادة', o: o.unit === 'م طولي' && o.width === 3.66 && o.color === 'رمادي' && o.dept === 'موكيت سادة' }; });
+ok('تفكيك رقم الصنف: قطعة/رول/موديل/لون/قسم/وحدة النظام السابق', Object.values(icp).every(Boolean), JSON.stringify(icp));
+await page.evaluate(() => { location.hash = '#/settings?tab=itemcode'; }); await page.waitForSelector('#ic-try'); await page.fill('#ic-try', '06-123-B7-300200NAV'); await page.waitForTimeout(150);
+const ict = await page.textContent('#ic-out');
+ok('شاشة ترميز الأصناف: تجربة رقم', ict.includes('200×300') && ict.includes('B7') && ict.includes('كحلي'), ict.slice(0, 120));
+await page.screenshot({ path: path.join(OUT, 'erp-itemcode.png') });
 // ===== دليل الحسابات الجديد (المرحلة 1) =====
 const coa = await page.evaluate(() => {
   const bad = S.journals.flatMap(j => j.lines).filter(l => !/^\d{8}$/.test(l.acc) || !acc(l.acc));
@@ -432,7 +441,7 @@ await mp.goto(URL0); await mp.waitForTimeout(400);
 await mp.evaluate(async st => { S = JSON.parse(st); await Store.save(S); }, state);
 await mp.reload(); await mp.waitForSelector('#l-go'); await mp.fill('#l-pin', '1234'); await mp.click('#l-go'); await mp.waitForSelector('#menu-btn');
 let overflow = [];
-for (const h of ['#/home', '#/list/inv', '#/pos', '#/reports?r=acc-tb', '#/forms', '#/request/' + reqIds[0], '#/settings?tab=excel', '#/leads', '#/doc/quote/new', '#/settings?tab=users', '#/labels', '#/count', '#/count/' + cinfo.id, '#/pricing?t=bulk', '#/settings?tab=links', '#/reports?r=acc-tb-dim', '#/pricing?t=promos', '#/pricing?t=lists', '#/pricing?t=hist', '#/pricing?t=alerts']) {
+for (const h of ['#/home', '#/list/inv', '#/pos', '#/reports?r=acc-tb', '#/forms', '#/request/' + reqIds[0], '#/settings?tab=excel', '#/leads', '#/doc/quote/new', '#/settings?tab=users', '#/labels', '#/count', '#/count/' + cinfo.id, '#/pricing?t=bulk', '#/settings?tab=links', '#/reports?r=acc-tb-dim', '#/settings?tab=itemcode', '#/pricing?t=promos', '#/pricing?t=lists', '#/pricing?t=hist', '#/pricing?t=alerts']) {
   await mp.evaluate(h => { location.hash = h; }, h); await mp.waitForTimeout(200);
   const w = await mp.evaluate(() => document.documentElement.scrollWidth);
   if (w > 392) overflow.push(h + ':' + w);
