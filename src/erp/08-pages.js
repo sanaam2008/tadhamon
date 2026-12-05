@@ -3,7 +3,7 @@
    الأصناف، الرولات، الجرد، القيود، الحسابات، الأصول، الموازنات
    ===================================================================== */
 /** نافذة تعديل عامة: fields = [{k,t,type,opts,req}] */
-function editModal(title, fields, obj, { onSave, wide } = {}) {
+function editModal(title, fields, obj, { onSave, wide, pre = '', onOpen } = {}) {
   const inp = f => {
     const v = obj[f.k] ?? '';
     if (f.type === 'select') return `<select name="${f.k}">${(typeof f.opts === 'function' ? f.opts() : f.opts).map(o => Array.isArray(o) ? opt(o[0], o[1], v) : opt(o, o, v)).join('')}</select>`;
@@ -12,7 +12,7 @@ function editModal(title, fields, obj, { onSave, wide } = {}) {
     if (f.type === 'multi') return `<select name="${f.k}" multiple size="4" data-multi="1">${(typeof f.opts === 'function' ? f.opts() : f.opts).map(o => `<option value="${esc(o[0])}" ${(v || []).includes(o[0]) ? 'selected' : ''}>${esc(o[1])}</option>`).join('')}</select>`;
     return `<input name="${f.k}" type="${f.type || 'text'}" ${f.type === 'number' ? 'step="0.01"' : ''} value="${esc(v)}" ${f.list ? `list="${f.list}"` : ''}>`;
   };
-  return modal(title, `<div class="form-grid">${fields.map(f => fld(f.t, inp(f), f.type === 'textarea' ? 'wide' : f.type === 'checkbox' ? 'chk' : '')).join('')}</div>`, {
+  return modal(title, pre + `<div class="form-grid">${fields.map(f => fld(f.t, inp(f), f.type === 'textarea' ? 'wide' : f.type === 'checkbox' ? 'chk' : '')).join('')}</div>`, {
     wide, actions: [{
       label: 'حفظ', cls: 'primary', onClick: async ov => {
         const out = {};
@@ -23,11 +23,12 @@ function editModal(title, fields, obj, { onSave, wide } = {}) {
           if (f.req && (v === '' || v == null)) throw new Error('الحقل مطلوب: ' + f.t);
           out[f.k] = v;
         }
+        const snap = { ...obj };
         Object.assign(obj, out);
-        if (onSave) await onSave(obj);
+        if (onSave) { try { await onSave(obj); } catch (e) { for (const k of Object.keys(obj)) if (!(k in snap)) delete obj[k]; Object.assign(obj, snap); throw e; } }
         commit(); return obj;
       }
-    }, { label: 'إلغاء', value: null }]
+    }, { label: 'إلغاء', value: null }], onOpen
   });
 }
 function listPage({ title, mod, rows, cols, onNew, onRow, extra = '', newLabel = '+ جديد', exportName }) {
@@ -255,12 +256,13 @@ route('items', () => {
 async function itemModal(it) {
   const isNew = !it; it = it || { id: uid(), unit: 'م طولي', dept: DEPTS[0], width: 4, web: true, active: true, cost: 0 };
   const before = { price: it.price, oldPrice: it.oldPrice };
+  const hasMvI = !isNew && S.moves.some(m => m.itemId === it.id); let codeCheck = null;
   const r = await editModal(isNew ? 'صنف جديد' : it.name, [
     { k: 'code', t: 'رقم الصنف', req: 1 }, { k: 'name', t: 'الاسم', req: 1 }, { k: 'dept', t: 'القسم', type: 'select', opts: DEPTS },
     { k: 'color', t: 'اللون' }, { k: 'origin', t: 'المنشأ' }, { k: 'supplierId', t: 'المورد', type: 'select', opts: () => [['', '—']].concat(S.suppliers.map(s => [s.id, s.name])) },
     { k: 'width', t: 'العرض (م)', type: 'number' }, { k: 'size', t: 'المقاس (للزل والسجاد مثل 200×300)' }, { k: 'unit', t: 'الوحدة', type: 'select', opts: UNITS }, { k: 'price', t: 'سعر البيع (شامل الضريبة)', type: 'number' },
     { k: 'oldPrice', t: 'السعر قبل العرض (اختياري)', type: 'number' }, { k: 'barcode', t: 'باركود المصنع (اختياري)' }, { k: 'minQty', t: 'الحد الأدنى', type: 'number' }, ...(canCost() ? [{ k: 'targetMargin', t: 'الهامش المستهدف % (اختياري)', type: 'number' }] : []), { k: 'noRolls', t: 'بدون تتبع رولات', type: 'checkbox' }, { k: 'web', t: 'يظهر في الموقع', type: 'checkbox' }, { k: 'desc', t: 'وصف للموقع', type: 'textarea' }
-  ], it, { wide: true, onSave: o => { if (S.items.some(x => x.id !== o.id && String(x.code) === String(o.code))) throw new Error('رقم الصنف مكرر'); { const hasMv = !isNew && S.moves.some(m => m.itemId === o.id); const u0 = o.unit; const ic = applyItemCode(o); if (hasMv && o.unit !== u0) o.unit = u0; if (ic.notes.length) toast('من رقم الصنف: ' + ic.notes.join(' · '), 'warn'); } if (o.barcode && S.items.some(x => x.id !== o.id && (x.barcode === o.barcode || itemEan(x) === o.barcode))) throw new Error('الباركود مستخدم لصنف آخر'); if (isNew || num(before.price) !== num(o.price) || num(before.oldPrice) !== num(o.oldPrice)) { o.priceChangedAt = new Date().toISOString(); o.priceCost = num(o.cost); } if (!isNew && num(before.price) !== num(o.price)) priceHistAdd(o, before.price, o.price, 'تعديل يدوي من بطاقة الصنف'); if (isNew) S.items.push(o); logAct(isNew ? 'إضافة صنف' : 'تعديل صنف', o.code + ' ' + o.name); } });
+  ], it, { wide: true, pre: codeBuilderHtml(it, isNew), onOpen: ov => { codeCheck = bindCodeBuilder(ov, { isNew, hasMv: hasMvI }); }, onSave: async o => { o.code = String(o.code).trim(); if (S.items.some(x => x.id !== o.id && String(x.code) === String(o.code))) throw new Error('رقم الصنف مكرر'); if (codeCheck) await codeCheck(o); { const hasMv = !isNew && S.moves.some(m => m.itemId === o.id); const u0 = o.unit; const ic = applyItemCode(o); if (hasMv && o.unit !== u0) o.unit = u0; if (ic.notes.length) toast('من رقم الصنف: ' + ic.notes.join(' · '), 'warn'); } if (o.barcode && S.items.some(x => x.id !== o.id && (x.barcode === o.barcode || itemEan(x) === o.barcode))) throw new Error('الباركود مستخدم لصنف آخر'); if (isNew || num(before.price) !== num(o.price) || num(before.oldPrice) !== num(o.oldPrice)) { o.priceChangedAt = new Date().toISOString(); o.priceCost = num(o.cost); } if (!isNew && num(before.price) !== num(o.price)) priceHistAdd(o, before.price, o.price, 'تعديل يدوي من بطاقة الصنف'); if (isNew) S.items.push(o); logAct(isNew ? 'إضافة صنف' : 'تعديل صنف', o.code + ' ' + o.name); } });
   if (r) ROUTES.items();
 }
 function exportWebProducts() {

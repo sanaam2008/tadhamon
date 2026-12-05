@@ -110,3 +110,87 @@ function itemCodeTab(B) {
     logAct('تطبيق ترميز الأصناف', rows.length + ' صنف'); commit(); toast('تم تحديث ' + rows.length + ' صنف'); ROUTES.settings();
   };
 }
+
+/* ---------- بناء رقم الصنف داخل شاشة الصنف ---------- */
+const isBoss = () => ['owner', 'gm'].includes((me() || {}).role);
+/** اقتراح أول موديل فاضي في المجموعة */
+function nextModel(group) {
+  const ms = S.items.map(i => parseItemCode(i.code)).filter(p => p && p.group === group && p.model).map(p => p.model);
+  const nums = ms.filter(m => /^\d+$/.test(m)).map(Number);
+  if (!ms.length) return '1';
+  if (!nums.length) return '';
+  let n = 1; while (nums.includes(n)) n++;
+  return String(n);
+}
+function codeBuilderHtml(it, isNew) {
+  const p = parseItemCode(it.code);
+  const kind = p ? p.kind : (it.unit === 'قطعة' ? 'piece' : 'roll');
+  return `<details class="lb-sec ib" ${isNew || p ? 'open' : ''}><summary>ترميز الصنف <span class="muted small">— ابنِ الرقم من القوائم أو اكتبه في «رقم الصنف» وتتعبّى الحقول</span></summary>
+    <div class="form-grid">
+      ${fld('القسم', `<select id="ib-dept">${DEPTS.map(d => opt(d, (deptCodeOf(d) || '؟؟') + ' — ' + d, p && p.dept ? p.dept : it.dept)).join('')}</select>`)}
+      <div id="ib-dcw"></div>
+      ${fld('المجموعة (3 أرقام)', `<input id="ib-grp" dir="ltr" maxlength="3" inputmode="numeric" list="ib-grps" value="${esc(p ? p.groupCode : '')}"><datalist id="ib-grps"></datalist>`)}
+      ${fld('الموديل (اختياري)', `<div class="row-in"><input id="ib-mod" dir="ltr" maxlength="10" value="${esc(p ? p.model : '')}"><button type="button" class="btn sm" id="ib-sug" hidden></button></div>`)}
+      ${fld('النوع', `<select id="ib-kind">${opt('piece', 'قطعة (عرض × طول)', kind)}${opt('roll', 'رول (يباع بالمتر الطولي)', kind)}</select>`)}
+      ${fld('العرض (سم)', `<input id="ib-w" type="number" min="1" max="999" value="${esc(p && p.wCm ? p.wCm : '')}">`)}
+      ${fld('الطول (سم)', `<input id="ib-l" type="number" min="1" max="9999" value="${esc(p && p.lCm ? p.lCm : '')}">`, 'ib-lw')}
+      ${fld('اللون (رمز اختياري)', `<input id="ib-col" dir="ltr" maxlength="8" list="ib-cols" value="${esc(p ? p.color : '')}"><datalist id="ib-cols">${Object.entries(COLOR_CODES).map(([k, v]) => `<option value="${k}">${esc(v)}</option>`).join('')}</datalist>`)}
+    </div><div id="ib-sum" class="small"></div></details>`;
+}
+/** يربط الشاشة: الرقم ← الحقول، والقوائم ← الرقم. يرجع دالة تحقق تُستدعى قبل الحفظ */
+function bindCodeBuilder(ov, { isNew, hasMv }) {
+  const F = n => $(`[name="${n}"]`, ov), B = id => $('#' + id, ov);
+  const code = F('code'), dept = F('dept'), unit = F('unit');
+  const fill = (fromCode) => {
+    const p = parseItemCode(code.value);
+    const lock = !!p;
+    for (const n of ['width', 'size']) if (F(n)) F(n).readOnly = lock;
+    if (!p) { dept.disabled = false; B('ib-sum').innerHTML = code.value.trim() ? badge(isNew ? 'الرقم ما يطابق صيغة الترميز — بيُسأل عند الحفظ' : 'رقم بدون ترميز', 'warn') : ''; return; }
+    const o = { code: code.value, dept: dept.value, color: F('color').value, width: F('width').value, size: F('size').value, unit: hasMv ? unit.value : '', groupName: '' };
+    const r = applyItemCode(o);
+    if (p.dept) { dept.value = p.dept; dept.disabled = true; } else dept.disabled = false;
+    F('width').value = o.width ?? ''; F('size').value = o.size || ''; if (!F('color').value && o.color) F('color').value = o.color;
+    if (!hasMv && o.unit) unit.value = o.unit;
+    if (fromCode) { B('ib-dept').value = p.dept || B('ib-dept').value; B('ib-grp').value = p.groupCode; B('ib-mod').value = p.model; B('ib-kind').value = p.kind === 'roll' ? 'roll' : 'piece'; B('ib-w').value = p.wCm || ''; B('ib-l').value = p.lCm || ''; B('ib-col').value = p.color; kindUi(); }
+    const gnm = groupName(p.group);
+    B('ib-sum').innerHTML = `<p>${badge('✔ مرمّز', 'ok')} ${esc([p.dept || 'قسم ' + p.deptCode + ' غير معرّف', 'مجموعة ' + p.groupCode + (gnm ? ' ' + gnm : ''), p.model ? 'موديل ' + p.model : '', p.kind === 'piece' ? szT(p.size) + ' سم · ' + p.area + ' م²' : p.kind === 'roll' ? 'رول عرض ' + p.width + ' م' : '', p.color ? (p.colorName || p.color) : ''].filter(Boolean).join(' · '))}</p>${r.notes.filter(n => !/^القسم|^المقاس|^العرض/.test(n)).map(n => `<p>${badge(n, 'warn')}</p>`).join('')}`;
+  };
+  const kindUi = () => { const roll = B('ib-kind').value === 'roll'; ov.querySelector('.ib-lw').hidden = roll; };
+  const deptUi = () => {
+    const d = B('ib-dept').value, dc = deptCodeOf(d);
+    B('ib-dcw').innerHTML = dc ? '' : isBoss() ? fld('رمز القسم (غير معرّف — رقمين)', `<input id="ib-dc" dir="ltr" maxlength="2" inputmode="numeric">`) : `<p class="small">${badge('رمز «' + d + '» غير معرّف — اطلب من المدير تعريفه (الإعدادات ← ترميز الأصناف)', 'warn')}</p>`;
+    const c = dc || '', gs = new Set(Object.keys(groupNames()).filter(g => c && g.startsWith(c + '-')));
+    for (const i of S.items) { const p = parseItemCode(i.code); if (p && p.deptCode === c) gs.add(p.group); }
+    B('ib-grps').innerHTML = [...gs].sort().map(g => `<option value="${g.slice(3)}">${esc(groupName(g))}</option>`).join('');
+    const dci = B('ib-dc'); if (dci) dci.oninput = compose;
+  };
+  const sugUi = () => { const dc = deptCodeOf(B('ib-dept').value) || (B('ib-dc') || {}).value || '', g = B('ib-grp').value, b = B('ib-sug'); const s = /^\d{2}$/.test(dc) && /^\d{3}$/.test(g) ? nextModel(dc + '-' + g) : ''; b.hidden = !s || B('ib-mod').value === s; b.textContent = 'مقترح: ' + s; b.onclick = () => { B('ib-mod').value = s; compose(); }; };
+  function compose() {
+    sugUi();
+    const dc = deptCodeOf(B('ib-dept').value) || ((B('ib-dc') || {}).value || '').trim(), g = B('ib-grp').value.trim(), m = B('ib-mod').value.trim().toUpperCase(), col = B('ib-col').value.trim().toUpperCase().replace(/[^A-Z.\-]/g, '');
+    const w = Math.round(num(B('ib-w').value)), l = Math.round(num(B('ib-l').value)), roll = B('ib-kind').value === 'roll';
+    if (!/^\d{2}$/.test(dc) || !/^\d{3}$/.test(g) || !w || (!roll && !l)) return;
+    if (m && !/^[A-Z0-9]+$/.test(m)) return toast('الموديل حروف إنجليزية وأرقام فقط', 'err');
+    let sz;
+    if (roll) { if (w > 9999) return; sz = String(w).padStart(3, '0'); }
+    else { const a = Math.min(w, l), b = Math.max(w, l); if (a > 999 || b > 9999) return toast('المقاس كبير: العرض 3 أرقام والطول 3–4 أرقام', 'err'); sz = String(a).padStart(3, '0') + String(b).padStart(3, '0'); }
+    code.value = dc + '-' + g + (m ? '-' + m : '') + '-' + sz + col;
+    if (!deptCodeOf(B('ib-dept').value)) dept.value = B('ib-dept').value;
+    fill(false);
+  }
+  B('ib-dept').onchange = () => { deptUi(); compose(); };
+  for (const id of ['ib-grp', 'ib-mod', 'ib-w', 'ib-l', 'ib-col']) B(id).oninput = compose;
+  B('ib-kind').onchange = () => { kindUi(); compose(); };
+  code.addEventListener('input', () => fill(true));
+  deptUi(); kindUi(); sugUi(); fill(false);
+  /** تحقق قبل الحفظ: يعرّف رمز قسم جديد (للمدير) أو يمنع، ويسأل عن الرقم غير المرمّز */
+  return async o => {
+    const p = parseItemCode(o.code);
+    if (p && !p.dept) {
+      const dci = B('ib-dc'), v = dci ? dci.value.trim() : '';
+      if (v === p.deptCode && isBoss()) { const d = B('ib-dept').value; if (deptCodes()[v]) throw new Error('الرمز ' + v + ' مستخدم لقسم آخر'); S.settings.deptCodes = { ...(S.settings.deptCodes || {}), [v]: d }; o.dept = d; applyItemCode(o); logAct('تعريف رمز قسم', v + ' = ' + d); }
+      else throw new Error('رمز القسم ' + p.deptCode + ' غير معرّف — عرّفه من الإعدادات ← ترميز الأصناف');
+    }
+    if (!p && isNew && !(await confirmBox('رقم الصنف «' + o.code + '» ما يطابق صيغة الترميز (القسم-المجموعة-المقاس). تحفظه بدون ترميز؟', 'حفظ بدون ترميز'))) throw new Error('أُلغي الحفظ — عدّل رقم الصنف');
+  };
+}

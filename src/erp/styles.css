@@ -269,3 +269,4 @@ td.okc{color:#07740b;font-weight:700}
 td.bad{color:#b91c1c;font-weight:700}
 @media (prefers-color-scheme:dark){tr.badrow td{background:#4c1d1d}tr.flagrow td{background:#3f3415}}
 @media (max-width:640px){.pf-row>b{min-width:100%;padding-top:0}table.pcmp input.pv-n{width:74px!important}}
+.row-in{display:flex;gap:6px;align-items:center}.row-in input{flex:1;min-width:0}.ib .form-grid{margin-bottom:6px}

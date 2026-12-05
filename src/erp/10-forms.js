@@ -226,6 +226,11 @@ route('form', (key, rid) => {
     drawItems(); $('#fi-add').onclick = () => { R.items.push({}); drawItems(); };
   }
   $('#fa').onchange = async e => { for (const file of e.target.files) { try { R.attachments.push(await readAttachment(file)); } catch (err) { toast(file.name + ': ' + err.message, 'err'); } } $('#fa-l').innerHTML = R.attachments.map(a => esc(a.name)).join(' · '); };
+  if (f.effect === 'additem') {
+    const fk = l => (f.fields.find(x => x.label === l) || {}).k, el = l => fk(l) && $(`[name="${fk(l)}"]`);
+    const ci = el('رقم الصنف');
+    if (ci) { ci.dir = 'ltr'; ci.insertAdjacentHTML('afterend', '<small id="ai-sum" class="muted"></small>'); ci.addEventListener('input', () => { const p = parseItemCode(ci.value); const sm = $('#ai-sum'); if (!p) { sm.textContent = ci.value.trim() ? 'ما يطابق صيغة الترميز' : ''; return; } const o = { code: ci.value }; applyItemCode(o); if (p.dept && el('القسم')) el('القسم').value = p.dept; if (o.color && el('اللون') && !el('اللون').value) el('اللون').value = o.color; if (p.kind === 'roll' && el('العرض')) el('العرض').value = p.width; if (el('الوحدة') && o.unit) el('الوحدة').value = o.unit; sm.textContent = '✔ ' + [p.dept || 'قسم ' + p.deptCode + ' غير معرّف', 'مجموعة ' + p.groupCode, p.model, p.kind === 'piece' ? szT(p.size) + ' سم · ' + p.area + ' م²' : p.kind === 'roll' ? 'عرض ' + p.width + ' م' : '', p.colorName || p.color].filter(Boolean).join(' · '); }); }
+  }
   const collect = () => {
     const fd = readForm($('#ff')); const branchId = fd._branch; delete fd._branch;
     const emps = f.fields.filter(x => x.type === 'emp'); let empId = '';
@@ -365,7 +370,8 @@ async function addItemFromRequest(r) {
   const code = fval(r, 'رقم الصنف'); if (!code) throw new Error('رقم الصنف فاضي');
   if (itemByCode(code)) throw new Error('رقم الصنف موجود مسبقاً');
   const sp = S.suppliers.find(s => s.name === fval(r, 'المورد'));
-  S.items.push({ id: uid(), code, name: fval(r, 'اسم الصنف'), dept: fval(r, 'القسم') || DEPTS[0], color: fval(r, 'اللون'), origin: fval(r, 'المنشأ'), width: num(fval(r, 'العرض')), unit: fval(r, 'الوحدة') || 'م طولي', price: num(fval(r, 'سعر البيع')), supplierId: sp ? sp.id : '', cost: 0, web: true, active: true });
+  const nit = { id: uid(), code, name: fval(r, 'اسم الصنف'), dept: fval(r, 'القسم') || DEPTS[0], color: fval(r, 'اللون'), origin: fval(r, 'المنشأ'), width: num(fval(r, 'العرض')), unit: fval(r, 'الوحدة') || 'م طولي', price: num(fval(r, 'سعر البيع')), supplierId: sp ? sp.id : '', cost: 0, web: true, active: true };
+  applyItemCode(nit); S.items.push(nit);
   r.itemAdded = true; r.timeline.push({ at: new Date().toISOString(), by: me().name, action: 'إضافة الصنف للنظام' });
   logAct('إضافة صنف من نموذج', code + ' ' + r.no); commit(); toast('تمت إضافة الصنف'); ROUTES.request(r.id);
 }

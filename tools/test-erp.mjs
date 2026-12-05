@@ -385,6 +385,40 @@ await page.evaluate(() => { location.hash = '#/settings?tab=itemcode'; }); await
 const ict = await page.textContent('#ic-out');
 ok('شاشة ترميز الأصناف: تجربة رقم', ict.includes('200×300') && ict.includes('B7') && ict.includes('كحلي'), ict.slice(0, 120));
 await page.screenshot({ path: path.join(OUT, 'erp-itemcode.png') });
+// شاشة الصنف: بناء الرقم من القوائم
+const lastOv = () => page.locator('.modal-ov').last();
+await page.evaluate(() => { itemModal(); }); await page.waitForSelector('#ib-dept');
+await page.selectOption('#ib-dept', 'قطع سجاد'); await page.fill('#ib-grp', '321'); await page.selectOption('#ib-kind', 'piece'); await page.fill('#ib-w', '230'); await page.fill('#ib-l', '160'); await page.fill('#ib-col', 'red');
+const ib1 = await page.evaluate(() => ({ code: $('.modal [name=code]').value, size: $('.modal [name=size]').value, unit: $('.modal [name=unit]').value, dlock: $('.modal [name=dept]').disabled, sum: $('#ib-sum').textContent, sug: $('#ib-sug').textContent }));
+await page.fill('.modal [name=name]', 'سجاد مبني'); await page.fill('.modal [name=price]', '450'); await page.click('.modal-f .btn.primary'); await page.waitForTimeout(250);
+const ib1s = await page.evaluate(() => { const i = itemByCode('06-321-160230RED'); return i && { dept: i.dept, area: i.area, color: i.color, unit: i.unit, group: i.group }; });
+ok('شاشة الصنف: بناء الرقم من القوائم يعبّي الرقم والمقاس والوحدة ويقفل القسم', ib1.code === '06-321-160230RED' && ib1.size === '160×230' && ib1.unit === 'قطعة' && ib1.dlock && ib1.sum.includes('3.68') && ib1s && ib1s.area === 3.68 && ib1s.color === 'أحمر' && ib1s.dept === 'قطع سجاد', JSON.stringify({ ib1, ib1s }));
+await page.evaluate(() => { itemModal(); }); await page.waitForSelector('#ib-dept');
+await page.fill('.modal [name=code]', '06-321-1-200'); await page.dispatchEvent('.modal [name=code]', 'input');
+const ib2 = await page.evaluate(() => ({ grp: $('#ib-grp').value, mod: $('#ib-mod').value, kind: $('#ib-kind').value, w: $('#ib-w').value, width: $('.modal [name=width]').value, ro: $('.modal [name=width]').readOnly, unit: $('.modal [name=unit]').value }));
+ok('شاشة الصنف: كتابة الرقم تعبّي القوائم والحقول (رول عرض 2 م)', ib2.grp === '321' && ib2.mod === '1' && ib2.kind === 'roll' && ib2.w === '200' && ib2.width === '2' && ib2.ro && ib2.unit === 'م طولي', JSON.stringify(ib2));
+await page.fill('.modal [name=code]', 'ZZ-9'); await page.dispatchEvent('.modal [name=code]', 'input'); await page.fill('.modal [name=name]', 'بدون ترميز');
+await page.click('.modal-f .btn.primary'); await page.waitForTimeout(200);
+const askd = await lastOv().textContent(); await lastOv().locator('.modal-f .btn:not(.primary)').click(); await page.waitForTimeout(200);
+const ib3 = await page.evaluate(() => ({ saved: !!itemByCode('ZZ-9'), open: !!$('#ib-dept') }));
+ok('شاشة الصنف: رقم بدون ترميز يسأل قبل الحفظ', askd.includes('ما يطابق صيغة الترميز') && !ib3.saved && ib3.open, JSON.stringify(ib3));
+await page.selectOption('#ib-dept', 'فينيل (مشمع)'); await page.waitForSelector('#ib-dc'); await page.fill('#ib-dc', '22'); await page.fill('#ib-grp', '100'); await page.fill('#ib-mod', ''); await page.selectOption('#ib-kind', 'roll'); await page.fill('#ib-w', '200');
+await page.click('.modal-f .btn.primary'); await page.waitForTimeout(250);
+const ib4 = await page.evaluate(() => { const i = itemByCode('22-100-200'); const dc = (S.settings.deptCodes || {})['22']; return { dept: i && i.dept, width: i && i.width, dc, code: ($('.modal [name=code]') || {}).value, toast: [...document.querySelectorAll('.toast')].map(t => t.textContent).slice(-2) }; });
+ok('شاشة الصنف: تعريف رمز قسم جديد من الشاشة (للمدير)', ib4.dept === 'فينيل (مشمع)' && ib4.width === 2 && ib4.dc === 'فينيل (مشمع)', JSON.stringify(ib4));
+await page.evaluate(() => document.querySelectorAll('.modal-ov').forEach(o => o.remove()));
+const dupBefore = await page.evaluate(() => { const i = itemByCode('22-100-200') || itemByCode('06-321-160230RED'); itemModal(i); return i.code; }); await page.waitForSelector('#ib-dept');
+await page.fill('.modal [name=code]', dupBefore === '06-321-160230RED' ? '1001' : '06-321-160230RED'); await page.click('.modal-f .btn.primary'); await page.waitForTimeout(200);
+const dupAfter = await page.evaluate(c => { const r = itemByCode(c); return r ? r.code : 'MISSING'; }, dupBefore);
+await page.click('.modal .x');
+ok('تعديل صنف برقم مكرر: يُرفض والصنف يبقى بدون تغيير', dupAfter === dupBefore, dupAfter);
+await page.evaluate(() => { delete S.settings.deptCodes['22']; commit(); });
+const aik = await page.evaluate(() => FORMS.find(f => f.effect === 'additem').key);
+await page.evaluate(k => { location.hash = '#/form/' + k; }, aik); await page.waitForSelector('#ff');
+const aiCode = await page.evaluate(k => { const f = formDef(k); return f.fields.find(x => x.label === 'رقم الصنف').k; }, aik);
+await page.fill(`[name="${aiCode}"]`, '06-555-080150BLU'); await page.dispatchEvent(`[name="${aiCode}"]`, 'input');
+const ai = await page.evaluate(k => { const f = formDef(k), v = l => document.querySelector(`[name="${f.fields.find(x => x.label === l).k}"]`).value; return { dept: v('القسم'), color: v('اللون'), unit: v('الوحدة'), sum: document.querySelector('#ai-sum').textContent }; }, aik);
+ok('نموذج «طلب إضافة صنف»: الرقم يعبّي القسم واللون والوحدة', ai.dept === 'قطع سجاد' && ai.color === 'أزرق' && ai.unit === 'قطعة' && ai.sum.includes('1.2'), JSON.stringify(ai));
 // ===== دليل الحسابات الجديد (المرحلة 1) =====
 const coa = await page.evaluate(() => {
   const bad = S.journals.flatMap(j => j.lines).filter(l => !/^\d{8}$/.test(l.acc) || !acc(l.acc));
@@ -447,6 +481,10 @@ for (const h of ['#/home', '#/list/inv', '#/pos', '#/reports?r=acc-tb', '#/forms
   if (w > 392) overflow.push(h + ':' + w);
 }
 ok('الجوال 390: بدون تمرير أفقي للصفحة', !overflow.length, overflow.join(' '));
+await mp.evaluate(() => { location.hash = '#/items'; itemModal(); }); await mp.waitForSelector('#ib-dept'); await mp.selectOption('#ib-dept', 'قطع سجاد'); await mp.selectOption('#ib-kind', 'piece'); await mp.fill('#ib-grp', '123'); await mp.fill('#ib-w', '200'); await mp.fill('#ib-l', '300'); await mp.waitForTimeout(150);
+const mib = await mp.evaluate(() => ({ w: document.documentElement.scrollWidth, mw: document.querySelector('.modal').scrollWidth, cw: document.querySelector('.modal').clientWidth, code: document.querySelector('.modal [name=code]').value }));
+await mp.screenshot({ path: path.join(OUT, 'erp-mobile-item.png') }); await mp.click('.modal .x');
+ok('الجوال 390: شاشة الصنف بالترميز بدون تمرير أفقي', mib.w <= 392 && mib.mw <= mib.cw + 1 && /^\d{2}-123-200300$/.test(mib.code), JSON.stringify(mib));
 await mp.evaluate(() => { location.hash = '#/home'; }); await mp.waitForTimeout(200); await mp.screenshot({ path: path.join(OUT, 'erp-mobile-home.png') });
 await mp.click('#menu-btn'); await mp.waitForTimeout(350); await mp.screenshot({ path: path.join(OUT, 'erp-mobile-menu.png') });
 await mp.evaluate(() => { location.hash = '#/reports?r=s-daily'; }); await mp.waitForTimeout(250); await mp.screenshot({ path: path.join(OUT, 'erp-mobile-report.png') });
