@@ -17,7 +17,7 @@ function newDoc(type, srcId) {
   if (type === 'trf') d.toBranch = (S.branches.find(b => b.id !== d.branch) || {}).id;
   const src = srcId && doc(srcId);
   if (src) {
-    d.branch = src.branch; d.partner = src.partner; d.projectId = src.projectId || ''; d.srcId = src.id; d.seller = src.seller || d.seller;
+    d.branch = src.branch; d.partner = src.partner; d.projectId = src.projectId || ''; d.srcId = src.id; d.seller = src.seller || d.seller; if (src.coSeller) { d.coSeller = src.coSeller; d.coShare = src.coShare; }
     if (['rv', 'pv'].includes(type)) { d.partyType = src.type === 'bill' ? 'supplier' : 'customer'; d.amount = src.type === 'bill' ? billDue(src) : invDue(src); d.memo = 'سداد ' + src.no; }
     else {
       d.lines = remainingLines(src, type).map(l => ({ ...l, rollId: type === 'pret' && src.type === 'bill' ? '' : (STOCK_OUT.includes(type) ? '' : l.rollId), rolls: '' }));
@@ -147,7 +147,7 @@ function editDoc(type, W) {
   const bindHeader = () => {
     $('#hdr').addEventListener('change', e => {
       readHeader();
-      if (['branch', 'partyType', 'method', 'partner', 'toBranch'].includes(e.target.name)) {
+      if (['branch', 'partyType', 'method', 'partner', 'toBranch', 'coSeller'].includes(e.target.name)) {
         if (e.target.name === 'branch' && isItems) W.lines.forEach(l => { if (STOCK_OUT.includes(type)) l.rollId = ''; });
         if (e.target.name === 'method' && type === 'inv') W.paid = W.method === 'credit' ? 0 : docTotals(W).total;
         $('#hdr').innerHTML = headerFields(type, W); if (isItems) { renderLines(); renderTotals(); }
@@ -253,6 +253,7 @@ function headerFields(type, W) {
   const T = DOC_TYPES[type], sale = T.side === 'sale', buy = T.side === 'buy';
   const h = [fld('الفرع', `<select name="branch">${branchOptions(W.branch)}</select>`), fld('التاريخ', `<input type="date" name="date" value="${esc(W.date)}">`)];
   if (sale) h.push(fld('العميل', `<div class="row"><select name="partner">${opt('', '— اختر —', W.partner)}${custOptions(W.partner)}</select><button type="button" class="btn sm" id="quick-cust">+</button></div>`), fld('البائع', `<select name="seller">${userOptions(W.seller)}</select>`));
+  if (['quote', 'so', 'inv'].includes(type)) h.push(fld('بائع مشارك (عمولة مشتركة)', `<select name="coSeller">${opt('', '— بدون —', W.coSeller)}${userOptions(W.coSeller)}</select>`), ...(W.coSeller ? [fld('حصة المشارك %', `<input type="number" step="1" min="1" max="99" name="coShare" value="${esc(W.coShare ?? 50)}">`)] : []));
   if (buy) h.push(fld('المورد', `<select name="partner">${opt('', '— اختر —', W.partner)}${suppOptions(W.partner)}</select>`));
   if (type === 'quote') h.push(fld('صالح حتى', `<input type="date" name="validUntil" value="${esc(W.validUntil || addDays(W.date, 7))}">`));
   if (type === 'po') h.push(fld('تاريخ التوريد المتوقع', `<input type="date" name="expected" value="${esc(W.expected || addDays(today(), 14))}">`));

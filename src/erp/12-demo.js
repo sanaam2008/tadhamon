@@ -127,6 +127,12 @@ async function loadDemo() {
   P({ type: 'adj', date: D(18), branch: WH, reason: 'تالف', lines: [{ itemId: I.plainRed.id, rollId: tr.id, qty: -2 }] });
   // الموارد البشرية
   const emps = [['فني تركيب 1 (تجريبي)', 'فني تركيب', TF, 3200], ['فني تركيب 2 (تجريبي)', 'فني تركيب', TF, 3000], ['بائع معرض (تجريبي)', 'بائع', TF, 4000], ['كاشير (تجريبي)', 'كاشير', TF, 3800], ['بائع جدة (تجريبي)', 'بائع', JD, 4200], ['فني جدة (تجريبي)', 'فني تركيب', JD, 3100], ['أمين مستودع (تجريبي)', 'أمين مستودع', WH, 4500], ['محاسب الفرع (تجريبي)', 'محاسب', TF, 6000]].map(([name, job, b, sal], i) => { const e = { id: uid(), no: nextNo('E', 4), name, job, branch: b, salary: sal, housing: r2(sal * 0.25), transport: 400, otherAllow: 0, hireDate: D(400 + i * 50), contractEnd: i === 2 ? addDays(today(), 40) : addDays(today(), 200 + i * 30), annualLeave: 21, active: true }; S.employees.push(e); return e; });
+  // العمولات (تجريبي): مدير مبيعات + ربط البائعين بملفاتهم + خطة معتمدة حسب القسم وشرائح
+  const smU = await mkU('مدير مبيعات (تجريبي)', 'sales_manager', TF, []);
+  seller.empId = emps[2].id;
+  const cp = { id: uid(), key: uid(), ver: 1, no: nextNo('CMP', 4), name: 'خطة عمولة المبيعات (تجريبي)', status: 'active', from: D(90), earnOn: 'sale', combine: 'sum', rules: [{ type: 'dept', def: 1, rates: { 'قطع سجاد': 3, 'لباد وبراويز': 2, 'الإنجيلة الصناعية': 1.5 } }, { type: 'tiers', tiers: '0:0, 20000:0.5' }], createdBy: smU.name, createdAt: new Date().toISOString(), approvedBy: owner.name, approvedAt: new Date().toISOString() };
+  S.commPlans.push(cp);
+  for (const e of [emps[2], emps[4]]) Object.assign(e, { commPlan: cp.key, commFrom: D(90), salesTarget: 25000, section: 'موكيت سادة' });
   const pm = monthOf(D(32));
   for (let n = 1; n <= 20; n++) { const dt = D(n + 2); for (const e of emps) S.attendance.push({ id: uid(), empId: e.id, date: dt, status: (n === 3 && e === emps[1]) || (n === 9 && e === emps[4]) ? 'absent' : n % 6 === 0 && e === emps[3] ? 'late' : 'present', lateMin: n % 6 === 0 && e === emps[3] ? 25 : 0 }); }
   addLoan({ id: uid(), empId: emps[0].id, kind: 'سلفة', amount: 3000, installments: 3, startMonth: pm, method: 'cash', date: D(40) });

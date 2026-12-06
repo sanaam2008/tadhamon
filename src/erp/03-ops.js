@@ -470,8 +470,9 @@ function payrollPreview(month, branch) {
     const ot = r2(sum(S.overtime.filter(o => o.empId === e.id && o.month === month && !o.payrunId), 'amount'));
     const loans = S.loans.filter(l => l.empId === e.id);
     const loanDed = r2(sum(loans, l => loanDue(l, month)));
-    const net = r2(gross - absenceDed + ot - loanDed);
-    return { empId: e.id, name: e.name, branch: e.branch, basic: num(e.salary), allow: r2(gross - num(e.salary)), gross, absent, absenceDed, ot, loanDed, net };
+    const comm = r2(sum((S.commPays || []).filter(p => p.emp === e.id && p.status === 'pending' && !p.payrunId), 'amount'));
+    const net = r2(gross - absenceDed + ot + comm - loanDed);
+    return { empId: e.id, name: e.name, branch: e.branch, basic: num(e.salary), allow: r2(gross - num(e.salary)), gross, absent, absenceDed, ot, comm, loanDed, net };
   });
 }
 function runPayroll(month, branch) {
@@ -483,6 +484,7 @@ function runPayroll(month, branch) {
   for (const [b, ls] of Object.entries(byBranch)) {
     const sal = r2(sum(ls, l => l.gross - l.absenceDed)), ot = r2(sum(ls, 'ot')), loan = r2(sum(ls, 'loanDed')), net = r2(sum(ls, 'net'));
     const jl = [{ acc: L('salaryExp'), dr: sal, branch: b }, { acc: L('otExp'), dr: ot, branch: b }];
+    for (const l of ls) if (l.comm) jl.push({ acc: L('commPay'), dr: l.comm, party: l.empId, branch: b });   // العمولات مصروفة مسبقاً عند اعتماد الدورة
     for (const l of ls) if (l.loanDed) jl.push({ acc: L('empAdv'), cr: l.loanDed, party: l.empId, branch: b });
     jl.push({ acc: L('salaries'), cr: net, branch: b });
     const j = postJE({ date: today(), memo: 'مسير رواتب ' + monthName(month) + ' — ' + branchName(b), ref: pr.no, refType: 'pay', refId: pr.id, branch: b, lines: jl });
@@ -491,6 +493,7 @@ function runPayroll(month, branch) {
   for (const l of lines) {
     for (const ln of S.loans.filter(x => x.empId === l.empId)) if (loanDue(ln, month) > 0) { ln.paidCount = num(ln.paidCount) + 1; (ln.deductions = ln.deductions || []).push({ month, payrun: pr.id }); }
     for (const o of S.overtime.filter(o => o.empId === l.empId && o.month === month && !o.payrunId)) o.payrunId = pr.id;
+    if (l.comm) for (const p of (S.commPays || []).filter(p => p.emp === l.empId && p.status === 'pending' && !p.payrunId)) { p.status = 'paid'; p.payrunId = pr.id; p.paidDate = today(); }
   }
   S.payruns.push(pr); logAct('ترحيل مسير رواتب', monthName(month), pr.id);
   return pr;
@@ -499,6 +502,7 @@ function cancelPayroll(pr) {
   for (const id of pr.jeIds) reverseJE(id, 'إلغاء ' + pr.no);
   for (const ln of S.loans) if (ln.deductions) { const n = ln.deductions.length; ln.deductions = ln.deductions.filter(x => x.payrun !== pr.id); ln.paidCount = Math.max(0, num(ln.paidCount) - (n - ln.deductions.length)); }
   for (const o of S.overtime) if (o.payrunId === pr.id) o.payrunId = '';
+  for (const p of S.commPays || []) if (p.payrunId === pr.id) { p.status = 'pending'; p.payrunId = ''; delete p.paidDate; }
   pr.status = 'cancelled'; logAct('إلغاء مسير رواتب', pr.no, pr.id);
 }
 /** صرف السلفة: قيد مدين سلف الموظفين */

@@ -11,7 +11,7 @@ const results = []; const ok = (n, p, i = '') => { results.push(p); console.log(
 
 export function resetDb() {
   execSync(`su postgres -c "dropdb --if-exists tdtest; createdb tdtest"`);
-  execSync(`su postgres -c "psql -q -v ON_ERROR_STOP=1 -d tdtest -f ${ROOT}/tools/sql/auth-stub.sql -f ${ROOT}/supabase/migrations/20261201000000_tadhamon_cloud.sql"`, { stdio: 'pipe' });
+  execSync(`su postgres -c "psql -q -v ON_ERROR_STOP=1 -d tdtest -f ${ROOT}/tools/sql/auth-stub.sql -f ${ROOT}/supabase/migrations/20261201000000_tadhamon_cloud.sql -f ${ROOT}/supabase/migrations/20261206000000_tadhamon_commissions.sql"`, { stdio: 'pipe' });
 }
 export async function connect() { const c = new Client({ host: '127.0.0.1', user: 'postgres', password: 'pg', database: 'tdtest' }); await c.connect(); return c; }
 /** تنفيذ كمستخدم (anon أو authenticated) داخل معاملة مثل PostgREST */
@@ -75,6 +75,23 @@ if (process.argv[1] && process.argv[1].endsWith('test-cloud-sql.mjs')) {
   const tx = async (cl, id, q) => { try { await cl.query('begin'); await cl.query('set local role authenticated'); await cl.query(`select set_config('request.jwt.claim.sub',$1,true)`, [uS]); await cl.query('select commit_records($1::jsonb)', [JSON.stringify([{ coll: 'moves', id, data: { id, itemId: 'i1', branch: B1, rollId: 'r1', qty: q } }])]); await new Promise(r => setTimeout(r, 150)); await cl.query('commit'); return 'ok'; } catch (e) { await cl.query('rollback'); return e.message; } };
   const [a, b] = await Promise.all([tx(c, 'm3', -8), tx(c2, 'm4', -8)]);
   ok('بيع متزامن لنفس الرول: واحد ينجح والثاني يُرفض', [a, b].filter(x => x === 'ok').length === 1 && [a, b].some(x => /STOCK/.test(x)), a + ' / ' + b);
+  // العمولات وقراءة حسب الدور
+  await commit(uO, [{ coll: 'users', id: seller.id, data: { ...seller, signature: 'data:image/png;base64,AAA', empId: 'e1' } },
+    { coll: 'payruns', id: 'pr1', data: { id: 'pr1', month: '2026-11', lines: [{ empId: 'e2', net: 9000 }] } },
+    { coll: 'commCycles', id: 'cc1', data: { id: 'cc1', status: 'draft', total: 300 } },
+    { coll: 'commLines', id: 'l1', data: { id: 'l1', emp: 'e1', amount: 100, status: 'draft' } }, { coll: 'commLines', id: 'l2', data: { id: 'l2', emp: 'e2', amount: 200, status: 'draft' } },
+    { coll: 'commPlans', id: 'p1', data: { id: 'p1', name: 'خطة', approvedAt: '2026-12-01', rules: [{ type: 'pct', rate: 1 }] } }]);
+  const sees = async (coll) => (await as(c, uS, 'select id from records where coll = $1 order by id', [coll])).rows.map(r => r.id).join(',');
+  ok('البائع يقرأ سطر عمولته فقط (مو عمولات غيره)', (await sees('commLines')) === 'l1', await sees('commLines'));
+  ok('البائع ما يقرأ الدورات ولا المسيرات', (await sees('commCycles')) === '' && (await sees('payruns')) === '');
+  ok('البائع يقرأ خطط العمولات', (await sees('commPlans')) === 'p1');
+  ok('المالك يقرأ كل سطور العمولات', (await as(c, uO, "select count(*)::int n from records where coll = 'commLines'")).rows[0].n === 2);
+  ok('البائع ما يكتب في العمولات', /row-level security/.test(await tryErr(() => commit(uS, [{ coll: 'commLines', id: 'l9', data: { id: 'l9', emp: 'e1', amount: 1e6 } }]))));
+  await commit(uO, [{ coll: 'commLines', id: 'l1', data: { id: 'l1', emp: 'e1', amount: 100, status: 'approved' } }]);
+  ok('العمولة المعتمدة ما تتعدّل ولا تنحذف', /IMMUTABLE/.test(await tryErr(() => commit(uO, [{ coll: 'commLines', id: 'l1', data: { id: 'l1', emp: 'e1', amount: 999, status: 'approved' } }]))) && /IMMUTABLE/.test(await tryErr(() => commit(uO, [{ coll: 'commLines', id: 'l1', data: { id: 'l1', emp: 'e1', amount: 100, status: 'approved', _deleted: true } }]))));
+  ok('الخطة المعتمدة ما تتغير قواعدها (الإيقاف مسموح)', /IMMUTABLE/.test(await tryErr(() => commit(uO, [{ coll: 'commPlans', id: 'p1', data: { id: 'p1', name: 'خطة', approvedAt: '2026-12-01', rules: [{ type: 'pct', rate: 5 }] } }]))) && !(await tryErr(() => commit(uO, [{ coll: 'commPlans', id: 'p1', data: { id: 'p1', name: 'خطة', approvedAt: '2026-12-01', rules: [{ type: 'pct', rate: 1 }], status: 'stopped', to: '2026-12-31' } }]))));
+  await commit(uO, [{ coll: 'commPays', id: 'cp1', data: { id: 'cp1', emp: 'e1', amount: 50, status: 'paid' } }]);
+  ok('سجل صرف العمولة ما ينحذف', /IMMUTABLE/.test(await tryErr(() => commit(uO, [{ coll: 'commPays', id: 'cp1', data: { id: 'cp1', emp: 'e1', amount: 50, status: 'paid', _deleted: true } }]))));
   ok('إيقاف الحساب يمنع الوصول', await (async () => { await as(c, uO, 'select admin_set_active($1,false)', [seller.id]); return /NOT_MEMBER/.test(await tryErr(() => commit(uS, [{ coll: 'customers', id: 'c1', data: { id: 'c1' } }]))); })());
   ok('لا حذف للسجلات', /permission denied/.test(await tryErr(() => as(c, uO, `delete from records where id='d1'`))));
   await c.end(); await c2.end();

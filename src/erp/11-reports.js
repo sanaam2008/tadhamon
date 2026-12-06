@@ -283,7 +283,7 @@ R('d-log', 'لوحة المدير العام', 'سجل النشاط', F => { con
 const RCODE = { 'المبيعات': 'S', 'المشتريات': 'P', 'المخزون': 'I', 'الجرد والرقابة': 'K', 'نقطة البيع': 'N', 'المحاسبة': 'A', 'الموارد البشرية': 'H', 'المشاريع والتركيب': 'J', 'العملاء المحتملون': 'L', 'النماذج': 'F', 'لوحة المدير العام': 'D' };
 const RICON = { 'المبيعات': '🛒', 'المشتريات': '📦', 'المخزون': '🧶', 'الجرد والرقابة': '🔎', 'نقطة البيع': '🧾', 'المحاسبة': '📒', 'الموارد البشرية': '👥', 'المشاريع والتركيب': '🛠', 'العملاء المحتملون': '🎯', 'النماذج': '📝', 'لوحة المدير العام': '📊' };
 function reportCodes() { const n = {}; for (const r of REPORTS) { n[r.cat] = (n[r.cat] || 0) + 1; r.code = (RCODE[r.cat] || 'R') + '-' + String(n[r.cat]).padStart(2, '0'); } }
-const visibleReports = () => { if (!REPORTS[0].code) reportCodes(); return REPORTS.filter(r => !r.cost || canCost()).filter(r => { const u = me(); if (u.role === 'hr') return r.cat === 'الموارد البشرية' || r.cat === 'النماذج'; return true; }); };
+const visibleReports = () => { if (!REPORTS[0].code) reportCodes(); return REPORTS.filter(r => !r.cost || canCost()).filter(r => { const u = me(); if (u.role === 'hr') return r.cat === 'الموارد البشرية' || r.cat === 'النماذج' || r.cat === 'العمولات والحوافز'; return true; }); };
 function reportsCatalog(reps) {
   setTitle('التقارير');
   view().innerHTML = `<div class="toolbar"><input type="search" id="rc-s" placeholder="ابحث في ${reps.length} تقرير…"><span class="muted small">${RCATS.filter(c => reps.some(r => r.cat === c)).length} أقسام · ${reps.length} تقرير</span></div><div id="rc-l"></div>`;
@@ -300,7 +300,7 @@ route('reports', () => {
   const rep = reps.find(r => r.id === CUR.q.get('r')) || reps[0];
   setTitle(rep.t);
   const q = CUR.q, m0 = monthOf(today()) + '-01';
-  const F = { from: q.get('from') ?? (rep.asOf ? '' : m0), to: q.get('to') || today(), b: q.get('b') || '', item: q.get('item') || '', account: q.get('account') || '', customer: q.get('customer') || '', supplier: q.get('supplier') || '', month: q.get('month') || monthOf(today()), year: q.get('year') || yearOf(today()), days: q.get('days') || '', dept: q.get('dept') || '', list: q.get('list') || '', cc: q.get('cc') || '', project: q.get('project') || '', text: q.get('text') || '', n: q.get('n') || '', user: q.get('user') || '', opt: q.get('opt') || '' };
+  const F = { from: q.get('from') ?? (rep.asOf ? '' : m0), to: q.get('to') || today(), b: q.get('b') || '', item: q.get('item') || '', account: q.get('account') || '', customer: q.get('customer') || '', supplier: q.get('supplier') || '', month: q.get('month') || monthOf(today()), year: q.get('year') || yearOf(today()), days: q.get('days') || '', dept: q.get('dept') || '', list: q.get('list') || '', cc: q.get('cc') || '', project: q.get('project') || '', text: q.get('text') || '', n: q.get('n') || '', user: q.get('user') || '', emp: q.get('emp') || '', opt: q.get('opt') || '' };
   if (F.n === '' && rep.nd != null) F.n = String(rep.nd);
   if (F.customer || F.account || F.supplier) F.from = q.get('from') || '';
   const extra = rep.f.map(k => ({
@@ -316,6 +316,7 @@ route('reports', () => {
     days: fld('أيام الركود', `<input type="number" name="days" value="${F.days || S.settings.staleDays}">`),
     text: fld(rep.ft || 'بحث', `<input name="text" dir="auto" value="${esc(F.text)}">`),
     n: fld(rep.fn || 'الحد', `<input type="number" step="any" name="n" value="${esc(F.n)}">`),
+    emp: fld('الموظف', `<select name="emp">${opt('', 'الكل', F.emp)}${(typeof commScope === 'function' ? commScope() : S.employees).map(e => opt(e.id, e.name, F.emp)).join('')}</select>`),
     user: fld('المستخدم', `<select name="user">${opt('', 'الكل', F.user)}${S.users.map(u => opt(u.name, u.name, F.user)).join('')}</select>`),
     opt: fld((rep.opts || [])[0] || 'الخيار', `<select name="opt">${((rep.opts || [])[1] || []).map(([v, t]) => opt(v, t, F.opt)).join('')}</select>`)
   }[k])).join('');

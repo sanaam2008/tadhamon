@@ -4,7 +4,7 @@
    • الحفظ ذرّي على السيرفر مع فحص الرولات والمخزون ومنع تكرار الترقيم
    • التحديث اللحظي بين الفروع (Realtime) + العمل بدون اتصال ثم الرفع تلقائياً
    ===================================================================== */
-const CLOUD_COLLS = ['branches', 'users', 'accounts', 'items', 'rolls', 'customers', 'suppliers', 'employees', 'docs', 'journals', 'moves', 'assets', 'budgets', 'attendance', 'leaves', 'loans', 'overtime', 'payruns', 'projects', 'leads', 'installs', 'shifts', 'requests', 'counts', 'promos', 'priceLists', 'priceHist', 'priceBatches', 'log'];
+const CLOUD_COLLS = ['branches', 'users', 'accounts', 'items', 'rolls', 'customers', 'suppliers', 'employees', 'docs', 'journals', 'moves', 'assets', 'budgets', 'attendance', 'leaves', 'loans', 'overtime', 'payruns', 'projects', 'leads', 'installs', 'shifts', 'requests', 'commPlans', 'commCycles', 'commLines', 'commPays', 'commAdj', 'counts', 'promos', 'priceLists', 'priceHist', 'priceBatches', 'log'];
 const CLOUD_DEL = '__deleted__';
 const cloudEmail = u => String(u || '').trim().toLowerCase() + '@tadhamon1st.app';
 const idOf = (coll, r) => coll === 'accounts' ? r.code : r.id;
@@ -190,6 +190,7 @@ const Cloud = {
       if (error) throw error;
       if (!who || !who.app_user_id || !S.users.some(u => u.id === who.app_user_id)) { await this.sb.auth.signOut(); toast('حساب الدخول غير مربوط بمستخدم نشط — راجع المالك', 'err'); return this.loginScreen(); }
       SESSION.userId = who.app_user_id; sessionStorage.setItem('t-user', who.app_user_id);
+      ensureCoaAccounts();
       await Store.save(S); this.subscribe();
       renderShell(); router(); this.setStatus('ok'); this.pushSoon();
       logAct('تسجيل دخول (سحابي)'); commit();

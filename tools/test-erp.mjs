@@ -554,7 +554,7 @@ ok('التقارير المطوّرة بنفس رموزها ≥ 21', ph5.upg >= 
 await bal('بعد المراحل 3-5');
 // ===== المرحلة 6: لوحة التحكم لكل دور =====
 const ph6 = {};
-for (const role of ['owner', 'gm', 'accountant', 'branch_manager', 'seller', 'cashier', 'storekeeper', 'hr']) {
+for (const role of ['owner', 'gm', 'accountant', 'branch_manager', 'sales_manager', 'seller', 'cashier', 'storekeeper', 'hr']) {
   const b = errors.length;
   const r = await page.evaluate(role => { const u = me(); u._r = u._r || u.role; u.role = role; location.hash = '#/home?x=' + role; return true; }, role);
   await page.waitForTimeout(150);
@@ -562,7 +562,7 @@ for (const role of ['owner', 'gm', 'accountant', 'branch_manager', 'seller', 'ca
   if (errors.length > b) ph6[role].err = errors.slice(b).join(' | ');
 }
 await page.evaluate(() => { const u = me(); u.role = u._r; delete u._r; location.hash = '#/home'; });
-ok('لوحة التحكم تختلف حسب الدور (8 أدوار) بدون أخطاء', Object.values(ph6).every(x => x.card && !x.err) && ph6.owner.cards > ph6.storekeeper.cards && ph6.storekeeper.cards > ph6.hr.cards - 1, JSON.stringify(ph6));
+ok('لوحة التحكم تختلف حسب الدور (9 أدوار) بدون أخطاء', Object.values(ph6).every(x => x.card && !x.err) && ph6.owner.cards > ph6.storekeeper.cards && ph6.storekeeper.cards > ph6.hr.cards - 1, JSON.stringify(ph6));
 // نقل بيانات على الدليل القديم ← الجديد والتحقق من الأرصدة
 const mig = await page.evaluate(() => {
   const keep = S;
@@ -598,6 +598,86 @@ await page.evaluate(() => { S.settings.links = {}; commit(); });
 ok('شاشة حسابات الربط: تعديل الحساب يسري + مركز تكلفة + ميزان حسب البُعد', lk === '65110001' && dim.rows === 2 && dim.dr === 300, JSON.stringify({ lk, dim }));
 await page.screenshot({ path: path.join(OUT, 'erp-coa-links.png'), fullPage: false });
 await bal('بعد اختبارات الدليل');
+// ===== العمولات والحوافز (الدفعة أ) =====
+const cm = await page.evaluate(() => {
+  const P = d => { d.id = uid(); d.status = 'draft'; S.docs.push(d); postDoc(d); return d; };
+  const D = n => addDays(today(), -n), out = {};
+  const br = S.branches.find(b => b.code !== 'WH').id, sup = S.suppliers[0].id;
+  const A = { id: uid(), code: '06-901-100100', name: 'سجادة عمولة', dept: 'قطع سجاد', unit: 'قطعة', price: 1150, cost: 0 }, B = { id: uid(), code: '09-901-100100', name: 'لباد عمولة', dept: 'لباد وبراويز', unit: 'قطعة', price: 575, cost: 0 };
+  S.items.push(A, B);
+  const cu = { id: uid(), no: nextNo('C', 4), name: 'عميل العمولات', terms: 30, limit: 100000, active: true, createdAt: D(40) }; S.customers.push(cu);
+  const mkE = n => { const e = { id: uid(), no: nextNo('E', 4), name: n, job: 'بائع', branch: br, salary: 4000, active: true, hireDate: D(300) }; S.employees.push(e); return e; };
+  const E1 = mkE('بائع العمولة 1'), E2 = mkE('بائع العمولة 2');
+  const U1 = { id: uid(), name: 'مستخدم بائع 1', role: 'seller', branches: [br], empId: E1.id, active: true }, U2 = { id: uid(), name: 'مستخدم بائع 2', role: 'seller', branches: [br], empId: E2.id, active: true }; S.users.push(U1, U2);
+  const pl = (name, rules, earnOn) => { const p = { id: uid(), key: uid(), ver: 1, no: nextNo('CMP', 4), name, status: 'draft', from: D(60), earnOn, combine: 'sum', rules }; S.commPlans.push(p); approvePlan(p); return p; };
+  const PA = pl('خطة أ', [{ type: 'dept', def: 1, rates: { 'قطع سجاد': 3 } }, { type: 'perInv', amount: 10, min: 0 }, { type: 'tiers', tiers: '0:0, 1000:1' }], 'sale');
+  const PB = pl('خطة ب', [{ type: 'pct', rate: 2 }], 'collection');
+  Object.assign(E1, { commPlan: PA.key, commFrom: D(60), salesTarget: 3000 }); Object.assign(E2, { commPlan: PB.key, commFrom: D(60) });
+  // تشغيل الدورات القديمة للتجريبي أولاً حتى تبدأ دوراتنا من D(27)
+  S.commCycles.push({ id: uid(), no: 'CMC-0000', period: 'month', from: '2000-01-01', to: D(28), status: 'approved', total: 0, count: 0 });
+  P({ type: 'grn', date: D(30), branch: br, partner: sup, lines: [{ itemId: A.id, qty: 10, price: 500 }, { itemId: B.id, qty: 10, price: 100 }] });
+  const inv1 = P({ type: 'inv', date: D(22), branch: br, partner: cu.id, seller: U1.id, coSeller: U2.id, coShare: 40, method: 'credit', paid: 0, lines: [{ itemId: A.id, qty: 2, price: 1150, disc: 0 }, { itemId: B.id, qty: 1, price: 575, disc: 0 }] });
+  const sumE = (c, e, k) => r2(sum(S.commLines.filter(l => l.cycleId === c.id && l.emp === e.id && (!k || l.kind === k)), 'amount'));
+  // دورة 1: E1 = (2000×3% + 500×1%)×60% + 10×60% + شريحة (1500−1000)×1% = 39 + 6 + 5 = 50 ، E2 تحصيل صفر
+  const c1 = newCommCycle('week', D(27)); out.c1e1 = sumE(c1, E1); out.c1e2 = sumE(c1, E2); out.c1tier = sumE(c1, E1, 'cycle');
+  const t1 = c1.total; computeCommCycle(c1); out.recalcSame = c1.total === t1;
+  const keep = SESSION.userId; SESSION.userId = U1.id; out.scopeSeller = commScope().map(e => e.id).join() === E1.id; try { approveCommCycle(c1); out.sellerApprove = 'سُمح'; } catch (e) { out.sellerApprove = 'مُنع'; } SESSION.userId = keep;
+  approveCommCycle(c1);
+  // تحصيل جزئي + مرتجع قطعة سجاد
+  P({ type: 'rv', date: D(18), branch: br, partyType: 'customer', partner: cu.id, amount: 1150, method: 'cash' });
+  P({ type: 'sret', date: D(16), branch: br, partner: cu.id, srcId: inv1.id, reason: 'عيب مصنعي', refund: 'cash', restock: true, lines: remainingLines(inv1, 'sret').filter(l => l.itemId === A.id).map(l => ({ ...l, qty: 1 })) });
+  const c2 = newCommCycle('week', D(20)); out.c2e1 = sumE(c2, E1); out.c2claw = sumE(c2, E1, 'claw'); out.c2e2 = sumE(c2, E2);
+  approveCommCycle(c2);
+  // سداد الباقي + فاتورة ثانية + تسوية
+  P({ type: 'rv', date: D(9), branch: br, partyType: 'customer', partner: cu.id, amount: invDue(inv1), method: 'cash' });
+  const inv2 = P({ type: 'inv', date: D(12), branch: br, partner: cu.id, seller: U1.id, method: 'cash', lines: [{ itemId: A.id, qty: 1, price: 1150, disc: 0 }] });
+  addCommAdj({ emp: E1.id, amount: -5, reason: 'خصم اختبار', date: D(8) });
+  const c3 = newCommCycle('week', D(13)); out.c3e1 = sumE(c3, E1); out.e2cum = r2(sum(S.commLines.filter(l => l.emp === E2.id), 'amount'));
+  approveCommCycle(c3);
+  // إلغاء الفاتورة الثانية ← استرداد 40
+  cancelDoc(inv2, 'اختبار');
+  const c4 = newCommCycle('week', D(6)); out.c4e1 = sumE(c4, E1);
+  try { newCommCycle('week', D(6)); out.dupCycle = 'سُمح'; } catch (e) { out.dupCycle = 'مُنع'; }
+  approveCommCycle(c4);
+  // لا تكرار: مجموع كل مفتاح = المستحق النهائي
+  const fin = invEntitlements(today(), commCtx(), []); out.noDup = [...fin.values()].filter(x => x.emp === E1.id || x.emp === E2.id).every(x => Math.abs(r2(sum(S.commLines.filter(l => l.key === x.key), 'amount')) - x.amount) < 0.011);
+  out.bal1 = commBalance(E1.id).bal;   // 50 − 18 + 40 − 5 − 40 = 27
+  // صرف نقدي 10 + تحويل 17 للمسيّر
+  payComm({ emp: E1.id, amount: 10, method: 'cash', date: today(), branch: br });
+  try { payComm({ emp: E1.id, amount: 100, method: 'cash' }); out.over = 'سُمح'; } catch (e) { out.over = 'مُنع'; }
+  const sp = payComm({ emp: E1.id, amount: 17, method: 'salary' });
+  const m = monthOf(addMonths(today().slice(0, 8) + '01', 1)); out.prComm = (payrollPreview(m, br).find(l => l.empId === E1.id) || {}).comm;
+  const ledger = () => r2(-accBalance(L('commPay')));
+  const expect = () => r2(sum(S.employees, e => { const b = commBalance(e.id); return b.bal + b.pend; }));
+  out.ledgerOk1 = Math.abs(ledger() - expect()) < 0.02;
+  let pr = null; try { pr = runPayroll(m, br); } catch (e) { out.prErr = e.message; }
+  out.paidBySalary = sp.status === 'paid' && !!sp.payrunId; out.ledgerOk2 = Math.abs(ledger() - expect()) < 0.02; out.balAfter = commBalance(E1.id).bal;
+  if (pr) cancelPayroll(pr); out.backPending = sp.status === 'pending';
+  cancelCommPay(sp); out.ledgerOk3 = Math.abs(ledger() - expect()) < 0.02;
+  // خطة: نسخة جديدة تغلق القديمة ولا تغيّر التاريخ
+  const nv = { ...JSON.parse(JSON.stringify(PA)), id: uid(), no: nextNo('CMP', 4), ver: 2, status: 'draft', from: today(), approvedAt: '', approvedBy: '', rules: [{ type: 'pct', rate: 9 }] }; S.commPlans.push(nv); approvePlan(nv);
+  out.supersede = PA.status === 'superseded' && PA.to === addDays(today(), -1) && commPlanAt(E1, D(22)).id === PA.id && commPlanAt(E1, today()).id === nv.id;
+  const fin2 = invEntitlements(today(), commCtx(), S.commLines.filter(l => l.status === 'approved')); out.histSame = [...fin2.values()].filter(x => x.emp === E1.id).every(x => Math.abs(r2(sum(S.commLines.filter(l => l.key === x.key), 'amount')) - x.amount) < 0.011);
+  // التقارير
+  for (const id of ['m-sales', 'm-stmt', 'm-bonus', 'm-target', 'm-due', 'm-paid', 'm-cost', 'm-adj']) out['r_' + id] = REPORTS.find(r => r.id === id).run({ from: '2000-01-01', to: today(), b: '', emp: '' }).rows.length;
+  out.dueRep = r2(REPORTS.find(r => r.id === 'm-due').run({ from: '', to: today(), b: '', emp: E1.id }).total.bal);
+  commit(); return out;
+});
+ok('العمولة لكل فاتورة حسب القسم + مبلغ الفاتورة + الشرائح + البائع المشارك 60/40', cm.c1e1 === 50 && cm.c1tier === 5 && cm.c1e2 === 0 && cm.recalcSame, JSON.stringify(cm));
+ok('المرتجع يسترد عمولته تلقائياً (−18) والتحصيل يستحق بنسبته، ولا تكرار للفاتورة', cm.c2claw === -18 && cm.c2e1 === -18 && cm.c2e2 > 0 && cm.c2e2 < 12 && cm.e2cum === 12 && cm.noDup, JSON.stringify(cm));
+ok('الإلغاء يسترد العمولة + التسوية الموثقة + منع تداخل الدورات', cm.c3e1 === 35 && cm.c4e1 === -40 && cm.dupCycle === 'مُنع' && cm.bal1 === 27, JSON.stringify(cm));
+ok('الصلاحيات: البائع يشوف نفسه بس وما يعتمد', cm.scopeSeller && cm.sellerApprove === 'مُنع', JSON.stringify(cm));
+ok('الصرف اختياري: نقدي + مع الراتب (المسيّر) + منع الصرف فوق المستحق + الإلغاء', cm.over === 'مُنع' && cm.prComm === 17 && cm.paidBySalary && cm.balAfter === 0 && cm.backPending, JSON.stringify(cm));
+ok('حساب العمولات المستحقة في الميزان = أرصدة البائعين (قبل وبعد المسيّر)', cm.ledgerOk1 && cm.ledgerOk2 && cm.ledgerOk3 && cm.dueRep === 17, JSON.stringify(cm));
+ok('نسخة خطة جديدة ما تغيّر العمولات التاريخية', cm.supersede && cm.histSame, JSON.stringify(cm));
+ok('تقارير العمولات الثمانية تشتغل', ['m-sales', 'm-stmt', 'm-bonus', 'm-target', 'm-due', 'm-paid', 'm-cost', 'm-adj'].every(id => cm['r_' + id] > 0), JSON.stringify(cm));
+let cmErr = errors.length;
+for (const h of ['#/comm', '#/comm?t=plans', '#/comm?t=sellers', '#/comm?t=cycles', '#/comm?t=pay', '#/comm?t=mine', '#/reports?r=m-sales', '#/reports?r=m-due']) { await page.evaluate(h => { location.hash = h; }, h); await page.waitForTimeout(150); }
+await page.evaluate(() => { location.hash = '#/comm?t=cycles'; }); await page.waitForTimeout(150); await page.click('#cm-v tr.click'); await page.waitForSelector('.modal'); await page.screenshot({ path: path.join(OUT, 'erp-comm-cycle.png') }); await page.click('.modal .x');
+await page.evaluate(() => { location.hash = '#/comm?t=plans'; }); await page.waitForTimeout(150); await page.click('#cm-v tr.click'); await page.waitForSelector('.modal'); await page.click('.modal .x');
+await page.evaluate(() => { location.hash = '#/comm'; }); await page.waitForTimeout(150); await page.screenshot({ path: path.join(OUT, 'erp-comm-dash.png'), fullPage: true });
+ok('شاشات العمولات (6 تبويبات + نافذة الدورة والخطة) بدون أخطاء', errors.length === cmErr, errors.slice(cmErr).join(' | '));
+await bal('بعد العمولات');
 // لقطات الكمبيوتر
 for (const [h, n] of [['#/home', 'erp-home'], ['#/reports?r=d-gm&from=2000-01-01', 'erp-gm'], ['#/list/inv', 'erp-invoices'], ['#/forms', 'erp-forms'], ['#/leads', 'erp-leads']]) { await page.evaluate(h => { location.hash = h; }, h); await page.waitForTimeout(250); await page.screenshot({ path: path.join(OUT, n + '.png') }); }
 // الجوال 390
@@ -609,7 +689,7 @@ await mp.goto(URL0); await mp.waitForTimeout(400);
 await mp.evaluate(async st => { S = JSON.parse(st); await Store.save(S); }, state);
 await mp.reload(); await mp.waitForSelector('#l-go'); await mp.fill('#l-pin', '1234'); await mp.click('#l-go'); await mp.waitForSelector('#menu-btn');
 let overflow = [];
-for (const h of ['#/home', '#/journals', '#/reports?r=i-nrv', '#/rolls', '#/count', '#/reports?r=k-abc-plan', '#/reports?r=i-rolls', '#/reports?r=c-close-list', '#/list/inv', '#/pos', '#/reports?r=acc-tb', '#/forms', '#/request/' + reqIds[0], '#/settings?tab=excel', '#/leads', '#/doc/quote/new', '#/settings?tab=users', '#/labels', '#/count', '#/count/' + cinfo.id, '#/pricing?t=bulk', '#/settings?tab=links', '#/reports?r=acc-tb-dim', '#/settings?tab=itemcode', '#/pricing?t=promos', '#/pricing?t=lists', '#/pricing?t=hist', '#/pricing?t=alerts']) {
+for (const h of ['#/comm', '#/comm?t=cycles', '#/comm?t=sellers', '#/home', '#/journals', '#/reports?r=i-nrv', '#/rolls', '#/count', '#/reports?r=k-abc-plan', '#/reports?r=i-rolls', '#/reports?r=c-close-list', '#/list/inv', '#/pos', '#/reports?r=acc-tb', '#/forms', '#/request/' + reqIds[0], '#/settings?tab=excel', '#/leads', '#/doc/quote/new', '#/settings?tab=users', '#/labels', '#/count', '#/count/' + cinfo.id, '#/pricing?t=bulk', '#/settings?tab=links', '#/reports?r=acc-tb-dim', '#/settings?tab=itemcode', '#/pricing?t=promos', '#/pricing?t=lists', '#/pricing?t=hist', '#/pricing?t=alerts']) {
   await mp.evaluate(h => { location.hash = h; }, h); await mp.waitForTimeout(200);
   const w = await mp.evaluate(() => document.documentElement.scrollWidth);
   if (w > 392) overflow.push(h + ':' + w);

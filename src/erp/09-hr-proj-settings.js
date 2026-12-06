@@ -77,10 +77,10 @@ route('payroll', () => {
   guard('hr'); setTitle('مسير الرواتب');
   const m = CUR.q.get('m') || monthOf(today()), b = CUR.q.get('b') || '';
   const prev = payrollPreview(m, b);
-  const cols = [{ k: 'name', t: 'الموظف' }, { k: 'bb', t: 'الفرع', v: l => branchName(l.branch) }, { k: 'basic', t: 'الأساسي', f: 'money' }, { k: 'allow', t: 'البدلات', f: 'money' }, { k: 'ot', t: 'إضافي', f: 'money' }, { k: 'absent', t: 'أيام الغياب', f: 'num' }, { k: 'absenceDed', t: 'خصم الغياب', f: 'money' }, { k: 'loanDed', t: 'قسط السلفة', f: 'money' }, { k: 'net', t: 'الصافي', f: 'money' }];
-  const tot = { basic: sum(prev, 'basic'), allow: sum(prev, 'allow'), ot: sum(prev, 'ot'), absenceDed: sum(prev, 'absenceDed'), loanDed: sum(prev, 'loanDed'), net: sum(prev, 'net') };
+  const cols = [{ k: 'name', t: 'الموظف' }, { k: 'bb', t: 'الفرع', v: l => branchName(l.branch) }, { k: 'basic', t: 'الأساسي', f: 'money' }, { k: 'allow', t: 'البدلات', f: 'money' }, { k: 'ot', t: 'إضافي', f: 'money' }, { k: 'comm', t: 'العمولات', f: 'money' }, { k: 'absent', t: 'أيام الغياب', f: 'num' }, { k: 'absenceDed', t: 'خصم الغياب', f: 'money' }, { k: 'loanDed', t: 'قسط السلفة', f: 'money' }, { k: 'net', t: 'الصافي', f: 'money' }];
+  const tot = { basic: sum(prev, 'basic'), allow: sum(prev, 'allow'), ot: sum(prev, 'ot'), comm: sum(prev, 'comm'), absenceDed: sum(prev, 'absenceDed'), loanDed: sum(prev, 'loanDed'), net: sum(prev, 'net') };
   view().innerHTML = `<div class="toolbar">${fld('الشهر', `<input type="month" id="pr-m" value="${m}">`)}${fld('الفرع', `<select id="pr-b">${branchOptions(b, true)}</select>`)}<button class="btn primary" id="pr-run">ترحيل المسير وقيده</button><button class="btn" id="pr-out">طباعة المسير</button></div>
-    <p class="muted small">يخصم الغياب (الإجمالي ÷ 30 × أيام الغياب) وأقساط السلف تلقائياً، ويضيف العمل الإضافي المعتمد. القيد: مدين الرواتب والإضافي / دائن الرواتب المستحقة وسلف الموظفين.</p>
+    <p class="muted small">يخصم الغياب (الإجمالي ÷ 30 × أيام الغياب) وأقساط السلف تلقائياً، ويضيف العمل الإضافي المعتمد والعمولات المحوّلة للمسيّر. القيد: مدين الرواتب والإضافي / دائن الرواتب المستحقة وسلف الموظفين.</p>
     <div class="card">${table(cols, prev, { total: tot })}</div>
     <div class="card"><h3>المسيرات المرحّلة</h3>${table([{ k: 'no', t: 'الرقم' }, { k: 'month', t: 'الشهر', v: p => monthName(p.month) }, { k: 'b', t: 'الفرع', v: p => p.branch ? branchName(p.branch) : 'الكل' }, { k: 'n', t: 'الصافي', f: 'money', v: p => sum(p.lines, 'net') }, { k: 's', t: 'الحالة', f: 'html', v: p => statusBadge(p.status) }], S.payruns.slice().reverse(), { onRow: 1 })}</div>`;
   const upd = () => go(`#/payroll?m=${$('#pr-m').value}&b=${$('#pr-b').value}`);

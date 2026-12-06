@@ -13,6 +13,7 @@ const NAV = [
   { mod: 'hr', t: 'الموارد البشرية', ic: '👥', items: [['#/employees', 'الموظفون'], ['#/attendance', 'الحضور'], ['#/leaves', 'الإجازات'], ['#/loans', 'السلف والراتب المقدم'], ['#/overtime', 'العمل الإضافي'], ['#/payroll', 'مسير الرواتب']] },
   { mod: 'projects', t: 'المشاريع', ic: '🏨', href: '#/projects' },
   { mod: 'forms', t: 'النماذج والموافقات', ic: '📝', items: [['#/forms', 'رفع نموذج'], ['#/requests', 'سجل النماذج'], ['#/approvals', 'الموافقات المطلوبة مني']] },
+  { mod: 'commissions', t: 'العمولات والحوافز', ic: '💰', items: [['#/comm', 'لوحة العمولات'], ['#/comm?t=plans', 'خطط العمولات'], ['#/comm?t=sellers', 'ملفات البائعين'], ['#/comm?t=cycles', 'دورات الاحتساب'], ['#/comm?t=pay', 'الصرف والتسويات'], ['#/comm?t=mine', 'عمولتي']] },
   { mod: 'reports', t: 'التقارير', ic: '📊', href: '#/reports' },
   { mod: 'settings', t: 'الإعدادات', ic: '⚙', href: '#/settings' }
 ];

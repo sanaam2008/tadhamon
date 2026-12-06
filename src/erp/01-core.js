@@ -86,7 +86,7 @@ function emptyState() {
     },
     branches: [], users: [], accounts: [], journals: [], items: [], rolls: [], moves: [],
     customers: [], suppliers: [], docs: [], assets: [], budgets: [], employees: [], attendance: [], leaves: [],
-    loans: [], overtime: [], payruns: [], counts: [], promos: [], priceLists: [], priceHist: [], priceBatches: [], projects: [], leads: [], installs: [], shifts: [], requests: [], log: [], seq: {}
+    loans: [], overtime: [], payruns: [], counts: [], promos: [], priceLists: [], priceHist: [], priceBatches: [], projects: [], leads: [], installs: [], shifts: [], requests: [], commPlans: [], commCycles: [], commLines: [], commPays: [], commAdj: [], log: [], seq: {}
   };
 }
 
@@ -150,7 +150,7 @@ function nextNo(prefix, pad = 5) {
 /* ---------- الأدوار والصلاحيات ---------- */
 const ROLES = {
   owner: 'المالك', gm: 'المدير العام', accountant: 'المحاسب', branch_manager: 'مدير الفرع',
-  seller: 'البائع', storekeeper: 'أمين المستودع', hr: 'الموارد البشرية', cashier: 'الكاشير'
+  sales_manager: 'مدير المبيعات', seller: 'البائع', storekeeper: 'أمين المستودع', hr: 'الموارد البشرية', cashier: 'الكاشير'
 };
 const APPROVAL_ROLES = {
   BM: 'مدير الفرع', BA: 'محاسب الفرع', SK: 'أمين المستودع', CU: 'أمين العهدة',
@@ -159,16 +159,17 @@ const APPROVAL_ROLES = {
 const MODULES = {
   home: 'الرئيسية', sales: 'المبيعات', leads: 'العملاء المحتملون', installs: 'جدولة التركيب', purchases: 'المشتريات',
   inventory: 'المخزون', accounting: 'المحاسبة', hr: 'الموارد البشرية', projects: 'المشاريع', forms: 'النماذج والموافقات',
-  reports: 'التقارير', settings: 'الإعدادات'
+  commissions: 'العمولات والحوافز', reports: 'التقارير', settings: 'الإعدادات'
 };
 const ROLE_MODULES = {
   owner: Object.keys(MODULES),
   gm: Object.keys(MODULES),
-  accountant: ['home', 'sales', 'purchases', 'inventory', 'accounting', 'hr', 'projects', 'forms', 'reports'],
-  branch_manager: ['home', 'sales', 'leads', 'installs', 'purchases', 'inventory', 'projects', 'forms', 'reports'],
-  seller: ['home', 'sales', 'leads', 'installs', 'forms'],
+  accountant: ['home', 'sales', 'purchases', 'inventory', 'accounting', 'hr', 'projects', 'forms', 'commissions', 'reports'],
+  branch_manager: ['home', 'sales', 'leads', 'installs', 'purchases', 'inventory', 'projects', 'forms', 'commissions', 'reports'],
+  sales_manager: ['home', 'sales', 'leads', 'installs', 'projects', 'forms', 'commissions', 'reports'],
+  seller: ['home', 'sales', 'leads', 'installs', 'forms', 'commissions'],
   storekeeper: ['home', 'inventory', 'purchases', 'forms'],
-  hr: ['home', 'hr', 'forms', 'reports'],
+  hr: ['home', 'hr', 'forms', 'commissions', 'reports'],
   cashier: ['home', 'sales', 'forms']
 };
 const COST_ROLES = ['owner', 'gm', 'accountant'];
@@ -177,7 +178,7 @@ const me = () => S && S.users.find(u => u.id === SESSION.userId);
 const isOwner = (u = me()) => u && u.role === 'owner';
 const can = mod => { const u = me(); return !!u && (ROLE_MODULES[u.role] || []).includes(mod); };
 const canCost = () => { const u = me(); return !!u && (COST_ROLES.includes(u.role) || u.canCost); };
-const isManager = u => u && ['owner', 'gm', 'branch_manager'].includes(u.role);
+const isManager = u => u && ['owner', 'gm', 'branch_manager', 'sales_manager'].includes(u.role);
 const userName = id => (S.users.find(u => u.id === id) || {}).name || '—';
 /** فروع المستخدم المسموحة (فاضي = الكل) */
 const myBranches = () => { const u = me(); if (!u || !u.branches || !u.branches.length || ['owner', 'gm', 'accountant'].includes(u.role)) return S.branches; return S.branches.filter(b => u.branches.includes(b.id)); };
