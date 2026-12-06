@@ -304,7 +304,7 @@ route('reports', () => {
   if (F.n === '' && rep.nd != null) F.n = String(rep.nd);
   if (F.customer || F.account || F.supplier) F.from = q.get('from') || '';
   const extra = rep.f.map(k => ({
-    item: fld('الصنف', `<select name="item">${opt('', '— اختر —', F.item)}${S.items.map(i => opt(i.id, i.code + ' ' + i.name, F.item)).join('')}</select>`),
+    item: fld('الصنف', `<select name="item">${opt('', '— اختر —', F.item)}${S.items.map(i => opt(i.id, codeTxt(i.code) + ' ' + i.name, F.item)).join('')}</select>`),
     account: fld('الحساب', `<select name="account">${opt('', '— اختر —', F.account)}${accOptions(F.account)}</select>`),
     customer: fld('العميل', `<select name="customer">${opt('', '— اختر —', F.customer)}${custOptions(F.customer)}</select>`),
     supplier: fld('المورد', `<select name="supplier">${opt('', '— اختر —', F.supplier)}${suppOptions(F.supplier)}</select>`),

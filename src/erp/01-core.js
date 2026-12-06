@@ -9,6 +9,8 @@ const $$ = (s, el = document) => Array.from(el.querySelectorAll(s));
 const ESC_MAP = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;', '`': '&#96;' };
 /** كل نص معروض يمر من هنا ضد حقن HTML */
 function esc(v) { return v == null ? '' : String(v).replace(/[&<>"'`]/g, c => ESC_MAP[c]); }
+/** رقم صنف داخل نص عربي (قوائم الاختيار): عزل من اليسار لليمين حتى لا ينقلب 03-127-BEIGE — للعرض فقط، لا يُحفظ ولا يُصدَّر */
+const codeTxt = c => '\u2066' + String(c ?? '') + '\u2069';
 const r2 = x => Math.round((Number(x) || 0) * 100) / 100;
 const r3 = x => Math.round((Number(x) || 0) * 1000) / 1000;
 const num = x => { const n = parseFloat(String(x ?? '').replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/,/g, '')); return isNaN(n) ? 0 : n; };
