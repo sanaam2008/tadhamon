@@ -207,3 +207,49 @@ function bindCodeBuilder(ov, { isNew, hasMv }) {
     if (!p && isNew && !(await confirmBox('رقم الصنف «' + o.code + '» ما يطابق صيغة الترميز (القسم-المجموعة-المقاس). تحفظه بدون ترميز؟', 'حفظ بدون ترميز'))) throw new Error('أُلغي الحفظ — عدّل رقم الصنف');
   };
 }
+
+/* ---------- مقاس القطعة الأصلي: من رقم الصنف أولاً، ثم من الاسم بعد تصحيح أخطاء الكتابة ----------
+   أخطاء شائعة في الاسم: 2*3 = 200*300 = 300*200، و2.50*3.50 = 250*350 = 2500*3500 (صفر زائد) أو 25*35 (صفر ناقص) */
+const SIZE_RE = /(\d+(?:[.,]\d+)?)\s*(?:م|سم)?\s*[*xX×]\s*(\d+(?:[.,]\d+)?)/;
+/** احتمالات القيمة بالسنتيمتر لرقم مكتوب */
+function sizeCands(tok) {
+  const t = String(tok).replace(',', '.'), v = +t;
+  if (!(v > 0)) return [];
+  if (t.includes('.') || v < 10) return [Math.round(v * 100)];
+  const c = [v]; if (v % 10 === 0) c.push(v / 10); if (v % 100 === 0) c.push(v / 100); if (v < 100) c.push(v * 10);
+  return c.filter(x => x >= 30 && x <= 3000);
+}
+/** يقرأ المقاس من نص (اسم الصنف). ref = مقاس الرقم للمطابقة. يرجع { size, raw, fixed } */
+function sizeFromText(s, ref) {
+  const m = SIZE_RE.exec(String(s || '')); if (!m) return null;
+  const A = sizeCands(m[1]), B = sizeCands(m[2]); if (!A.length || !B.length) return null;
+  const key = (a, b) => Math.min(a, b) + '×' + Math.max(a, b);
+  const raw = m[0].replace(/\s+/g, ''), plain = key(A[0], B[0]);
+  if (ref) for (const a of A) for (const b of B) if (key(a, b) === ref) return { size: ref, raw, fixed: key(a, b) !== plain };
+  // بدون مرجع: نفضّل المقاس اللي ضلعيه بين 40 و999 سم (3 أرقام)، وإلا المكتوب كما هو
+  let best = null;
+  for (const a of A) for (const b of B) { const sc = (a >= 40 && a < 1000 ? 0 : 1) + (b >= 40 && b < 1000 ? 0 : 1) + (a === A[0] && b === B[0] ? 0 : 0.5); if (!best || sc < best.sc) best = { sc, size: key(a, b) }; }
+  return { size: best.size, raw, fixed: best.size !== plain };
+}
+/** المقاس الأصلي للقطعة: { size, src: 'code'|'name', name: مقاس الاسم, status } */
+function pieceSize(it) {
+  if (!it || it.unit === 'م طولي' || it.unit === 'خدمة') return null; // الرول والممرات بالمتر ما لها مقاس قطعة
+  const p = parseItemCode(it.code), code = p && p.kind === 'piece' ? p.size : (it.unit === 'قطعة' && it.size ? normSize(it.size) : '');
+  const n = sizeFromText(it.name, code || null);
+  if (!code && !n) return null;
+  const size = code || n.size;
+  const status = !n ? 'بدون مقاس في الاسم' : !code ? 'من الاسم' : n.size !== code ? 'الاسم مختلف عن الرقم' : n.fixed ? 'خطأ كتابة في الاسم (مصحّح)' : 'مطابق';
+  return { size, src: code ? 'code' : 'name', name: n ? n.raw : '', status };
+}
+const pieceSizeT = it => { const p = pieceSize(it); return p ? szT(p.size) : ''; };
+R('i-sizes', 'المخزون', 'تدقيق مقاسات قطع السجاد (الرقم مقابل الاسم)', F => {
+  const ST = ['الاسم مختلف عن الرقم', 'من الاسم', 'بدون مقاس في الاسم', 'خطأ كتابة في الاسم (مصحّح)', 'مطابق'];
+  const rows = S.items.filter(i => i.unit !== 'م طولي' && (i.dept === 'قطع سجاد' || (i.unit === 'قطعة' && pieceSize(i)))).filter(i => !F.text || (i.code + ' ' + i.name).includes(F.text)).map(i => {
+    const p = pieceSize(i) || { size: '', name: '', status: 'بدون مقاس' };
+    return { code: i.code, name: i.name, size: p.size ? szT(p.size) : '—', area: p.size ? r3(p.size.split('×').reduce((a, b) => a * b / 100, 1) / 100) : '', raw: p.name ? szT(p.name) : '—', st: p.status, qty: isStock(i) ? stockQty(i.id, F.b) : '', o: ST.indexOf(p.status) < 0 ? -1 : ST.indexOf(p.status) };
+  }).filter(r => F.opt === 'all' || !F.opt ? true : F.opt === 'bad' ? r.o <= 2 : r.o === 3).sort(by(r => r.o + r.code));
+  const cnt = s => rows.filter(r => r.st === s).length;
+  return { kpis: [{ t: 'الأصناف', v: rows.length }, { t: 'مطابق', v: cnt('مطابق') }, { t: 'خطأ كتابة مصحّح', v: cnt('خطأ كتابة في الاسم (مصحّح)') }, { t: 'مختلف — راجعه', v: cnt('الاسم مختلف عن الرقم') + cnt('بدون مقاس') }],
+    cols: [C('code', 'رقم الصنف'), C('name', 'اسم الصنف'), C('size', 'المقاس الأصلي (سم)'), C('area', 'المساحة م²', 'num'), C('raw', 'المكتوب في الاسم'), C('st', 'الحالة'), C('qty', 'الرصيد', 'num')], rows,
+    note: 'المقاس الأصلي من رقم الصنف (العرض × الطول بالسنتيمتر، الأصغر أولاً). المكتوب في الاسم يُصحّح لو فيه صفر زائد أو ناقص أو مكتوب بالمتر (2.50*3.50 = 250*350 = 2500*3500) أو مقلوب (300*200 = 200*300). «مختلف» = الاسم والرقم ما يتطابقون حتى بعد التصحيح — راجعهم.' };
+}, { asOf: 1, f: ['text', 'opt'], ft: 'بحث بالرقم أو الاسم', opts: ['الحالة', [['', 'الكل'], ['bad', 'اللي تحتاج مراجعة'], ['fixed', 'أخطاء كتابة مصحّحة']]] });

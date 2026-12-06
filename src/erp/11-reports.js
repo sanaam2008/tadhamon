@@ -322,6 +322,7 @@ route('reports', () => {
   }[k])).join('');
   let out;
   try { out = rep.run(F); } catch (e) { console.error(e); out = { cols: [C('e', 'خطأ')], rows: [{ e: e.message }], note: '' }; }
+  try { addSizeCol(out); } catch (e) { console.error(e); }
   const period = rep.f.includes('month') ? monthName(F.month) : rep.f.includes('year') ? 'سنة ' + F.year : rep.asOf && !F.from ? 'حتى ' + F.to : (F.from || 'البداية') + ' ← ' + F.to;
   const meta = metaGrid([['رمز التقرير', rep.code], ['القسم', rep.cat], ['الفترة', period], ['الفرع', F.b ? branchName(F.b) : 'كل الفروع'],
     F.item ? ['الصنف', (item(F.item) || {}).name] : null, F.account ? ['الحساب', accLabel(F.account)] : null, F.customer ? ['العميل', (cust(F.customer) || {}).name] : null, F.supplier ? ['المورد', (supp(F.supplier) || {}).name] : null,
@@ -341,3 +342,17 @@ route('reports', () => {
   $('#r-find').oninput = debounce(e => { const v = e.target.value.trim(); $$('.report-paper tbody tr').forEach(tr => tr.hidden = !!v && !tr.innerText.includes(v)); }, 150);
   $('#r-out').onclick = () => showOutput(rep.t, pHtml, { fileName: rep.code + ' ' + rep.t + ' ' + F.to });
 });
+
+/** عمود «المقاس» تلقائي في أي تقرير يعرض أصناف لها مقاس قطعة (قطع السجاد) — المقاس الأصلي من رقم الصنف أو الاسم المصحّح */
+function addSizeCol(out) {
+  if (!out || !out.cols || !out.rows || !out.rows.length || out.cols.some(c => c.k === 'psize' || c.t === 'المقاس')) return;
+  const cand = ['code', 'itemId', 'label', 'name', 'item'];
+  const find = (r, k) => { const v = r[k]; if (!v) return null; if (k === 'itemId') return item(v); const s = String(v).trim(); return itemByCode(s) || itemByCode(s.split(/\s+/)[0]); };
+  const key = cand.find(k => out.cols.some(c => c.k === k) && out.rows.some(r => find(r, k))) || (out.rows.some(r => r.itemId && item(r.itemId)) ? 'itemId' : null);
+  if (!key) return;
+  let any = false;
+  for (const r of out.rows) { const it = find(r, key); const ps = it && it.dept === 'قطع سجاد' ? pieceSize(it) : (it && it.unit === 'قطعة' ? pieceSize(it) : null); r.psize = ps ? '\u2066' + ps.size + '\u2069' : ''; if (ps) any = true; }
+  if (!any) return;
+  const i = out.cols.findIndex(c => c.k === key);
+  out.cols.splice(i >= 0 ? i + 1 : 0, 0, C('psize', 'المقاس'));
+}
