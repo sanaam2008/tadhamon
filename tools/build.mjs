@@ -45,7 +45,10 @@ function buildErp() {
     .replace('/*@@JS@@*/', () => {
       const cfgFile = path.join(SRC, 'erp/cloud.json');
       const cfg = fs.existsSync(cfgFile) ? JSON.parse(rd(cfgFile)) : { url: '', key: '' };
-      const sql = rd(path.join(ROOT, 'supabase/migrations/20261201000000_tadhamon_cloud.sql'));
+      // ملف الإعداد = كل ملفات الترحيل بالترتيب (نفسه يُنسخ لمجلد releases)
+      const mdir = path.join(ROOT, 'supabase/migrations');
+      const sql = fs.readdirSync(mdir).filter(f => f.endsWith('.sql')).sort().map(f => rd(path.join(mdir, f))).join('\n\n');
+      fs.writeFileSync(path.join(ROOT, 'releases/tadhamon-supabase-setup.sql'), sql);
       return `const CLOUD_BUILD = ${JSON.stringify({ url: cfg.url || '', key: cfg.key || '' })};\nconst CLOUD_SQL = ${JSON.stringify(sql).replace(/</g, '\\u003c')};\n` + js;
     });
   fs.writeFileSync(path.join(out, 'index.html'), html);

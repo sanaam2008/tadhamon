@@ -132,6 +132,19 @@ await A.page.evaluate(async () => { const d = { id: 'draft1', type: 'quote', dat
 await sleep(600);
 ok('حذف المسودة ينعكس على الجهاز الآخر', (await db.query(`select data->>'_deleted' d from records where id='draft1'`)).rows[0].d === 'true' && await B.page.evaluate(() => !S.docs.some(d => d.id === 'draft1')));
 
+// 8ب) فصل الرواتب: الراتب يروح لسجل محمي، والبائع ما يستلمه، والمالك يشوفه بعد إعادة التحميل
+await A.page.evaluate(async () => { S.employees.push({ id: 'emp1', no: 'E-1', name: 'موظف سحابي', branch: S.branches[0].id, job: 'بائع', salary: 5000, housing: 1250, iban: 'SA0000000000000000000001', active: true }); commit(); await Cloud.flush(); });
+await sleep(800);
+const e1 = (await db.query(`select data from records where coll='employees' and id='emp1'`)).rows[0], p1 = (await db.query(`select data from records where coll='empPay' and id='emp1'`)).rows[0];
+ok('الراتب ما يُخزّن في ملف الموظف بالسحابة، ينحفظ في سجل الرواتب المحمي', e1 && e1.data.salary === undefined && e1.data.iban === undefined && p1 && p1.data.salary === 5000 && p1.data.iban === 'SA0000000000000000000001');
+const bE = await B.page.evaluate(() => JSON.stringify(S.employees.find(x => x.id === 'emp1') || null));
+ok('البائع يستلم ملف الموظف بدون راتب ولا آيبان', (() => { const e = JSON.parse(bE); return !!e && e.salary === undefined && e.iban === undefined; })(), bE);
+await A.page.evaluate(async () => { const e = S.employees.find(x => x.id === 'emp1'); e.salary = 5500; commit(); await Cloud.flush(); e.name = 'موظف سحابي معدل'; commit(); await Cloud.flush(); });
+await sleep(600);
+await A.page.evaluate(() => Cloud.start(null)); await sleep(800);
+const a1 = await A.page.evaluate(() => { const e = S.employees.find(x => x.id === 'emp1'); return e && [e.name, e.salary, e.housing].join(); });
+ok('تعديل الراتب ثم الاسم: المالك يشوف الراتب الجديد بعد إعادة التحميل', a1 === 'موظف سحابي معدل,5500,1250' && (await db.query(`select (data->>'salary')::int s from records where coll='empPay' and id='emp1'`)).rows[0].s === 5500, a1);
+
 // 9) واجهة: لقطة الحالة
 await A.page.evaluate(() => { location.hash = '#/settings?tab=cloud'; }); await sleep(500);
 await A.page.screenshot({ path: path.join(OUT, 'erp-cloud-settings.png') });

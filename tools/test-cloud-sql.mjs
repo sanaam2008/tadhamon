@@ -3,6 +3,7 @@
 import { createRequire } from 'node:module';
 import { execSync } from 'node:child_process';
 import path from 'node:path';
+import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 const require = createRequire(import.meta.url);
 const { Client } = require('pg');
@@ -11,7 +12,7 @@ const results = []; const ok = (n, p, i = '') => { results.push(p); console.log(
 
 export function resetDb() {
   execSync(`su postgres -c "dropdb --if-exists tdtest; createdb tdtest"`);
-  execSync(`su postgres -c "psql -q -v ON_ERROR_STOP=1 -d tdtest -f ${ROOT}/tools/sql/auth-stub.sql -f ${ROOT}/supabase/migrations/20261201000000_tadhamon_cloud.sql -f ${ROOT}/supabase/migrations/20261206000000_tadhamon_commissions.sql"`, { stdio: 'pipe' });
+  execSync(`su postgres -c "psql -q -v ON_ERROR_STOP=1 -d tdtest -f ${ROOT}/tools/sql/auth-stub.sql ${fs.readdirSync(ROOT + '/supabase/migrations').filter(f => f.endsWith('.sql')).sort().map(f => '-f ' + ROOT + '/supabase/migrations/' + f).join(' ')}"`, { stdio: 'pipe' });
 }
 export async function connect() { const c = new Client({ host: '127.0.0.1', user: 'postgres', password: 'pg', database: 'tdtest' }); await c.connect(); return c; }
 /** تنفيذ كمستخدم (anon أو authenticated) داخل معاملة مثل PostgREST */
@@ -92,6 +93,15 @@ if (process.argv[1] && process.argv[1].endsWith('test-cloud-sql.mjs')) {
   ok('الخطة المعتمدة ما تتغير قواعدها (الإيقاف مسموح)', /IMMUTABLE/.test(await tryErr(() => commit(uO, [{ coll: 'commPlans', id: 'p1', data: { id: 'p1', name: 'خطة', approvedAt: '2026-12-01', rules: [{ type: 'pct', rate: 5 }] } }]))) && !(await tryErr(() => commit(uO, [{ coll: 'commPlans', id: 'p1', data: { id: 'p1', name: 'خطة', approvedAt: '2026-12-01', rules: [{ type: 'pct', rate: 1 }], status: 'stopped', to: '2026-12-31' } }]))));
   await commit(uO, [{ coll: 'commPays', id: 'cp1', data: { id: 'cp1', emp: 'e1', amount: 50, status: 'paid' } }]);
   ok('سجل صرف العمولة ما ينحذف', /IMMUTABLE/.test(await tryErr(() => commit(uO, [{ coll: 'commPays', id: 'cp1', data: { id: 'cp1', emp: 'e1', amount: 50, status: 'paid', _deleted: true } }]))));
+  // فصل الرواتب
+  await commit(uO, [{ coll: 'employees', id: 'e1', data: { id: 'e1', name: 'بائع', branch: B1, salary: 5000, housing: 1250, iban: 'SA00TEST' } }]);
+  const emp1 = (await as(c, uO, "select data from records where coll = 'employees' and id = 'e1'")).rows[0].data, pay1 = (await as(c, uO, "select data from records where coll = 'empPay' and id = 'e1'")).rows[0];
+  ok('الراتب ينتقل تلقائياً من ملف الموظف لسجل محمي', emp1.salary === undefined && emp1.iban === undefined && pay1 && pay1.data.salary === 5000 && pay1.data.iban === 'SA00TEST', JSON.stringify({ emp1, pay: pay1 && pay1.data }));
+  ok('البائع يشوف ملف الموظف بدون راتب، وما يقرأ سجل الرواتب', (await sees('employees')) === 'e1' && (await sees('empPay')) === '');
+  ok('البائع ما يقدر يكتب راتب', /row-level security|FORBIDDEN/.test(await tryErr(() => commit(uS, [{ coll: 'empPay', id: 'e1', data: { id: 'e1', salary: 99999 } }]))) && /FORBIDDEN|row-level/.test(await tryErr(() => commit(uS, [{ coll: 'employees', id: 'e9', data: { id: 'e9', name: 'x', branch: B1, salary: 1 } }]))));
+  await commit(uO, [{ coll: 'targets', id: 't1', data: { id: 't1', metric: 'sales', value: 1000 } }]);
+  await commit(uO, [{ coll: 'targets', id: 't3', data: { id: 't3', scope: 'emp', emp: 'e1', value: 500 } }, { coll: 'targets', id: 't4', data: { id: 't4', scope: 'emp', emp: 'e2', value: 700 } }]);
+  ok('الأهداف: البائع يقرأ هدفه وأهداف الفريق فقط (مو أهداف زملائه) وما يكتبها', (await sees('targets')) === 't1,t3' && /row-level security/.test(await tryErr(() => commit(uS, [{ coll: 'targets', id: 't2', data: { id: 't2' } }]))));
   ok('إيقاف الحساب يمنع الوصول', await (async () => { await as(c, uO, 'select admin_set_active($1,false)', [seller.id]); return /NOT_MEMBER/.test(await tryErr(() => commit(uS, [{ coll: 'customers', id: 'c1', data: { id: 'c1' } }]))); })());
   ok('لا حذف للسجلات', /permission denied/.test(await tryErr(() => as(c, uO, `delete from records where id='d1'`))));
   await c.end(); await c2.end();

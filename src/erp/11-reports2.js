@@ -185,6 +185,8 @@ R('d-alerts', 'لوحة المدير العام', 'تنبيهات الإدارة
   for (const s of S.shifts.filter(s => s.status === 'open' && (Date.now() - new Date(s.openAt)) / 36e5 > 14)) add('مهم', 'وردية مفتوحة طويلاً', s.no + ' — ' + userName(s.cashierId), branchName(s.branch));
   for (const d of docsOf('trf', d => d.status === 'sent' && daysBetween(d.date, t) > 3)) add('متابعة', 'تحويل لم يُستلم', d.no, branchName(d.branch) + ' ← ' + branchName(d.toBranch));
   for (const s of S.shifts.filter(s => s.status === 'closed' && Math.abs(s.diff || 0) > 50 && daysBetween(s.closeAt.slice(0, 10), t) <= 30)) add('مهم', 'فرق نقدية وردية', s.no + ' — ' + userName(s.cashierId), money(s.diff));
+  for (const c of (S.commCycles || []).filter(c => c.status === 'draft')) add('متابعة', 'دورة عمولات بانتظار الاعتماد', c.no + ' (' + c.from + ' ← ' + c.to + ')', money(c.total));
+  if (typeof goalAlerts === 'function') try { for (const x of goalAlerts()) add('متابعة', 'الأهداف', x, ''); } catch (e) { console.warn(e); }
   const bk = S.settings.lastBackup; if (!bk || daysBetween(bk.slice(0, 10), t) >= 1) add('عاجل', 'النسخة الاحتياطية', 'لم تؤخذ نسخة اليوم', bk ? bk.slice(0, 10) : 'أبداً');
   const c = checkBalanced(); if (!c.tbOk || !c.bsOk) add('عاجل', 'المحاسبة', 'ميزان المراجعة غير متوازن', '');
   const ord = { عاجل: 0, مهم: 1, متابعة: 2 }; rows.sort(by(r => ord[r.lvl]));

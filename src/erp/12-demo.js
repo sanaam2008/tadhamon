@@ -133,6 +133,10 @@ async function loadDemo() {
   const cp = { id: uid(), key: uid(), ver: 1, no: nextNo('CMP', 4), name: 'خطة عمولة المبيعات (تجريبي)', status: 'active', from: D(90), earnOn: 'sale', combine: 'sum', rules: [{ type: 'dept', def: 1, rates: { 'قطع سجاد': 3, 'لباد وبراويز': 2, 'الإنجيلة الصناعية': 1.5 } }, { type: 'tiers', tiers: '0:0, 20000:0.5' }], createdBy: smU.name, createdAt: new Date().toISOString(), approvedBy: owner.name, approvedAt: new Date().toISOString() };
   S.commPlans.push(cp);
   for (const e of [emps[2], emps[4]]) Object.assign(e, { commPlan: cp.key, commFrom: D(90), salesTarget: 25000, section: 'موكيت سادة' });
+  { const m0 = today().slice(0, 8) + '01', m1 = addDays(addMonths(m0, 1), -1), by0 = { createdBy: smU.name, createdAt: new Date().toISOString(), itemId: '', split: 'sales', note: 'تجريبي' };
+    S.targets.push({ id: uid(), no: nextNo('TGT', 4), name: 'هدف الشهر — بائع المعرض (تجريبي)', period: 'month', from: m0, to: m1, scope: 'emp', emp: emps[2].id, branch: '', dept: '', metric: 'sales', value: 25000, bonus: 300, ...by0 },
+      { id: uid(), no: nextNo('TGT', 4), name: 'هدف فرع الطائف (تجريبي)', period: 'month', from: m0, to: m1, scope: 'branch', emp: '', branch: TF, dept: '', metric: 'sales', value: 60000, bonus: 0, ...by0 },
+      { id: uid(), no: nextNo('TGT', 4), name: 'هدف قسم قطع السجاد (تجريبي)', period: 'quarter', from: m0, to: addDays(addMonths(m0, 3), -1), scope: 'dept', emp: '', branch: '', dept: 'قطع سجاد', metric: 'sales', value: 30000, bonus: 0, ...by0 }); }
   const pm = monthOf(D(32));
   for (let n = 1; n <= 20; n++) { const dt = D(n + 2); for (const e of emps) S.attendance.push({ id: uid(), empId: e.id, date: dt, status: (n === 3 && e === emps[1]) || (n === 9 && e === emps[4]) ? 'absent' : n % 6 === 0 && e === emps[3] ? 'late' : 'present', lateMin: n % 6 === 0 && e === emps[3] ? 25 : 0 }); }
   addLoan({ id: uid(), empId: emps[0].id, kind: 'سلفة', amount: 3000, installments: 3, startMonth: pm, method: 'cash', date: D(40) });

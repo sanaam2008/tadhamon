@@ -1,3 +1,12 @@
+/** مؤشر الأهداف الجارية للبطاقات (محقق / الكل) */
+function goalKpi() {
+  if (typeof visibleTargets !== 'function') return [];
+  try {
+    const t0 = today(), rows = goalRows(visibleTargets().filter(t => t.from <= t0 && t.to >= t0)); if (!rows.length) return [];
+    const ok = rows.filter(r => /محقق|تجاوز/.test(r.st)).length;
+    return [dkpi('الأهداف الجارية المحققة', ok + ' / ' + rows.length, { cls: ok ? 'ok' : '', href: '#/comm?t=goals', s: 'متوسط الإنجاز ' + pct(sum(rows, r => Math.min(100, r.a.pct)) / rows.length) })];
+  } catch (e) { console.warn(e); return []; }
+}
 /* ===================== المرحلة 6: لوحة التحكم حسب الدور ===================== */
 /** الأقسام الظاهرة لكل دور */
 function dashProfile(role) {
@@ -45,14 +54,14 @@ function roleCard(u, B, R0) {
     case 'sales_manager': {
       const m0 = t.slice(0, 8) + '01', scope = new Set(commScope().map(e => e.id)), st = sellerStats(m0, t, B).filter(r => scope.has(r.emp)).sort(by(r => r.after, true));
       const tg = r2(sum(st, 'target')), sales = r2(sum(st, 'after')), drafts = (S.commCycles || []).filter(c => c.status === 'draft').length;
-      return card('فريق المبيعات هذا الشهر', [dkpi('صافي مبيعات الفريق', money(sales), { href: '#/comm' }), dkpi('تحقيق الهدف', tg ? pct(sales / tg * 100) : '—', { cls: tg && sales >= tg ? 'ok' : '' }), dkpi('الأفضل', st[0] ? st[0].name : '—', { s: st[0] ? money(st[0].after) : '' }), dkpi('العمولات التقديرية', money(sum(st, 'est'))), dkpi('دورات تنتظر الاعتماد', drafts, { cls: drafts ? 'warn' : 'ok', href: '#/comm?t=cycles' })]);
+      return card('فريق المبيعات هذا الشهر', [dkpi('صافي مبيعات الفريق', money(sales), { href: '#/comm' }), dkpi('تحقيق الهدف', tg ? pct(sales / tg * 100) : '—', { cls: tg && sales >= tg ? 'ok' : '' }), dkpi('الأفضل', st[0] ? st[0].name : '—', { s: st[0] ? money(st[0].after) : '' }), dkpi('العمولات التقديرية', money(sum(st, 'est'))), dkpi('دورات تنتظر الاعتماد', drafts, { cls: drafts ? 'warn' : 'ok', href: '#/comm?t=cycles' }), ...goalKpi()]);
     }
     case 'seller': case 'cashier': {
       const mine = (f, to) => docsOf('inv', d => live(d) && d.date >= f && d.date <= to && (d.seller === u.id || d.by === u.name));
       const td = mine(t, t), mo = mine(t.slice(0, 8) + '01', t), quotes = docsOf('quote', d => live(d) && (d.seller === u.id || d.by === u.name) && !S.docs.some(x => x.type === 'so' && x.srcId === d.id)).length;
       const myRes = resSoon.filter(r => r.res.by === u.name);
       const myE = u.role === 'seller' && typeof myEmp === 'function' ? myEmp() : null, myComm = myE ? (sellerStats(t.slice(0, 8) + '01', t).find(r => r.emp === myE.id) || { est: 0, target: 0, ach: 0 }) : null;
-      return card('مبيعاتي', [dkpi('اليوم', money(sum(td, d => docTotals(d).total)), { s: td.length + ' فاتورة' }), dkpi('هذا الشهر', money(sum(mo, d => docTotals(d).total)), { s: mo.length + ' فاتورة' }), dkpi('عروض أسعار مفتوحة', quotes, { href: '#/list/quote' }), dkpi('حجوزاتي تنتهي قريباً', myRes.length, { cls: myRes.length ? 'warn' : '', href: '#/reports?r=i-res-roll' }), ...(myComm ? [dkpi('عمولتي التقديرية هذا الشهر', money(myComm.est), { cls: 'ok', href: '#/comm?t=mine', s: myComm.target ? 'الهدف ' + pct(myComm.ach) : '' })] : [])], links([['#/pos', '🛒 نقطة البيع'], ['#/doc/quote/new', 'عرض سعر جديد'], ['#/rolls', 'الرولات المتاحة'], ['#/leads', 'العملاء المحتملون']]));
+      return card('مبيعاتي', [dkpi('اليوم', money(sum(td, d => docTotals(d).total)), { s: td.length + ' فاتورة' }), dkpi('هذا الشهر', money(sum(mo, d => docTotals(d).total)), { s: mo.length + ' فاتورة' }), dkpi('عروض أسعار مفتوحة', quotes, { href: '#/list/quote' }), dkpi('حجوزاتي تنتهي قريباً', myRes.length, { cls: myRes.length ? 'warn' : '', href: '#/reports?r=i-res-roll' }), ...(myComm ? [dkpi('عمولتي التقديرية هذا الشهر', money(myComm.est), { cls: 'ok', href: '#/comm?t=mine', s: myComm.target ? 'الهدف ' + pct(myComm.ach) : '' }), ...goalKpi()] : [])], links([['#/pos', '🛒 نقطة البيع'], ['#/doc/quote/new', 'عرض سعر جديد'], ['#/rolls', 'الرولات المتاحة'], ['#/leads', 'العملاء المحتملون']]));
     }
     case 'storekeeper': {
       const inT = docsOf('trf', d => d.status === 'sent' && inB2(d.toBranch)), outT = docsOf('trf', d => d.status === 'sent' && inB2(d.branch));

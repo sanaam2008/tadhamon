@@ -277,3 +277,5 @@ td.bad{color:#b91c1c;font-weight:700}
 .a0{background:#2e9b51!important}.a1{background:#8cbf3f!important}.a2{background:#d39b16!important}.a3{background:#c0392b!important}
 .lg.small i{display:inline-block;width:10px;height:10px;border-radius:2px;margin:0 8px 0 3px;vertical-align:middle}
 .role-card .kpis.mini{grid-template-columns:repeat(auto-fit,minmax(140px,1fr))}
+/* شريط إنجاز الأهداف */
+.pbar{display:inline-block;width:70px;height:8px;border-radius:4px;background:#e8ece9;vertical-align:middle;overflow:hidden}.pbar i{display:block;height:100%;background:#c0392b}.pbar.mid i{background:#d68910}.pbar.ok i{background:#07740b}

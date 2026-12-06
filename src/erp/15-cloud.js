@@ -4,8 +4,13 @@
    • الحفظ ذرّي على السيرفر مع فحص الرولات والمخزون ومنع تكرار الترقيم
    • التحديث اللحظي بين الفروع (Realtime) + العمل بدون اتصال ثم الرفع تلقائياً
    ===================================================================== */
-const CLOUD_COLLS = ['branches', 'users', 'accounts', 'items', 'rolls', 'customers', 'suppliers', 'employees', 'docs', 'journals', 'moves', 'assets', 'budgets', 'attendance', 'leaves', 'loans', 'overtime', 'payruns', 'projects', 'leads', 'installs', 'shifts', 'requests', 'commPlans', 'commCycles', 'commLines', 'commPays', 'commAdj', 'counts', 'promos', 'priceLists', 'priceHist', 'priceBatches', 'log'];
+const CLOUD_COLLS = ['branches', 'users', 'accounts', 'items', 'rolls', 'customers', 'suppliers', 'employees', 'docs', 'journals', 'moves', 'assets', 'budgets', 'attendance', 'leaves', 'loans', 'overtime', 'payruns', 'projects', 'leads', 'installs', 'shifts', 'requests', 'commPlans', 'commCycles', 'commLines', 'commPays', 'commAdj', 'targets', 'counts', 'promos', 'priceLists', 'priceHist', 'priceBatches', 'log'];
 const CLOUD_DEL = '__deleted__';
+/* الرواتب في سجل مستقل (empPay) لا يقرؤه إلا المالك والمدير العام والمحاسب والموارد البشرية */
+const EMP_PRIV = ['salary', 'housing', 'transport', 'otherAllow', 'iban', 'bank', 'idNo', 'gosiNo'];
+const canPayData = () => ['owner', 'gm', 'accountant', 'hr'].includes((me() || {}).role);
+const empPub = e => { const o = { ...e }; for (const f of EMP_PRIV) delete o[f]; return o; };
+const empPriv = e => { const o = { id: e.id, emp: e.id }; for (const f of EMP_PRIV) if (e[f] !== undefined && e[f] !== '') o[f] = e[f]; return o; };
 const cloudEmail = u => String(u || '').trim().toLowerCase() + '@tadhamon1st.app';
 const idOf = (coll, r) => coll === 'accounts' ? r.code : r.id;
 function cloudConfig() {
@@ -42,7 +47,8 @@ const Cloud = {
   *rows(st = S) {
     yield { coll: 'meta', id: 'settings', data: st.settings };
     yield { coll: 'meta', id: 'seq', data: st.seq };
-    for (const c of CLOUD_COLLS) for (const r of st[c] || []) { if (!idOf(c, r)) r.id = uid(); yield { coll: c, id: idOf(c, r), data: r }; }
+    for (const c of CLOUD_COLLS) for (const r of st[c] || []) { if (!idOf(c, r)) r.id = uid(); yield { coll: c, id: idOf(c, r), data: c === 'employees' ? empPub(r) : r }; }
+    if (canPayData()) for (const e of st.employees || []) yield { coll: 'empPay', id: e.id, data: empPriv(e) };
   },
   place(st, coll, id, data) {
     if (coll === 'meta') {
@@ -50,14 +56,19 @@ const Cloud = {
       else if (id === 'seq') for (const [k, v] of Object.entries(data || {})) st.seq[k] = Math.max(st.seq[k] || 0, num(v));
       return;
     }
+    if (coll === 'empPay') { if (!canPayData()) return; const e = (st.employees || []).find(x => x.id === id); if (e && data && !data._deleted) { for (const f of EMP_PRIV) delete e[f]; for (const f of EMP_PRIV) if (data[f] !== undefined) e[f] = data[f]; } return; }
     const arr = st[coll]; if (!Array.isArray(arr)) return;
     const i = arr.findIndex(x => idOf(coll, x) === id);
+    if (coll === 'employees' && data && !canPayData()) data = empPub(data);   // حماية إضافية: من لا يملك صلاحية الرواتب لا يحفظها محلياً
+    if (coll === 'employees' && i >= 0 && data && !data._deleted && canPayData()) { data = { ...data }; for (const f of EMP_PRIV) if (data[f] === undefined && arr[i][f] !== undefined) data[f] = arr[i][f]; }
     if (data && data._deleted) { if (i >= 0) arr.splice(i, 1); return; }
     if (i >= 0) arr[i] = data; else arr.push(data);
     if (data && data.no && /^(docs|journals|requests)$/.test(coll)) { const m = String(data.no).match(/^(.*)-(\d+)$/); if (m) st.seq[m[1]] = Math.max(st.seq[m[1]] || 0, +m[2]); }
   },
   localJson(coll, id) {
     if (coll === 'meta') return JSON.stringify(id === 'settings' ? S.settings : S.seq);
+    if (coll === 'empPay') { const e = S.employees.find(x => x.id === id); return e && canPayData() ? JSON.stringify(empPriv(e)) : undefined; }
+    if (coll === 'employees') { const e = S.employees.find(x => x.id === id); return e ? JSON.stringify(empPub(e)) : undefined; }
     const r = (S[coll] || []).find(x => idOf(coll, x) === id); return r ? JSON.stringify(r) : undefined;
   },
   diff() {
@@ -89,9 +100,10 @@ const Cloud = {
     for (const r of byColl.meta || []) { this.place(st, 'meta', r.id, r.data); this.synced.set(this.key('meta', r.id), JSON.stringify(r.id === 'settings' ? st.settings : st.seq)); }
     for (const c of CLOUD_COLLS) for (const r of byColl[c] || []) {
       if (r.data && r.data._deleted) { this.synced.set(this.key(c, r.id), CLOUD_DEL); continue; }
-      st[c].push(r.data); this.synced.set(this.key(c, r.id), JSON.stringify(r.data));
+      st[c].push(c === 'employees' ? empPub(r.data) : r.data); this.synced.set(this.key(c, r.id), JSON.stringify(c === 'employees' ? empPub(r.data) : r.data));
       if (r.data.no && /^(docs|journals|requests)$/.test(c)) { const m = String(r.data.no).match(/^(.*)-(\d+)$/); if (m) st.seq[m[1]] = Math.max(st.seq[m[1]] || 0, +m[2]); }
     }
+    for (const r of byColl.empPay || []) { if (r.data && r.data._deleted) { this.synced.set(this.key('empPay', r.id), CLOUD_DEL); continue; } this.place(st, 'empPay', r.id, r.data); this.synced.set(this.key('empPay', r.id), JSON.stringify(r.data)); }
     for (const c of ['journals', 'moves', 'log']) st[c].sort(by(x => x.at || ''));
     st.accounts.sort(by(a => a.code));
     return { st, count: rows.length };
@@ -134,8 +146,9 @@ const Cloud = {
     for (const r of chunk) {
       const prev = this.synced.get(this.key(r.coll, r.id));
       if (r.coll === 'meta') { if (prev) { if (r.id === 'settings') S.settings = JSON.parse(prev); else S.seq = JSON.parse(prev); } continue; }
+      if (r.coll === 'empPay') { if (prev && prev !== CLOUD_DEL) this.place(S, 'empPay', r.id, JSON.parse(prev)); continue; }
       const arr = S[r.coll], i = arr.findIndex(x => idOf(r.coll, x) === r.id);
-      if (prev && prev !== CLOUD_DEL) { const obj = JSON.parse(prev); if (i >= 0) arr[i] = obj; else arr.push(obj); }
+      if (prev && prev !== CLOUD_DEL) { const obj = JSON.parse(prev); if (r.coll === 'employees' && i >= 0) for (const f of EMP_PRIV) if (arr[i][f] !== undefined) obj[f] = arr[i][f]; if (i >= 0) arr[i] = obj; else arr.push(obj); }
       else if (i >= 0) arr.splice(i, 1);
     }
     saveSoon();
@@ -150,6 +163,7 @@ const Cloud = {
   },
   onRemote(row) {
     if (!row || !row.coll) return;
+    if (row.coll === 'empPay' && !canPayData()) return;
     const k = this.key(row.coll, row.id), json = row.data && row.data._deleted ? CLOUD_DEL : JSON.stringify(row.data);
     const local = this.localJson(row.coll, row.id), base = this.synced.get(k);
     if (local !== undefined && local !== base && local !== json) { this.synced.set(k, json); return; } // تعديل محلي لم يُرفع بعد: يفوز المحلي
@@ -184,7 +198,7 @@ const Cloud = {
       const { st } = await this.pull();
       S = st; seedBase();
       if (cache && Array.isArray(cache._dirty) && cache._dirty.length) {   // عمليات تمت بدون اتصال
-        for (const k of cache._dirty) { const i = k.indexOf('|'), coll = k.slice(0, i), id = k.slice(i + 1); if (coll === 'meta') continue; const r = (cache[coll] || []).find(x => idOf(coll, x) === id); if (r) this.place(S, coll, id, r); }
+        for (const k of cache._dirty) { const i = k.indexOf('|'), coll = k.slice(0, i), id = k.slice(i + 1); if (coll === 'meta') continue; if (coll === 'empPay') { const ce = (cache.employees || []).find(x => x.id === id); if (ce) this.place(S, 'empPay', id, empPriv(ce)); continue; } const r = (cache[coll] || []).find(x => idOf(coll, x) === id); if (r) this.place(S, coll, id, r); }
       }
       const { data: who, error } = await this.sb.rpc('whoami');
       if (error) throw error;

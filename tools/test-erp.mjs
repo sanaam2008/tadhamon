@@ -671,12 +671,81 @@ ok('الصرف اختياري: نقدي + مع الراتب (المسيّر) + �
 ok('حساب العمولات المستحقة في الميزان = أرصدة البائعين (قبل وبعد المسيّر)', cm.ledgerOk1 && cm.ledgerOk2 && cm.ledgerOk3 && cm.dueRep === 17, JSON.stringify(cm));
 ok('نسخة خطة جديدة ما تغيّر العمولات التاريخية', cm.supersede && cm.histSame, JSON.stringify(cm));
 ok('تقارير العمولات الثمانية تشتغل', ['m-sales', 'm-stmt', 'm-bonus', 'm-target', 'm-due', 'm-paid', 'm-cost', 'm-adj'].every(id => cm['r_' + id] > 0), JSON.stringify(cm));
+// ===== العمولات (ب) و(ج): أنواع العمولة الجديدة + الأهداف + مكافآت الدورة =====
+const cb = await page.evaluate(() => {
+  const P = d => { d.id = uid(); d.status = 'draft'; S.docs.push(d); postDoc(d); return d; };
+  const D = n => addDays(today(), -n), out = {};
+  const br = S.branches.find(b => b.code !== 'WH').id, sup = S.suppliers[0].id;
+  const A = S.items.find(i => i.code === '06-901-100100'), B = S.items.find(i => i.code === '09-901-100100');
+  const N = { id: uid(), code: '06-902-100100', name: 'صنف جديد', dept: 'قطع سجاد', unit: 'قطعة', price: 230, cost: 0 }, St = { id: uid(), code: '06-903-100100', name: 'صنف راكد', dept: 'قطع سجاد', unit: 'قطعة', price: 115, cost: 0, createdAt: D(200) + 'T08:00:00.000Z' };
+  S.items.push(N, St);
+  P({ type: 'grn', date: D(3), branch: br, partner: sup, lines: [{ itemId: N.id, qty: 5, price: 100 }, { itemId: St.id, qty: 5, price: 50 }] });
+  const cuNew = { id: uid(), no: nextNo('C', 4), name: 'عميل جديد للعمولات', terms: 30, limit: 100000, active: true }, cuOld = { id: uid(), no: nextNo('C', 4), name: 'عميل منقطع', terms: 30, limit: 100000, active: true };
+  S.customers.push(cuNew, cuOld);
+  const fake = { id: uid(), type: 'inv', no: 'OLD-1', date: D(400), branch: br, partner: cuOld.id, status: 'posted', lines: [] }; S.docs.push(fake);
+  const E3 = { id: uid(), no: nextNo('E', 4), name: 'بائع العمولة 3', job: 'بائع', branch: br, salary: 4000, active: true, hireDate: D(300), salesTarget: 5000 }; S.employees.push(E3);
+  const U3 = { id: uid(), name: 'مستخدم بائع 3', role: 'seller', branches: [br], empId: E3.id, active: true }; S.users.push(U3);
+  const Q = P({ type: 'quote', date: D(4), branch: br, partner: cuNew.id, seller: U3.id, lines: [{ itemId: A.id, qty: 1, price: 1150, disc: 0 }] });
+  const X1 = P({ type: 'inv', date: D(2), branch: br, partner: cuNew.id, seller: U3.id, srcId: Q.id, method: 'cash', lines: [{ itemId: A.id, qty: 1, price: 1150, disc: 0 }, { itemId: B.id, qty: 1, price: 575, disc: 0 }] });
+  const X2 = P({ type: 'inv', date: D(1), branch: br, partner: cuNew.id, seller: U3.id, method: 'cash', lines: [{ itemId: N.id, qty: 1, price: 230, disc: 0 }, { itemId: St.id, qty: 1, price: 115, disc: 0 }] });
+  const X3 = P({ type: 'inv', date: D(1), branch: br, partner: cuOld.id, seller: U3.id, method: 'cash', lines: [{ itemId: A.id, qty: 1, price: 1150, disc: 0 }] });
+  const ctx = commCtx(), ra = (d, ru) => invRuleAmounts(d, { rules: [ru] }, invRows(d, today(), ctx), ctx)[0].amount;
+  const md = D(2).slice(5);
+  out.inv = {
+    newCust: [ra(X1, { type: 'newCust', rate: 1, amount: 20 }), ra(X2, { type: 'newCust', rate: 1, amount: 20 })],
+    repeat: [ra(X2, { type: 'repeatCust', months: 12, rate: 1 }), ra(X1, { type: 'repeatCust', months: 12, rate: 1 })],
+    recovered: [ra(X3, { type: 'recovered', months: 12, rate: 2, amount: 10 }), ra(X2, { type: 'recovered', months: 12, rate: 2, amount: 10 })],
+    cross: [ra(X1, { type: 'cross', minDepts: 2, rate: 1 }), ra(X2, { type: 'cross', minDepts: 2, rate: 1 })],
+    upsell: [ra(X1, { type: 'upsell', rate: 10 }), ra(X3, { type: 'upsell', rate: 10 })],
+    points: ra(X1, { type: 'points', per: 100, val: 2 }),
+    season: [ra(X1, { type: 'season', from: md, to: md, rate: 1 }), ra(X2, { type: 'season', from: md, to: md, rate: 1 })],
+    newItem: ra(X2, { type: 'newItem', days: 15, rate: 2 }),
+    stale: ra(X2, { type: 'stale', days: 30, rate: 5 })
+  };
+  out.kinds = [custKind(X1, ctx), custKind(X2, ctx), custKind(X3, ctx)].join();
+  // الأهداف
+  const T = o => { const t = { id: uid(), no: nextNo('TGT', 4), name: 'اختبار', period: 'day', from: D(2), to: D(1), scope: 'emp', emp: E3.id, branch: '', dept: '', itemId: '', metric: 'sales', value: 2000, bonus: 0, split: 'sales', ...o }; S.targets.push(t); return t; };
+  const tg1 = T({ bonus: 100 }), tgD = T({ dept: 'لباد وبراويز', value: 400 }), tgQ = T({ metric: 'qty', value: 10 });
+  out.ach = [targetAch(tg1, today()).ach, targetAch(tgD, today()).ach, targetAch(tgQ, today()).ach, tgtState(tgQ, targetAch(tgQ, today()))];
+  out.tFor = targetFor({ id: 'x', salesTarget: 3100 }, '2026-01-01', '2026-01-15');
+  const tm = { id: uid(), period: 'month', from: '2026-01-01', to: '2026-01-31', scope: 'emp', emp: E3.id, metric: 'sales', value: 3100 }; S.targets.push(tm);
+  out.tFor2 = targetFor(E3, '2026-01-01', '2026-01-15'); S.targets = S.targets.filter(t => t !== tm);
+  out.ends = [periodEndsIn('perfM', '2026-01-15', '2026-03-10').map(x => x.join('>')).join(), periodEndsIn('perfW', '2026-12-01', '2026-12-07').map(x => x.join('>')).join(), periodEndsIn('perfY', '2025-06-01', '2026-02-01').length];
+  out.gen1 = genMonthGoals(); out.gen2 = genMonthGoals(); out.genE3 = S.targets.some(t => t.emp === E3.id && t.period === 'month' && t.value === 5000);
+  // مكافآت الدورة: خطة فيها الفريق وأفضل بائع والنمو + مكافأة الهدف (مرة وحدة)
+  const PC = { id: uid(), key: uid(), ver: 1, no: nextNo('CMP', 4), name: 'خطة الحوافز', status: 'draft', from: D(10), earnOn: 'sale', combine: 'sum', rules: [{ type: 'pct', rate: 1 }, { type: 'team', target: 1, rate: 1, split: 'equal' }, { type: 'best', amount: 50, min: 100, scope: 'all' }, { type: 'growth', minPct: 10, rate: 5 }] };
+  S.commPlans.push(PC); approvePlan(PC); Object.assign(E3, { commPlan: PC.key, commFrom: D(10) });
+  const tc = { id: uid(), no: 'TST', period: 'week', from: D(2), to: D(1), status: 'draft' };
+  const run = () => { const ls = computeCommCycle(tc).filter(l => l.emp === E3.id); const k = r => r2(sum(ls.filter(l => l.rule === r), 'amount')); return { pct: k('pct'), team: k('team'), best: k('best'), growth: k('growth'), tgt: k('target') }; };
+  const r1 = run(), r1b = run(); out.cyc = r1; out.recalc = JSON.stringify(r1) === JSON.stringify(r1b);
+  out.teamExp = r2(branchSalesNet(br, D(2), D(1)) * 0.01);
+  for (const l of S.commLines.filter(l => l.cycleId === tc.id)) l.status = 'approved';
+  const tc2 = { ...tc, id: uid() }; out.tgtAgain = r2(sum(computeCommCycle(tc2).filter(l => l.rule === 'target'), 'amount'));
+  out.locked = tgtLocked(tg1); try { saveGoal({ name: 'x', period: 'day', from: D(2), scope: 'emp', emp: E3.id, value: 1, metric: 'sales' }, tg1); out.lockEdit = 'سُمح'; } catch (e) { out.lockEdit = 'مُنع'; }
+  S.commLines = S.commLines.filter(l => l.cycleId !== tc.id && l.cycleId !== tc2.id);
+  // التقارير الجديدة
+  const F0 = { from: '2000-01-01', to: today(), b: '', emp: '', item: '' };
+  for (const id of ['m-tiers', 'm-profit', 'm-items', 'm-depts', 'm-branches', 'm-newcust', 'm-returns', 'm-disc', 'm-collect', 'm-compare', 'm-rank', 'm-shared', 'm-goals', 'm-points']) { try { out['r_' + id] = REPORTS.find(r => r.id === id).run(F0).rows.length; } catch (e) { out['r_' + id] = 'ERR ' + e.message; } }
+  const nc = REPORTS.find(r => r.id === 'm-newcust').run({ ...F0, emp: E3.id }).rows[0] || {}; out.nc = [nc.newN, nc.repN, nc.recN].join();
+  out.cnt = REPORTS.filter(r => r.cat === 'العمولات والحوافز').length;
+  S.docs = S.docs.filter(d => d !== fake);
+  commit(); return out;
+});
+const iv = cb.inv;
+ok('أنواع العمولة لكل فاتورة: عميل جديد/متكرر/مسترجع + بيع متقاطع + رفع القيمة + نقاط + موسمية + أصناف جديدة وراكدة', iv.newCust.join() === '35,0' && iv.repeat.join() === '3,0' && iv.recovered.join() === '30,0' && iv.cross.join() === '15,0' && iv.upsell.join() === '50,0' && iv.points === 30 && iv.season.join() === '15,0' && iv.newItem === 4 && iv.stale === 5 && cb.kinds === 'new,repeat,recovered', JSON.stringify(cb));
+ok('الأهداف: المحقق بالمبيعات والقسم والكمية + التناسب مع الأيام + نهايات الفترات + توليد أهداف الشهر', cb.ach.join() === '2800,500,5,لم يتحقق' && cb.tFor === 1550 && cb.tFor2 === 1500 && cb.ends[0] === '2026-01-01>2026-01-31,2026-02-01>2026-02-28' && /^2026-11-29>2026-12-05$/.test(cb.ends[1]) && cb.ends[2] === 1 && cb.gen1 > 0 && cb.gen2 === 0 && cb.genE3, JSON.stringify(cb));
+ok('مكافآت الدورة: الفريق + أفضل بائع + مكافأة الهدف مرة وحدة + لا نمو بدون فترة سابقة', cb.cyc.pct === 28 && cb.cyc.team === cb.teamExp && cb.cyc.team > 0 && cb.cyc.best === 50 && cb.cyc.growth === 0 && cb.cyc.tgt === 100 && cb.recalc && cb.tgtAgain === 0 && cb.locked && cb.lockEdit === 'مُنع', JSON.stringify(cb));
+ok('تقارير العمولات الـ22 تشتغل (14 جديدة)', cb.cnt === 22 && ['m-tiers', 'm-profit', 'm-items', 'm-depts', 'm-branches', 'm-newcust', 'm-compare', 'm-rank', 'm-goals'].every(id => cb['r_' + id] > 0) && ['m-returns', 'm-disc', 'm-collect', 'm-shared', 'm-points'].every(id => typeof cb['r_' + id] === 'number') && cb.nc === '1,1,1', JSON.stringify(cb));
 let cmErr = errors.length;
-for (const h of ['#/comm', '#/comm?t=plans', '#/comm?t=sellers', '#/comm?t=cycles', '#/comm?t=pay', '#/comm?t=mine', '#/reports?r=m-sales', '#/reports?r=m-due']) { await page.evaluate(h => { location.hash = h; }, h); await page.waitForTimeout(150); }
+for (const h of ['#/comm', '#/comm?t=plans', '#/comm?t=sellers', '#/comm?t=goals', '#/comm?t=cycles', '#/comm?t=pay', '#/comm?t=mine', '#/reports?r=m-sales', '#/reports?r=m-due', '#/reports?r=m-goals', '#/reports?r=m-newcust', '#/reports?r=m-depts', '#/reports?r=m-rank']) { await page.evaluate(h => { location.hash = h; }, h); await page.waitForTimeout(150); }
 await page.evaluate(() => { location.hash = '#/comm?t=cycles'; }); await page.waitForTimeout(150); await page.click('#cm-v tr.click'); await page.waitForSelector('.modal'); await page.screenshot({ path: path.join(OUT, 'erp-comm-cycle.png') }); await page.click('.modal .x');
 await page.evaluate(() => { location.hash = '#/comm?t=plans'; }); await page.waitForTimeout(150); await page.click('#cm-v tr.click'); await page.waitForSelector('.modal'); await page.click('.modal .x');
+await page.evaluate(() => { location.hash = '#/comm?t=goals'; }); await page.waitForTimeout(150); await page.screenshot({ path: path.join(OUT, 'erp-comm-goals.png') }); await page.click('#cm-v tr.click'); await page.waitForSelector('.modal'); await page.click('.modal .x');
+await page.click('#tg-new'); await page.waitForSelector('.modal [name=value]'); await page.fill('.modal [name=name]', 'هدف من الواجهة'); await page.fill('.modal [name=value]', '9000'); await page.selectOption('.modal [name=emp]', { index: 1 }); await page.click('.modal-f .btn.primary'); await page.waitForTimeout(250);
+const uiGoal = await page.evaluate(() => !!S.targets.find(t => t.name === 'هدف من الواجهة' && t.value === 9000 && t.to === periodEnd('month', t.from)));
+ok('إضافة هدف من شاشة الأهداف', uiGoal);
 await page.evaluate(() => { location.hash = '#/comm'; }); await page.waitForTimeout(150); await page.screenshot({ path: path.join(OUT, 'erp-comm-dash.png'), fullPage: true });
-ok('شاشات العمولات (6 تبويبات + نافذة الدورة والخطة) بدون أخطاء', errors.length === cmErr, errors.slice(cmErr).join(' | '));
+ok('شاشات العمولات (7 تبويبات + نافذة الدورة والخطة والهدف) بدون أخطاء', errors.length === cmErr, errors.slice(cmErr).join(' | '));
 await bal('بعد العمولات');
 // لقطات الكمبيوتر
 for (const [h, n] of [['#/home', 'erp-home'], ['#/reports?r=d-gm&from=2000-01-01', 'erp-gm'], ['#/list/inv', 'erp-invoices'], ['#/forms', 'erp-forms'], ['#/leads', 'erp-leads']]) { await page.evaluate(h => { location.hash = h; }, h); await page.waitForTimeout(250); await page.screenshot({ path: path.join(OUT, n + '.png') }); }
@@ -689,7 +758,7 @@ await mp.goto(URL0); await mp.waitForTimeout(400);
 await mp.evaluate(async st => { S = JSON.parse(st); await Store.save(S); }, state);
 await mp.reload(); await mp.waitForSelector('#l-go'); await mp.fill('#l-pin', '1234'); await mp.click('#l-go'); await mp.waitForSelector('#menu-btn');
 let overflow = [];
-for (const h of ['#/comm', '#/comm?t=cycles', '#/comm?t=sellers', '#/home', '#/journals', '#/reports?r=i-nrv', '#/rolls', '#/count', '#/reports?r=k-abc-plan', '#/reports?r=i-rolls', '#/reports?r=c-close-list', '#/list/inv', '#/pos', '#/reports?r=acc-tb', '#/forms', '#/request/' + reqIds[0], '#/settings?tab=excel', '#/leads', '#/doc/quote/new', '#/settings?tab=users', '#/labels', '#/count', '#/count/' + cinfo.id, '#/pricing?t=bulk', '#/settings?tab=links', '#/reports?r=acc-tb-dim', '#/settings?tab=itemcode', '#/pricing?t=promos', '#/pricing?t=lists', '#/pricing?t=hist', '#/pricing?t=alerts']) {
+for (const h of ['#/comm', '#/comm?t=cycles', '#/comm?t=sellers', '#/comm?t=goals', '#/reports?r=m-goals', '#/reports?r=m-depts', '#/home', '#/journals', '#/reports?r=i-nrv', '#/rolls', '#/count', '#/reports?r=k-abc-plan', '#/reports?r=i-rolls', '#/reports?r=c-close-list', '#/list/inv', '#/pos', '#/reports?r=acc-tb', '#/forms', '#/request/' + reqIds[0], '#/settings?tab=excel', '#/leads', '#/doc/quote/new', '#/settings?tab=users', '#/labels', '#/count', '#/count/' + cinfo.id, '#/pricing?t=bulk', '#/settings?tab=links', '#/reports?r=acc-tb-dim', '#/settings?tab=itemcode', '#/pricing?t=promos', '#/pricing?t=lists', '#/pricing?t=hist', '#/pricing?t=alerts']) {
   await mp.evaluate(h => { location.hash = h; }, h); await mp.waitForTimeout(200);
   const w = await mp.evaluate(() => document.documentElement.scrollWidth);
   if (w > 392) overflow.push(h + ':' + w);
