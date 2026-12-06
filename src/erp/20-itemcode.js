@@ -50,7 +50,7 @@ function autoGroupNames() {
   for (const [g, ns] of Object.entries(by)) {
     let p = ns[0].slice();
     for (const w of ns.slice(1)) { let i = 0; while (i < p.length && i < w.length && p[i] === w[i]) i++; p = p.slice(0, i); }
-    if (ns.length === 1) { const k = p.indexOf('رقم'); if (k > 0) p = p.slice(0, k); }
+    const k = p.findIndex((w, i) => i > 0 && /^(رقم|لون|مقاس|عرض)$/.test(w)); if (k > 0) p = p.slice(0, k);
     while (p.length > 1 && GN_TAIL.test(p[p.length - 1])) p.pop();
     const oi = p.lastIndexOf('('); if (oi >= 0 && !p.slice(oi).includes(')')) p = p.slice(0, oi);
     while (p.length > 1 && GN_TAIL.test(p[p.length - 1])) p.pop();

@@ -26,7 +26,7 @@ function renderShell() {
   document.body.innerHTML = `<div id="app" class="app">
     <aside id="side"><div class="side-h"><img src="${LOGO}" alt=""><div><b>التضامن الأول</b><small>${esc(S.settings.branchLine)}</small></div></div>
       <nav>${NAV.filter(n => can(n.mod)).map(n => n.items ? `<details ${location.hash.includes(n.items[0][0].split('/')[1]) ? 'open' : ''}><summary><i>${n.ic}</i>${esc(n.t)}</summary>${n.items.map(([h, t]) => `<a href="${h}">${esc(t)}</a>`).join('')}</details>` : `<a class="top" href="${n.href}"><i>${n.ic}</i>${esc(n.t)}</a>`).join('')}</nav>
-      <div class="side-f">${S.demo ? '<span class="badge warn">بيانات تجريبية</span>' : ''}</div></aside>
+      <div class="side-f">${S.demo ? '<span class="badge warn">بيانات تجريبية</span>' : ''}<small class="muted app-ver" title="تاريخ آخر تحديث للنظام — إذا كان قديماً اضغط Ctrl+Shift+R">نسخة ${typeof APP_BUILD !== 'undefined' ? esc(APP_BUILD) : '—'}</small></div></aside>
     <div class="main"><header class="topbar"><button id="menu-btn" class="btn sm" aria-label="القائمة">☰</button><h1 id="page-title"></h1><button class="btn sm gs-btn" id="gs-open" title="بحث عام (Ctrl+K)">🔍 <span>بحث</span></button>
       <div class="tb-r"><span id="cloud-st" class="cloud-st"></span><span class="who">${esc(u.name)} · ${esc(ROLES[u.role])}</span><button class="btn sm" id="logout">خروج</button></div></header>
       <main id="view"></main></div><div id="side-ov"></div></div>`;

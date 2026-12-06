@@ -321,3 +321,4 @@ td.bad{color:#b91c1c;font-weight:700}
 .scp-g span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .chip small{opacity:.65;font-size:11px}
 @media (max-width:700px){.scp-gl{grid-template-columns:1fr}}
+.side-f .app-ver{display:block;font-size:11px;opacity:.75;margin-top:4px}

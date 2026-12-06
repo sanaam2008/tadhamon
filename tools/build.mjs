@@ -49,7 +49,8 @@ function buildErp() {
       const mdir = path.join(ROOT, 'supabase/migrations');
       const sql = fs.readdirSync(mdir).filter(f => f.endsWith('.sql')).sort().map(f => rd(path.join(mdir, f))).join('\n\n');
       fs.writeFileSync(path.join(ROOT, 'releases/tadhamon-supabase-setup.sql'), sql);
-      return `const CLOUD_BUILD = ${JSON.stringify({ url: cfg.url || '', key: cfg.key || '' })};\nconst CLOUD_SQL = ${JSON.stringify(sql).replace(/</g, '\\u003c')};\n` + js;
+      const st = new Date(Date.now() + 3 * 3600e3).toISOString().slice(0, 16).replace('T', ' ');
+      return `const APP_BUILD = ${JSON.stringify(st)};\nconst CLOUD_BUILD = ${JSON.stringify({ url: cfg.url || '', key: cfg.key || '' })};\nconst CLOUD_SQL = ${JSON.stringify(sql).replace(/</g, '\\u003c')};\n` + js;
     });
   fs.writeFileSync(path.join(out, 'index.html'), html);
   cp(path.join(NM, '@supabase/supabase-js/dist/umd/supabase.js'), path.join(out, 'vendor/supabase.js'));
