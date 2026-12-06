@@ -34,6 +34,19 @@ function retLines(F) {
   }
   return out;
 }
+/* أعلى وأقل سعر بيع للوحدة — سعر البيع شامل الضريبة بعد الخصم (اللي دفعه العميل فعلاً) */
+function priceRangeAdd(m, k, unit, d) {
+  if (!(unit > 0)) return; const o = m[k] || (m[k] = { max: -Infinity, min: Infinity });
+  if (unit > o.max) { o.max = unit; o.maxAt = d.no + ' · ' + d.date; }
+  if (unit < o.min) { o.min = unit; o.minAt = d.no + ' · ' + d.date; }
+}
+const saleRange = ls => { const m = {}; for (const l of ls) if (l.qty > 0) priceRangeAdd(m, l.itemId, l.total / l.qty, l.doc); return m; };
+function withPriceRange(rows, m, keyOf = r => r.key, avgOf = r => r.qty ? r.total / r.qty : 0) {
+  for (const r of rows) { const o = m[keyOf(r)]; Object.assign(r, o ? { pmax: r2(o.max), pmaxAt: o.maxAt, pmin: r2(o.min), pminAt: o.minAt, pspread: o.min ? r2((o.max - o.min) / o.min * 100) : 0 } : { pmax: 0, pmaxAt: '', pmin: 0, pminAt: '', pspread: 0 }, { pavg: r2(avgOf(r)) }); }
+  return rows;
+}
+const PR_COLS = () => [C('pmax', 'أعلى سعر بيع للوحدة', 'money'), C('pmaxAt', 'فاتورة الأعلى'), C('pmin', 'أقل سعر بيع للوحدة', 'money'), C('pminAt', 'فاتورة الأقل'), C('pavg', 'متوسط سعر البيع', 'money'), C('pspread', 'الفرق بين الأعلى والأقل', 'pct')];
+const PR_NOTE = ' أسعار البيع للوحدة (المتر أو القطعة) شاملة الضريبة بعد الخصم.';
 const sNote = 'المبيعات من الفواتير المرحّلة (غير الملغاة) داخل الفترة؛ الصافي = الإجمالي ÷ 1.15 بعد توزيع الخصم العام.';
 
 /* ===================== المبيعات (29) ===================== */
@@ -57,8 +70,8 @@ R('s-yearly', 'المبيعات', 'المبيعات السنوية مقارنة 
   const rows = MONTHS.map((mn, i) => { const mm = String(i + 1).padStart(2, '0'); const cur = sum(a.filter(l => l.date.startsWith(y + '-' + mm)), 'total'), prev = sum(a.filter(l => l.date.startsWith(py + '-' + mm)), 'total'); return { month: mn, cur: r2(cur), prev: r2(prev), diff: r2(cur - prev), chg: prev ? r2((cur - prev) / prev * 100) : 0 }; });
   return { kpis: [{ t: 'سنة ' + y, v: money(sum(rows, 'cur')) }, { t: 'سنة ' + py, v: money(sum(rows, 'prev')) }, { t: 'التغير', v: pct(sum(rows, 'prev') ? (sum(rows, 'cur') - sum(rows, 'prev')) / sum(rows, 'prev') * 100 : 0) }], cols: [C('month', 'الشهر'), C('cur', y, 'money'), C('prev', py, 'money'), C('diff', 'الفرق', 'money'), C('chg', 'التغير %', 'pct')], rows, total: totals(rows, ['cur', 'prev', 'diff']), note: 'مقارنة إجمالي المبيعات شامل الضريبة لكل شهر مع نفس الشهر من السنة السابقة.' };
 }, { f: ['year'] });
-const salesBy = (id, t, keyFn, labelFn, colT) => R(id, 'المبيعات', t, F => { const rows = agg(saleLines(F), keyFn, labelFn, ['qty', 'total', 'net']).sort(by(r => r.total, true)); const T = sum(rows, 'total'); rows.forEach(r => r.share = T ? r2(r.total / T * 100) : 0); return { cols: [C('label', colT), C('count', 'عدد السطور', 'num'), C('qty', 'الكمية', 'num'), C('total', 'الإجمالي شامل الضريبة', 'money'), C('net', 'قبل الضريبة', 'money'), C('share', 'النسبة من المبيعات', 'pct')], rows, total: totals(rows, ['count', 'qty', 'total', 'net']), note: sNote }; });
-salesBy('s-item', 'المبيعات حسب الصنف', l => l.itemId, l => l.code + ' ' + l.name, 'الصنف');
+const salesBy = (id, t, keyFn, labelFn, colT, range) => R(id, 'المبيعات', t, F => { const ls = saleLines(F); const rows = agg(ls, keyFn, labelFn, ['qty', 'total', 'net']).sort(by(r => r.total, true)); if (range) withPriceRange(rows, saleRange(ls)); const T = sum(rows, 'total'); rows.forEach(r => r.share = T ? r2(r.total / T * 100) : 0); return { cols: [C('label', colT), C('count', 'عدد السطور', 'num'), C('qty', 'الكمية', 'num'), C('total', 'الإجمالي شامل الضريبة', 'money'), C('net', 'قبل الضريبة', 'money'), C('share', 'النسبة من المبيعات', 'pct'), ...(range ? PR_COLS() : [])], rows, total: totals(rows, ['count', 'qty', 'total', 'net']), note: sNote + (range ? PR_NOTE : '') }; });
+salesBy('s-item', 'المبيعات حسب الصنف', l => l.itemId, l => l.code + ' ' + l.name, 'الصنف', true);
 salesBy('s-dept', 'المبيعات حسب القسم', l => l.dept, l => l.dept, 'القسم');
 salesBy('s-cust', 'المبيعات حسب العميل', l => l.partner, l => (cust(l.partner) || {}).name, 'العميل');
 salesBy('s-seller', 'المبيعات حسب البائع', l => l.seller, l => userName(l.seller), 'البائع');
@@ -77,9 +90,9 @@ R('s-bands', 'المبيعات', 'تحليل الفواتير بالشرائح',
   return { kpis: [{ t: 'عدد الفواتير', v: invs.length }, { t: 'متوسط الفاتورة', v: money(invs.length ? T / invs.length : 0) }], cols: [C('band', 'الشريحة (ر.س)'), C('count', 'العدد', 'num'), C('total', 'الإجمالي', 'money'), C('avg', 'المتوسط', 'money'), C('share', 'النسبة', 'pct')], rows, total: totals(rows, ['count', 'total']), note: 'تصنيف الفواتير حسب قيمتها شاملة الضريبة.' };
 });
 R('s-margin', 'المبيعات', 'هامش الربح حسب الصنف', F => {
-  const rows = agg(saleLines(F), l => l.itemId, l => l.code + ' ' + l.name, ['qty', 'net', 'cost']).map(r => ({ ...r, profit: r2(r.net - r.cost), margin: r.net ? r2((r.net - r.cost) / r.net * 100) : 0 })).sort(by(r => r.profit, true));
+  const ls = saleLines(F), rows = withPriceRange(agg(ls, l => l.itemId, l => l.code + ' ' + l.name, ['qty', 'net', 'cost', 'total']).map(r => ({ ...r, profit: r2(r.net - r.cost), margin: r.net ? r2((r.net - r.cost) / r.net * 100) : 0 })).sort(by(r => r.profit, true)), saleRange(ls));
   const t = totals(rows, ['qty', 'net', 'cost', 'profit']);
-  return { kpis: [{ t: 'المبيعات قبل الضريبة', v: money(t.net) }, { t: 'التكلفة', v: money(t.cost) }, { t: 'الربح', v: money(t.profit) }, { t: 'الهامش', v: pct(t.net ? t.profit / t.net * 100 : 0) }], cols: [C('label', 'الصنف'), C('qty', 'الكمية', 'num'), C('net', 'المبيعات قبل الضريبة', 'money'), C('cost', 'التكلفة', 'money'), C('profit', 'الربح', 'money'), C('margin', 'الهامش', 'pct')], rows, total: t, note: 'التكلفة بالمتوسط المرجّح وقت البيع. الهامش = (الصافي − التكلفة) ÷ الصافي.' };
+  return { kpis: [{ t: 'المبيعات قبل الضريبة', v: money(t.net) }, { t: 'التكلفة', v: money(t.cost) }, { t: 'الربح', v: money(t.profit) }, { t: 'الهامش', v: pct(t.net ? t.profit / t.net * 100 : 0) }], cols: [C('label', 'الصنف'), C('qty', 'الكمية', 'num'), C('net', 'المبيعات قبل الضريبة', 'money'), C('cost', 'التكلفة', 'money'), C('profit', 'الربح', 'money'), C('margin', 'الهامش', 'pct'), ...PR_COLS()], rows, total: t, note: 'التكلفة بالمتوسط المرجّح وقت البيع. الهامش = (الصافي − التكلفة) ÷ الصافي.' + PR_NOTE };
 }, { cost: 1 });
 R('s-permeter', 'المبيعات', 'التكلفة والربح لكل متر', F => {
   const rows = agg(saleLines(F).filter(l => l.unit === 'م طولي'), l => l.itemId, l => l.code + ' ' + l.name, ['qty', 'net', 'cost']).map(r => ({ ...r, pm: r.qty ? r2(r.net / r.qty) : 0, cm: r.qty ? r2(r.cost / r.qty) : 0, prm: r.qty ? r2((r.net - r.cost) / r.qty) : 0 }));
@@ -130,7 +143,7 @@ R('s-quotes', 'المبيعات', 'عروض الأسعار ونسبة تحويل
   const conv = rows.filter(r => r.st.startsWith('تحوّل')).length;
   return { kpis: [{ t: 'عدد العروض', v: rows.length }, { t: 'المحوّلة', v: conv }, { t: 'نسبة التحويل', v: pct(rows.length ? conv / rows.length * 100 : 0) }, { t: 'قيمة العروض', v: money(sum(rows, 'total')) }], cols: [C('no', 'العرض'), C('date', 'التاريخ'), C('c', 'العميل'), C('total', 'القيمة', 'money'), C('valid', 'صالح حتى'), C('st', 'الحالة')], rows, total: totals(rows, ['total']), note: 'نسبة التحويل = العروض التي تحولت لأوامر بيع ÷ إجمالي العروض.' };
 });
-R('s-top', 'المبيعات', 'أعلى 20 صنف مبيعاً', F => { const rows = agg(saleLines(F), l => l.itemId, l => l.code + ' ' + l.name, ['qty', 'total']).sort(by(r => r.total, true)).slice(0, 20).map((r, i) => ({ ...r, rank: i + 1 })); return { cols: [C('rank', '#', 'num'), C('label', 'الصنف'), C('qty', 'الكمية', 'num'), C('total', 'المبيعات', 'money')], rows, total: totals(rows, ['qty', 'total']), note: 'ترتيب بالإجمالي شامل الضريبة.' }; });
+R('s-top', 'المبيعات', 'أعلى 20 صنف مبيعاً', F => { const ls = saleLines(F), rows = withPriceRange(agg(ls, l => l.itemId, l => l.code + ' ' + l.name, ['qty', 'total']).sort(by(r => r.total, true)).slice(0, 20).map((r, i) => ({ ...r, rank: i + 1 })), saleRange(ls)); return { cols: [C('rank', '#', 'num'), C('label', 'الصنف'), C('qty', 'الكمية', 'num'), C('total', 'المبيعات', 'money'), ...PR_COLS()], rows, total: totals(rows, ['qty', 'total']), note: 'ترتيب بالإجمالي شامل الضريبة.' + PR_NOTE }; });
 R('s-hour', 'المبيعات', 'المبيعات حسب الساعة', F => { const rows = agg(saleLines(F), l => l.hour, l => l.hour + ':00', ['total']).sort(by(r => r.key)); return { cols: [C('label', 'الساعة'), C('count', 'السطور', 'num'), C('total', 'المبيعات', 'money')], rows, total: totals(rows, ['total']), note: 'حسب وقت إنشاء الفاتورة — يفيد في توزيع الورديات.' }; });
 R('s-dn', 'المبيعات', 'سندات التسليم', F => { const rows = docsOf('dn', d => inP(d.date, F) && inB(d.branch, F)).map(d => ({ no: d.no, date: d.date, c: partnerName(d), so: (doc((d.lines[0] || {}).src && d.lines[0].src.id) || {}).no, qty: sum(d.lines, l => num(l.qty)), st: STATUS[d.status], inv: d.lines.every((l, i) => consumed(d.id, i, ['inv']) >= num(l.qty)) ? 'مفوتر' : 'غير مفوتر' })); return { cols: [C('no', 'السند'), C('date', 'التاريخ'), C('c', 'العميل'), C('so', 'أمر البيع'), C('qty', 'الكمية', 'num'), C('inv', 'الفوترة'), C('st', 'الحالة')], rows, total: totals(rows, ['qty']), note: 'سندات التسليم وحالة فوترتها.' }; });
 R('s-credit', 'المبيعات', 'المبيعات الآجلة والمتبقي', F => { const rows = docsOf('inv', d => live(d) && inP(d.date, F) && inB(d.branch, F)).map(d => ({ no: d.no, date: d.date, c: partnerName(d), total: docTotals(d).total, paid: invPaid(d), due: invDue(d) })).filter(r => r.due > 0.004); return { cols: [C('no', 'الفاتورة'), C('date', 'التاريخ'), C('c', 'العميل'), C('total', 'الإجمالي', 'money'), C('paid', 'المدفوع', 'money'), C('due', 'المتبقي', 'money')], rows, total: totals(rows, ['total', 'paid', 'due']), note: 'الفواتير الآجلة أو المدفوعة جزئياً.' }; });

@@ -812,7 +812,7 @@ await page.type('#f-s', 'INV', { delay: 40 }); await page.waitForTimeout(600);
 const live2 = await page.evaluate(() => ({ h: location.hash, focus: document.activeElement.id, v: $('#f-s').value }));
 ok('سجل المستندات: بحث حي بدون فقد المؤشر', live2.h.includes('s=INV') && live2.focus === 'f-s' && live2.v === 'INV', JSON.stringify(live2));
 // اقتراحات الصنف داخل الفاتورة من أول حرف + Enter يختار
-await page.evaluate(() => { location.hash = '#/doc/inv/new'; }); await page.waitForSelector('#add-line'); if (!(await page.$('.l-code'))) await page.click('#add-line'); await page.waitForSelector('.l-code');
+await page.evaluate(() => { location.hash = '#/doc/inv/new'; }); await page.waitForSelector('#add-line'); await page.waitForTimeout(300); const mo = await page.evaluate(() => { const m = $('.modal-ov'); return m ? m.innerText.slice(0, 200) : ''; }); if (mo) console.log('MODAL:', mo); if (!(await page.$('.l-code'))) await page.click('#add-line'); await page.waitForSelector('.l-code');
 await page.click('.l-code'); await page.keyboard.type('بيج', { delay: 40 }); await page.waitForSelector('.sg-box .sg-it', { timeout: 3000 }).catch(() => {});
 const sg = await page.evaluate(() => ({ n: $$('.sg-box .sg-it').length, first: ($('.sg-box .sg-it') || {}).innerText || '', all: $('.sg-box').innerText }));
 await page.keyboard.press('Enter'); await page.waitForTimeout(300);
@@ -827,6 +827,14 @@ const gs2 = await page.evaluate(() => $('#gs-r').innerText.includes('ميزان'
 await page.keyboard.press('Escape');
 ok('البحث العام (Ctrl+K): يلقى الصنف بالرقم بدون شرطات، والتقارير بالاسم', gs.txt && gs.groups.includes('الأصناف') && gs2 && !(await page.$('#gs-ov')), JSON.stringify(gs));
 await page.evaluate(() => { S.items = S.items.filter(i => !String(i.id).startsWith('se-')); location.hash = '#/home'; }); await page.waitForTimeout(200);
+// ---------- أعلى وأقل سعر بيع ----------
+const prr = await page.evaluate(() => { const F = { from: '2000-01-01', to: '2099-12-31', b: '' }, out = {};
+  for (const id of ['s-item', 's-margin', 's-top', 'm-items']) { const r = REPORTS.find(x => x.id === id).run(F); const ks = r.cols.map(c => c.k); const rs = r.rows.filter(x => x.pmax > 0);
+    out[id] = { cols: ['pmax', 'pmin', 'pavg', 'pmaxAt', 'pminAt', 'pspread'].every(k => ks.includes(k)), n: rs.length, ok: rs.every(x => x.pmax + 0.01 >= x.pavg && x.pavg + 0.01 >= x.pmin && /^[A-Z]+-\d+ · \d{4}-/.test(x.pmaxAt)) }; }
+  // مثال محسوب يدوياً: أعلى/أقل سعر لصنف من سطور الفواتير مباشرة
+  const ls = saleLines(F), it0 = ls.find(l => l.qty > 0); const us = ls.filter(l => l.itemId === it0.itemId && l.qty > 0).map(l => l.total / l.qty);
+  const row = REPORTS.find(x => x.id === 's-item').run(F).rows.find(r => r.key === it0.itemId); out.manual = Math.abs(row.pmax - r2(Math.max(...us))) < 0.011 && Math.abs(row.pmin - r2(Math.min(...us))) < 0.011; return out; });
+ok('أعلى/أقل سعر بيع (شامل الضريبة) في 4 تقارير مبيعات حسب الصنف مع رقم الفاتورة', Object.values(prr).every(x => x === true || (x.cols && x.ok)) && prr['s-item'].n > 0 && prr.manual, JSON.stringify(prr));
 ok('تقرير أصناف التصفية', mx.rep && mx.rep.sq === 1 && mx.rep.n === 1, JSON.stringify(mx.rep));
 let cmErr = errors.length;
 for (const h of ['#/reports?r=i-sizes', '#/pricing?t=clear', '#/reports?r=q-clearance', '#/comm', '#/comm?t=plans', '#/comm?t=sellers', '#/comm?t=goals', '#/comm?t=cycles', '#/comm?t=pay', '#/comm?t=mine', '#/reports?r=m-sales', '#/reports?r=m-due', '#/reports?r=m-goals', '#/reports?r=m-newcust', '#/reports?r=m-depts', '#/reports?r=m-rank']) { await page.evaluate(h => { location.hash = h; }, h); await page.waitForTimeout(150); }

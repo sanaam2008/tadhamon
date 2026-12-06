@@ -913,14 +913,17 @@ R('m-profit', 'العمولات والحوافز', 'ربحية البائعين 
   return { cols: [C('name', 'البائع'), C('after', 'صافي المبيعات', 'money'), C('cost', 'تكلفة البضاعة', 'money'), C('profit', 'مجمل الربح', 'money'), C('margin', 'الهامش', 'pct'), C('comm', 'العمولات المعتمدة', 'money'), C('net2', 'الربح بعد العمولة', 'money')], rows, total: totals(rows, ['after', 'cost', 'profit', 'comm', 'net2']), note: 'الربح على فواتير الفترة (قبل المرتجعات) والعمولات حسب الدورات المعتمدة المنتهية في الفترة.' };
 }, { cost: true, f: ['emp'] });
 R('m-items', 'العمولات والحوافز', 'مبيعات البائع حسب الصنف', F => {
-  const ctx = commCtx(), m = {};
-  for (const { d, e, share, to } of sellerInvs(F)) for (const r of invRows(d, to, ctx)) {
+  const ctx = commCtx(), m = {}, pr = {};
+  for (const { d, e, share, to } of sellerInvs(F)) {
+    const t = docTotals(d), kt = t.sub ? t.total / t.sub : 0;
+    for (const l of d.lines || []) if (num(l.qty) > 0 && (!F.item || l.itemId === F.item)) priceRangeAdd(pr, e.id + '|' + l.itemId, lineTotal(l) * kt / num(l.qty), d);
+    for (const r of invRows(d, to, ctx)) {
     if (F.item && r.itemId !== F.item) continue;
     const it = item(r.itemId) || {}, k = e.id + '|' + r.itemId, o = m[k] || (m[k] = { e: e.name, code: it.code || '', name: it.name || '—', dept: r.dept, qty: 0, net: 0, inv: 0 });
-    o.qty += r.qty * share; o.net += r.net * share; o.inv += share;
-  }
-  const rows = Object.values(m).map(o => ({ ...o, qty: r3(o.qty), net: r2(o.net), inv: r2(o.inv) })).sort(by(o => o.e + String(1e12 - o.net).padStart(14, '0')));
-  return { cols: [C('e', 'البائع'), C('code', 'رقم الصنف'), C('name', 'الصنف'), C('dept', 'القسم'), C('inv', 'الفواتير', 'num'), C('qty', 'الكمية', 'num'), C('net', 'الصافي بدون ضريبة', 'money')], rows, total: totals(rows, ['qty', 'net']), note: 'بعد مرتجعات الفواتير نفسها حتى نهاية الفترة.' };
+    o.qty += r.qty * share; o.net += r.net * share; o.inv += share; o.k = k;
+  } }
+  const rows = withPriceRange(Object.values(m).map(o => ({ ...o, qty: r3(o.qty), net: r2(o.net), inv: r2(o.inv) })).sort(by(o => o.e + String(1e12 - o.net).padStart(14, '0'))), pr, o => o.k, o => o.qty ? o.net * (1 + vatRate()) / o.qty : 0);
+  return { cols: [C('e', 'البائع'), C('code', 'رقم الصنف'), C('name', 'الصنف'), C('dept', 'القسم'), C('inv', 'الفواتير', 'num'), C('qty', 'الكمية', 'num'), C('net', 'الصافي بدون ضريبة', 'money'), ...PR_COLS()], rows, total: totals(rows, ['qty', 'net']), note: 'بعد مرتجعات الفواتير نفسها حتى نهاية الفترة.' + PR_NOTE };
 }, { f: ['emp', 'item'] });
 R('m-depts', 'العمولات والحوافز', 'مبيعات البائعين حسب القسم', F => {
   const ctx = commCtx(), m = {}, ds = new Set();
