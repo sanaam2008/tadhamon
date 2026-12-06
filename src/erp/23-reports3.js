@@ -294,7 +294,7 @@ RU('p-billsdue', 'المشتريات', 'المدفوعات المستحقة لل
 /* ---------- الرقابة والتدقيق ---------- */
 R('k-audit', 'الجرد والرقابة', 'سجل التدقيق على المخزون والأسعار', F => {
   const re = /صنف|سعر|رول|جرد|تسوية|تحويل|حجز|موقع|تكلفة|مخصص|قفل|باركود|ملصق/;
-  const rows = S.log.filter(l => re.test(l.action) && inP(l.at.slice(0, 10), F) && (!F.user || l.user === F.user) && (!F.text || (l.action + ' ' + l.detail).includes(F.text))).slice().reverse().slice(0, 2000).map(l => ({ at: l.at.slice(0, 16).replace('T', ' '), user: l.user, action: l.action, detail: l.detail }));
+  const rows = S.log.filter(l => re.test(l.action) && inP(l.at.slice(0, 10), F) && (!F.user || l.user === F.user) && (!F.text || smartMatch(l.action + ' ' + l.detail, F.text))).slice().reverse().slice(0, 2000).map(l => ({ at: l.at.slice(0, 16).replace('T', ' '), user: l.user, action: l.action, detail: l.detail }));
   return { kpis: [{ t: 'عمليات', v: rows.length }], cols: [C('at', 'الوقت'), C('user', 'المستخدم'), C('action', 'العملية'), C('detail', 'التفاصيل (قبل ← بعد)')], rows, note: 'من سجل النشاط: إضافة وتعديل الأصناف والأسعار والرولات والجرد والتسويات والتحويلات والحجوزات.' };
 }, { f: ['user', 'text'], ft: 'بحث (رقم صنف، رول…)' });
 R('k-adj-over', 'الجرد والرقابة', 'التسويات فوق حد الصلاحية', F => {

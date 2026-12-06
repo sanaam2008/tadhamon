@@ -32,6 +32,15 @@ const sum = (arr, f) => arr.reduce((s, x) => s + (Number(f == null ? x : typeof 
 const groupBy = (arr, f) => arr.reduce((m, x) => { const k = f(x); (m[k] = m[k] || []).push(x); return m; }, {});
 const by = (f, desc) => (a, b) => { const x = f(a), y = f(b); return (x > y ? 1 : x < y ? -1 : 0) * (desc ? -1 : 1); };
 const debounce = (fn, ms) => { let t; return (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); }; };
+/** بحث حي: يفلتر من أول حرف وأنت تكتب، ويرجّع المؤشر لنفس الخانة ونفس الموضع بعد إعادة رسم الصفحة */
+function liveInput(el, fn, ms = 250) {
+  const sel = el.id ? '#' + el.id : el.dataset.f ? `[data-f="${el.dataset.f}"]` : '';
+  el.oninput = debounce(() => {
+    const pos = el.selectionStart; fn(el.value);
+    const n = sel && document.querySelector(sel);
+    if (n && n !== document.activeElement) { n.focus(); try { n.setSelectionRange(pos, pos); } catch { /* حقل رقمي */ } }
+  }, ms);
+}
 
 /* ---------- التفقيط ---------- */
 function tafqeet(amount) {

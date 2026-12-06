@@ -186,7 +186,7 @@ function editDoc(type, W) {
     $$('#lines tr[data-i]').forEach(tr => {
       const i = +tr.dataset.i, l = W.lines[i];
       $('.l-code', tr).onchange = e => {
-        const v = e.target.value.trim(); const sc = parseScan(v); const it = (sc && sc.item && sc.kind !== 'loc' ? sc.item : null) || S.items.find(x => x.name === v) || S.items.find(x => x.name.includes(v));
+        const v = e.target.value.trim(); const sc = parseScan(v); const it = (sc && sc.item && sc.kind !== 'loc' ? sc.item : null) || S.items.find(x => x.name === v) || searchItems(v, { list: S.items.filter(x => x.active !== false), limit: 1 })[0];
         if (!it) { toast('صنف غير موجود', 'err'); return; }
         l.itemId = it.id; l.price = buy ? (it.lastCost || it.cost || 0) : type === 'ob' ? it.cost : it.price; l.cost = type === 'ob' ? (it.cost || 0) : l.cost; l.rollId = '';
         if (sc && sc.kind === 'piece') l.qty = sc.qty;

@@ -144,7 +144,7 @@ function itemFilter(f, br) {
   const sm = stockMap(br || undefined);
   return S.items.filter(it => it.active !== false && it.unit !== 'خدمة' || f.services).filter(it => {
     if (!inScope({ depts: f.depts, codes: f.codes, widths: f.widths, sizes: f.sizes, groups: f.groups, models: f.models, suppliers: f.supplier ? [f.supplier] : null, origins: f.origin ? [f.origin] : null, colors: f.color, units: f.unit ? [f.unit] : null }, it)) return false;
-    if (f.q && !(it.name + ' ' + it.code + ' ' + (it.barcode || '')).includes(f.q)) return false;
+    if (f.q && !itemMatches(it, f.q)) return false;
     const p = num(it.price), c = num(it.cost), mg = marginOf(p, c), q = sm[it.id] || 0;
     if (f.pmin !== '' && f.pmin != null && p < num(f.pmin)) return false; if (f.pmax !== '' && f.pmax != null && p > num(f.pmax)) return false;
     if (f.cmin !== '' && f.cmin != null && c < num(f.cmin)) return false; if (f.cmax !== '' && f.cmax != null && c > num(f.cmax)) return false;
@@ -166,7 +166,7 @@ function filterForm(f, cost) {
     ${distinct(i => i.group).length ? `<div class="pf-row"><b>المجموعة</b>${chips('groups', distinct(i => i.group), g => g + (groupName(g) ? ' ' + groupName(g) : ''))}</div>` : ''}
     ${distinct(i => i.model).length ? `<div class="pf-row"><b>الموديل</b>${chips('models', distinct(i => i.model))}</div>` : ''}
     <div class="form-grid">
-      ${fld('رقم الصنف (مثال: 1001-1050, 2003, 06-123*)', `<input data-f="codes" dir="ltr" value="${esc(f.codes || '')}">`)}${fld('بحث بالاسم/الباركود', `<input data-f="q" value="${esc(f.q || '')}">`)}
+      ${fld('رقم الصنف (مثال: 1001-1050, 2003, 06-123*)', `<input data-f="codes" dir="ltr" value="${esc(f.codes || '')}">`)}${fld('بحث ذكي (اسم، رقم، لون، مقاس، مجموعة)', `<input data-f="q" value="${esc(f.q || '')}">`)}
       ${fld('المورد', `<select data-f="supplier">${opt('', 'الكل', f.supplier)}${S.suppliers.map(s => opt(s.id, s.name, f.supplier)).join('')}</select>`)}${fld('المنشأ', `<select data-f="origin">${opt('', 'الكل', f.origin)}${distinct(i => i.origin).map(o => opt(o, o, f.origin)).join('')}</select>`)}
       ${fld('اللون يحتوي', `<input data-f="color" value="${esc(f.color || '')}">`)}${fld('الوحدة', `<select data-f="unit">${opt('', 'الكل', f.unit)}${UNITS.map(u => opt(u, u, f.unit)).join('')}</select>`)}
       ${fld('السعر من', `<input data-f="pmin" type="number" value="${esc(f.pmin ?? '')}">`)}${fld('السعر إلى', `<input data-f="pmax" type="number" value="${esc(f.pmax ?? '')}">`)}
@@ -177,7 +177,7 @@ function filterForm(f, cost) {
 }
 function bindFilter(root, f, redraw) {
   $$('[data-ck]', root).forEach(b => b.onclick = () => { const a = f[b.dataset.ck] || (f[b.dataset.ck] = []), v = b.dataset.cv, i = a.indexOf(v); if (i >= 0) a.splice(i, 1); else a.push(v); redraw(); });
-  $$('[data-f]', root).forEach(el => el.onchange = () => { f[el.dataset.f] = el.value.trim(); redraw(); });
+  $$('[data-f]', root).forEach(el => { const set = () => { f[el.dataset.f] = el.value.trim(); redraw(); }; if (el.tagName === 'INPUT') liveInput(el, set, 350); else el.onchange = set; });
 }
 /* ---------- الصفحة ---------- */
 const PTABS = [['bulk', 'تعديل الأسعار الجماعي'], ['promos', 'العروض والتخفيضات'], ['lists', 'قوائم الأسعار'], ['hist', 'سجل الأسعار'], ['batches', 'دفعات التعديل'], ['alerts', 'تنبيهات التسعير'], ['clear', 'التصفية'], ['rules', 'الإعدادات']];
@@ -336,12 +336,12 @@ function pLists(box) {
 function listEditor(l) {
   const ed = $('#pl-ed'), cost = canCost(); let q = '';
   const draw = () => {
-    const xs = S.items.filter(i => i.active !== false && (!q || (i.code + ' ' + i.name + ' ' + i.dept).includes(q)));
+    const xs = searchItems(q, { list: S.items.filter(i => i.active !== false) });
     ed.innerHTML = `<div class="card"><h3>القائمة: ${esc(l.name)}</h3><div class="form-grid">${fld('الاسم', `<input id="le-n" value="${esc(l.name)}">`)}${fld('الطريقة', `<select id="le-k">${opt('pct', 'نسبة من سعر القطاعي', l.kind)}${opt('fixed', 'أسعار محددة', l.kind)}</select>`)}${fld('النسبة %', `<input id="le-p" type="number" step="0.1" value="${esc(l.pct ?? 0)}">`)}${fld('التقريب', `<select id="le-r">${opt('', 'حسب الإعداد العام', l.round)}${Object.entries(ROUNDS).map(([k, t]) => opt(k, t, l.round)).join('')}</select>`)}${fld('الحالة', `<label class="chk"><input type="checkbox" id="le-a" ${l.active !== false ? 'checked' : ''}> فعّالة</label>`, 'chk')}</div>
       <div class="toolbar"><input id="le-q" placeholder="بحث" value="${esc(q)}" style="max-width:240px"><button class="btn sm" id="le-x">⬇ Excel</button><label class="btn sm">⬆ رفع أسعار القائمة<input type="file" id="le-u" accept=".xlsx,.xls" hidden></label><button class="btn primary sm" id="le-s">حفظ</button><button class="btn sm danger" id="le-d">حذف القائمة</button></div>
       <p class="muted small">اترك «سعر خاص» فاضي ليُحسب من النسبة. الأسعار شاملة الضريبة.</p>
       <div class="tbl-wrap"><table class="tbl"><thead><tr><th>الرقم</th><th>الصنف</th><th>القطاعي</th>${cost ? '<th>التكلفة</th>' : ''}<th>المحسوب</th><th>سعر خاص</th>${cost ? '<th>الهامش</th>' : ''}</tr></thead><tbody>${xs.map(i => { const lp = listPriceOf(l, i); return `<tr><td>${esc(i.code)}</td><td>${esc(i.name)}</td><td class="n">${fmt(i.price)}</td>${cost ? `<td class="n">${fmt(i.cost)}</td>` : ''}<td class="n">${fmt(l.kind === 'pct' ? roundPrice(num(i.price) * (1 + num(l.pct) / 100), l.round || S.settings.priceRound) : num(i.price))}</td><td><input class="le-v" data-id="${i.id}" type="number" step="0.01" value="${esc((l.prices || {})[i.id] ?? '')}" style="width:92px"></td>${cost ? `<td class="n ${marginOf(lp, i.cost) < minMargin() ? 'bad' : ''}">${fmt(marginOf(lp, i.cost), 1)}%</td>` : ''}</tr>`; }).join('')}</tbody></table></div></div>`;
-    $('#le-q').onchange = e => { q = e.target.value.trim(); draw(); };
+    liveInput($('#le-q'), v => { q = v.trim(); draw(); });
     $$('.le-v', ed).forEach(el => el.onchange = () => { l.prices = l.prices || {}; const old = listPriceOf(l, item(el.dataset.id)); if (el.value === '') delete l.prices[el.dataset.id]; else l.prices[el.dataset.id] = r2(num(el.value)); priceHistAdd(item(el.dataset.id), old, listPriceOf(l, item(el.dataset.id)), 'تعديل قائمة', { list: l.name }); });
     $('#le-s').onclick = () => { l.name = $('#le-n').value.trim() || l.name; l.kind = $('#le-k').value; l.pct = num($('#le-p').value); l.round = $('#le-r').value; l.active = $('#le-a').checked; logAct('تعديل قائمة أسعار', l.name); commit(); toast('حُفظت القائمة'); ROUTES.pricing(); listEditor(l); };
     $('#le-d').onclick = async () => { if (S.customers.some(c => c.priceList === l.id)) return toast('القائمة مربوطة بعملاء — فك الربط أولاً', 'err'); if (!(await confirmBox('حذف القائمة ' + l.name + '؟'))) return; S.priceLists = S.priceLists.filter(x => x !== l); logAct('حذف قائمة أسعار', l.name); commit(); ROUTES.pricing(); };
@@ -357,11 +357,11 @@ function histRows(F = {}) {
 }
 function pHist(box) {
   const cost = canCost(); let q = CUR.q.get('q') || '';
-  const rows = histRows({ from: CUR.q.get('from') || '', to: CUR.q.get('to') || '' }).filter(r => !q || (r.code + ' ' + r.name + ' ' + r.batch).includes(q));
+  const rows = histRows({ from: CUR.q.get('from') || '', to: CUR.q.get('to') || '' }).filter(r => !q || smartMatch(r.code + ' ' + r.name + ' ' + r.batch, q));
   const cols = [C('date', 'التاريخ'), C('code', 'الرقم'), C('name', 'الصنف'), C('list', 'القائمة'), C('old', 'قبل', 'money'), C('new', 'بعد', 'money'), C('d', 'الفرق', 'money'), C('dp', 'الفرق %', 'pct'), ...(cost ? [C('cost', 'التكلفة وقتها', 'money'), C('m0', 'الهامش قبل', 'pct'), C('m1', 'الهامش بعد', 'pct')] : []), C('by', 'بواسطة'), C('batch', 'الدفعة'), C('reason', 'السبب')];
   box.innerHTML = `<div class="toolbar"><input id="ph-q" placeholder="بحث بالصنف أو رقم الدفعة" value="${esc(q)}" style="max-width:260px"><input type="date" id="ph-f" value="${esc(CUR.q.get('from') || '')}" style="max-width:160px"><input type="date" id="ph-t" value="${esc(CUR.q.get('to') || '')}" style="max-width:160px"><button class="btn" id="ph-o">طباعة / تصدير</button></div><div class="card">${table(cols, rows, { empty: 'لا توجد تغييرات أسعار مسجلة' })}</div>`;
   const upd = () => go(`#/pricing?t=hist&q=${encodeURIComponent($('#ph-q').value)}&from=${$('#ph-f').value}&to=${$('#ph-t').value}`);
-  $('#ph-q').onchange = upd; $('#ph-f').onchange = upd; $('#ph-t').onchange = upd;
+  liveInput($('#ph-q'), () => goQuiet(`#/pricing?t=hist&q=${encodeURIComponent($('#ph-q').value)}&from=${$('#ph-f').value}&to=${$('#ph-t').value}`)); $('#ph-f').onchange = upd; $('#ph-t').onchange = upd;
   $('#ph-o').onclick = () => showOutput('سجل الأسعار', paper('سجل تغييرات الأسعار', table(cols, rows), { kind: 'تقرير التسعير' }), { fileName: 'سجل-الأسعار' });
 }
 /* ===== 5) دفعات التعديل ===== */

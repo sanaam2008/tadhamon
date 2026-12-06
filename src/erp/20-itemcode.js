@@ -289,7 +289,7 @@ function pieceSize(it) {
 const pieceSizeT = it => { const p = pieceSize(it); return p ? szT(p.size) : ''; };
 R('i-sizes', 'المخزون', 'تدقيق مقاسات قطع السجاد (الرقم مقابل الاسم)', F => {
   const ST = ['الاسم مختلف عن الرقم', 'من الاسم', 'بدون مقاس في الاسم', 'خطأ كتابة في الاسم (مصحّح)', 'مطابق'];
-  const rows = S.items.filter(i => i.unit !== 'م طولي' && (i.dept === 'قطع سجاد' || (i.unit === 'قطعة' && pieceSize(i)))).filter(i => !F.text || (i.code + ' ' + i.name).includes(F.text)).map(i => {
+  const rows = S.items.filter(i => i.unit !== 'م طولي' && (i.dept === 'قطع سجاد' || (i.unit === 'قطعة' && pieceSize(i)))).filter(i => itemMatches(i, F.text)).map(i => {
     const p = pieceSize(i) || { size: '', name: '', status: 'بدون مقاس' };
     return { code: i.code, name: i.name, size: p.size ? szT(p.size) : '—', area: p.size ? r3(p.size.split('×').reduce((a, b) => a * b / 100, 1) / 100) : '', raw: p.name ? szT(p.name) : '—', st: p.status, qty: isStock(i) ? stockQty(i.id, F.b) : '', o: ST.indexOf(p.status) < 0 ? -1 : ST.indexOf(p.status) };
   }).filter(r => F.opt === 'all' || !F.opt ? true : F.opt === 'bad' ? r.o <= 2 : r.o === 3).sort(by(r => r.o + r.code));

@@ -31,11 +31,11 @@ function editModal(title, fields, obj, { onSave, wide, pre = '', onOpen } = {}) 
     }, { label: 'إلغاء', value: null }], onOpen
   });
 }
-function listPage({ title, mod, rows, cols, onNew, onRow, extra = '', newLabel = '+ جديد', exportName }) {
+function listPage({ title, mod, rows, cols, onNew, onRow, extra = '', newLabel = '+ جديد', exportName, search }) {
   guard(mod); setTitle(title);
-  view().innerHTML = `<div class="toolbar">${onNew ? `<button class="btn primary" id="lp-new">${esc(newLabel)}</button>` : ''}<input type="search" id="lp-s" placeholder="بحث"><button class="btn" id="lp-out">طباعة / تصدير</button>${extra}</div><div class="card" id="lp-t"></div>`;
-  const draw = () => { const q = $('#lp-s').value.trim(); const rs = q ? rows.filter(r => JSON.stringify(r).includes(q)) : rows; $('#lp-t').innerHTML = table(cols, rs, { onRow: !!onRow }); if (onRow) bindRows($('#lp-t'), rs, onRow); };
-  $('#lp-s').oninput = debounce(draw, 200); draw();
+  view().innerHTML = `<div class="toolbar">${onNew ? `<button class="btn primary" id="lp-new">${esc(newLabel)}</button>` : ''}<input type="search" id="lp-s" placeholder="بحث ذكي — من أول حرف، الكلمات بأي ترتيب"><button class="btn" id="lp-out">طباعة / تصدير</button>${extra}</div><div class="card" id="lp-t"></div>`;
+  const draw = () => { const q = $('#lp-s').value.trim(); const txt = r => cols.filter(c => c.f !== 'html').map(c => c.v ? c.v(r) : r[c.k]).join(' '); const rs = !q ? rows : search ? search(q, rows) : smartFilter(rows, q, txt); $('#lp-s').dataset.n = rs.length; $('#lp-t').innerHTML = table(cols, rs, { onRow: !!onRow }); if (onRow) bindRows($('#lp-t'), rs, onRow); };
+  $('#lp-s').oninput = debounce(draw, 150); draw();
   if (onNew) $('#lp-new').onclick = onNew;
   $('#lp-out').onclick = () => showOutput(title, paper(title, table(cols.filter(c => c.f !== 'html'), rows)), { fileName: exportName || title });
 }
@@ -242,7 +242,7 @@ async function installModal(i, refId) {
 route('items', () => {
   const cost = canCost(), stock = stockMap();
   listPage({
-    title: 'الأصناف', mod: 'inventory', rows: S.items,
+    title: 'الأصناف', mod: 'inventory', rows: S.items, search: (q, rows) => searchItems(q, { list: rows }),
     cols: [{ k: 'code', t: 'رقم الصنف' }, { k: 'name', t: 'الاسم' }, { k: 'dept', t: 'القسم' }, { k: 'color', t: 'اللون' }, { k: 'origin', t: 'المنشأ' }, { k: 's', t: 'المورد', v: i => (supp(i.supplierId) || {}).name || '' }, { k: 'width', t: 'العرض', f: 'num' }, { k: 'size', t: 'المقاس', v: i => szT(i.size) }, { k: 'unit', t: 'الوحدة' }, { k: 'price', t: 'سعر البيع', f: 'money' }, ...(cost ? [{ k: 'cost', t: 'التكلفة', f: 'money' }] : []), { k: 'q', t: 'الرصيد', f: 'num', v: i => stock[i.id] || 0 }, { k: 'minQty', t: 'الحد الأدنى', f: 'num' }, { k: 'w', t: 'بالموقع', v: i => i.web ? '✔' : '' }, { k: 'bc', t: 'الباركود', v: i => itemBarcode(i) }, { k: 'pc', t: 'البطاقة', f: 'html', v: i => i.priceChangedAt && (!i.labelPrintedAt || i.labelPrintedAt < i.priceChangedAt) ? badge('تحتاج طباعة', 'warn') : '' }],
     onNew: () => itemModal(), onRow: i => itemModal(i),
     extra: `<button class="btn" id="exp-web">تصدير أصناف الموقع</button><button class="btn" id="it-price">🏷 بطاقات السعر</button><button class="btn" id="it-lbl">ملصقات الباركود</button><button class="btn" id="it-disp">بطاقات العرض (QR)</button>`

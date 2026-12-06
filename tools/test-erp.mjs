@@ -786,6 +786,47 @@ const rc = await page.evaluate(() => ['01-571-12|موكيت ساده صيني ج
 ok('ترميز الرولات: القسم-المجموعة-اللون (رقم/اسم لون، والإنجيلة سماكة-لون) والعرض من الاسم', rc === '01-571/م طولي/12/// | 03-140/م طولي//رمادي غامق / رمادي فاتح// | 03-406/م طولي//أزرق / كريمي// | 05-010/م طولي//أخضر/30/ | 04-213/م طولي//أزرق// | 09-001/م طولي////1 | 09-001/م طولي//// | x', rc);
 const rc2 = await page.evaluate(() => [['01-424-022250', 'موكيت توبشير ماهير 8640 رقم 22250', 'م طولي'], ['06-071-4890-2500125', 'قبله 2500*125', 'م طولي'], ['06-071-4890-1252500', 'قبله 2500*125', 'قطعة'], ['06-123-200300NAV', 'سجاد 200*300', 'قطعة']].map(([code, name, unit]) => { const o = { code, name, unit }; applyItemCode(o); return [o.size || '', o.colorNo || '', o.unit].join('/'); }).join(' | '));
 ok('رقم لون من 6 خانات في رول ما ينقرأ مقاس، و7 خانات تنقسم صح (2500125 = 125×2500)', rc2 === '/022250/م طولي | 125×2500//م طولي | 125×2500//قطعة | 200×300//قطعة', rc2);
+
+// ---------- محرك البحث ----------
+const se = await page.evaluate(() => {
+  const base = S.items[0], mk = (code, name, x = {}) => { const it = { ...base, id: 'se-' + code, code, name, barcode: '', ean: '', color: '', groupName: '', dept: 'موكيت سجاد', supplierId: '', origin: '', model: '', group: '', ...x }; S.items.push(it); return it; };
+  mk('03-127-BEIGE', 'موكيت سجاد تركي'); mk('03-127-GREY', 'موكيت سجاد تركي'); mk('06-123-200300', 'قطعة سجادة كلاسيك', { unit: 'قطعة', dept: 'قطع سجاد' });
+  mk('01-571-12', 'موكيت سادة أسود فاخر'); mk('05-010-30-GREEN', 'الإنجيلة الصناعية 30 مل');
+  const f = q => searchItems(q, { list: S.items.filter(i => String(i.id).startsWith('se-')) }).map(i => i.code).join(',');
+  const r = { beige: f('beige'), arColor: f('بيج'), noDash: f('03127'), arDigits: f('٠٣-١٢٧'), hamza: f('اسود'), taMarbuta: f('سجاده كلاسيك'), anyOrder: f('تركي 03-127 grey'), size: f('300x200'), sizeM: f('2*3'), syn: f('عشب'), excl: f('تركي -grey'), exact: f('03-127-GREY').split(',')[0], prefix: f('03').split(',')[0], none: f('xyzxyz') };
+  r.hl = hl('موكيت سادة أسود', 'اسود'); S.items = S.items.filter(i => !String(i.id).startsWith('se-') || i.code === '03-127-BEIGE'); return r;
+});
+ok('البحث: يتجاهل الحروف الكبيرة والصغيرة، واللون بالعربي يلقى الإنجليزي (بيج = BEIGE)', se.beige === '03-127-BEIGE' && se.arColor === '03-127-BEIGE', JSON.stringify(se));
+ok('البحث: الرقم بدون شرطات وبالأرقام العربية (03127 و٠٣-١٢٧)', se.noDash.split(',').length === 2 && se.arDigits.split(',').length === 2, se.noDash + ' / ' + se.arDigits);
+ok('البحث: الهمزات وة/ه والكلمات بأي ترتيب', se.hamza === '01-571-12' && se.taMarbuta === '06-123-200300' && se.anyOrder === '03-127-GREY', [se.hamza, se.taMarbuta, se.anyOrder].join(' / '));
+ok('البحث: المقاس بأي صيغة (300x200 = 2*3) والمرادفات (عشب = الإنجيلة الصناعية)', se.size === '06-123-200300' && se.sizeM === '06-123-200300' && se.syn === '05-010-30-GREEN', [se.size, se.sizeM, se.syn].join(' / '));
+ok('البحث: الاستثناء بـ«-» وترتيب الرقم المطابق أولاً وتلوين المطابق', se.excl === '03-127-BEIGE' && se.exact === '03-127-GREY' && se.none === '' && se.hl.includes('<mark>أسود</mark>'), [se.excl, se.exact, se.hl].join(' / '));
+// البحث الحي في قائمة الأصناف (من أول حرف بدون Enter)
+await page.evaluate(() => { location.hash = '#/items'; }); await page.waitForSelector('#lp-s');
+await page.type('#lp-s', 'bei', { delay: 40 }); await page.waitForTimeout(450);
+const live1 = await page.evaluate(() => ({ n: $('#lp-s').dataset.n, txt: $('#lp-t').innerText.includes('03-127-BEIGE'), focus: document.activeElement.id }));
+ok('البحث الحي في الأصناف: النتيجة تظهر من أول الحروف بدون Enter', live1.txt && +live1.n >= 1 && live1.focus === 'lp-s', JSON.stringify(live1));
+// سجل المستندات: البحث يشتغل وأنت تكتب والمؤشر يبقى في الخانة
+await page.evaluate(() => { location.hash = '#/list/inv'; }); await page.waitForSelector('#f-s');
+await page.type('#f-s', 'INV', { delay: 40 }); await page.waitForTimeout(600);
+const live2 = await page.evaluate(() => ({ h: location.hash, focus: document.activeElement.id, v: $('#f-s').value }));
+ok('سجل المستندات: بحث حي بدون فقد المؤشر', live2.h.includes('s=INV') && live2.focus === 'f-s' && live2.v === 'INV', JSON.stringify(live2));
+// اقتراحات الصنف داخل الفاتورة من أول حرف + Enter يختار
+await page.evaluate(() => { location.hash = '#/doc/inv/new'; }); await page.waitForSelector('#add-line'); if (!(await page.$('.l-code'))) await page.click('#add-line'); await page.waitForSelector('.l-code');
+await page.click('.l-code'); await page.keyboard.type('بيج', { delay: 40 }); await page.waitForSelector('.sg-box .sg-it', { timeout: 3000 }).catch(() => {});
+const sg = await page.evaluate(() => ({ n: $$('.sg-box .sg-it').length, first: ($('.sg-box .sg-it') || {}).innerText || '', all: $('.sg-box').innerText }));
+await page.keyboard.press('Enter'); await page.waitForTimeout(300);
+const picked = await page.evaluate(() => ({ code: ($('.l-code') || {}).value, row: ($('#lines tr[data-i]') || {}).innerText || '', box: !!$('.sg-box') }));
+ok('الفاتورة: اقتراحات الصنف من أول حرف (بيج) وEnter يختار', sg.n >= 2 && sg.all.includes('03-127-BEIGE') && picked.code === sg.first.split('\n')[0] && picked.row.includes(sg.first.split('\n')[1]) && !picked.box, JSON.stringify({ sg, picked }));
+// البحث العام Ctrl+K
+await page.keyboard.press('Escape'); await page.evaluate(() => { location.hash = '#/home'; }); await page.waitForTimeout(200);
+await page.keyboard.press('Control+k'); await page.waitForSelector('#gs-q'); await page.keyboard.type('03127', { delay: 30 }); await page.waitForTimeout(400);
+const gs = await page.evaluate(() => ({ groups: $$('.gs-g').map(g => g.firstChild.textContent.trim()), txt: $('#gs-r').innerText.includes('03-127-BEIGE') }));
+await page.keyboard.press('Control+a'); await page.keyboard.type('ميزان', { delay: 30 }); await page.waitForTimeout(400);
+const gs2 = await page.evaluate(() => $('#gs-r').innerText.includes('ميزان'));
+await page.keyboard.press('Escape');
+ok('البحث العام (Ctrl+K): يلقى الصنف بالرقم بدون شرطات، والتقارير بالاسم', gs.txt && gs.groups.includes('الأصناف') && gs2 && !(await page.$('#gs-ov')), JSON.stringify(gs));
+await page.evaluate(() => { S.items = S.items.filter(i => !String(i.id).startsWith('se-')); location.hash = '#/home'; }); await page.waitForTimeout(200);
 ok('تقرير أصناف التصفية', mx.rep && mx.rep.sq === 1 && mx.rep.n === 1, JSON.stringify(mx.rep));
 let cmErr = errors.length;
 for (const h of ['#/reports?r=i-sizes', '#/pricing?t=clear', '#/reports?r=q-clearance', '#/comm', '#/comm?t=plans', '#/comm?t=sellers', '#/comm?t=goals', '#/comm?t=cycles', '#/comm?t=pay', '#/comm?t=mine', '#/reports?r=m-sales', '#/reports?r=m-due', '#/reports?r=m-goals', '#/reports?r=m-newcust', '#/reports?r=m-depts', '#/reports?r=m-rank']) { await page.evaluate(h => { location.hash = h; }, h); await page.waitForTimeout(150); }

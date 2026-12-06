@@ -27,10 +27,11 @@ function renderShell() {
     <aside id="side"><div class="side-h"><img src="${LOGO}" alt=""><div><b>التضامن الأول</b><small>${esc(S.settings.branchLine)}</small></div></div>
       <nav>${NAV.filter(n => can(n.mod)).map(n => n.items ? `<details ${location.hash.includes(n.items[0][0].split('/')[1]) ? 'open' : ''}><summary><i>${n.ic}</i>${esc(n.t)}</summary>${n.items.map(([h, t]) => `<a href="${h}">${esc(t)}</a>`).join('')}</details>` : `<a class="top" href="${n.href}"><i>${n.ic}</i>${esc(n.t)}</a>`).join('')}</nav>
       <div class="side-f">${S.demo ? '<span class="badge warn">بيانات تجريبية</span>' : ''}</div></aside>
-    <div class="main"><header class="topbar"><button id="menu-btn" class="btn sm" aria-label="القائمة">☰</button><h1 id="page-title"></h1>
+    <div class="main"><header class="topbar"><button id="menu-btn" class="btn sm" aria-label="القائمة">☰</button><h1 id="page-title"></h1><button class="btn sm gs-btn" id="gs-open" title="بحث عام (Ctrl+K)">🔍 <span>بحث</span></button>
       <div class="tb-r"><span id="cloud-st" class="cloud-st"></span><span class="who">${esc(u.name)} · ${esc(ROLES[u.role])}</span><button class="btn sm" id="logout">خروج</button></div></header>
       <main id="view"></main></div><div id="side-ov"></div></div>`;
   $('#menu-btn').onclick = () => document.body.classList.toggle('nav-open');
+  $('#gs-open').onclick = () => openGlobalSearch();
   $('#side-ov').onclick = () => document.body.classList.remove('nav-open');
   $('#logout').onclick = () => { logAct('تسجيل خروج'); commit(); if (Cloud.on) return Cloud.signOut(); SESSION.userId = null; sessionStorage.removeItem('t-user'); showLogin(); };
   if (Cloud.on) Cloud.setStatus(Cloud.status);
@@ -52,6 +53,8 @@ async function router() {
 }
 function guard(mod) { if (!can(mod)) { view().innerHTML = `<div class="card"><h3>لا تملك صلاحية</h3><p>هذه الوحدة غير متاحة لدورك.</p></div>`; throw new Error('صلاحية'); } }
 const go = h => { if (location.hash === h) router(); else location.hash = h; };
+/** نفس go لكن بدون إضافة خطوة في سجل الرجوع — للبحث الحي */
+const goQuiet = h => { history.replaceState(null, '', h); router(); };
 
 /* ---------- الدخول ---------- */
 function showLogin() {
@@ -121,7 +124,7 @@ route('list', type => {
   const T = DOC_TYPES[type]; if (!T) return go('#/home');
   guard(T.mod); setTitle(T.t + (type === 'inv' ? '' : ''));
   const st = CUR.q.get('st') || '', br = CUR.q.get('b') || '', qs = CUR.q.get('s') || '';
-  let rows = docsOf(type).filter(d => (!st || d.status === st) && (!br || d.branch === br) && (!qs || (d.no + ' ' + partnerName(d) + ' ' + (d.memo || '')).includes(qs)));
+  let rows = docsOf(type).filter(d => (!st || d.status === st) && (!br || d.branch === br) && (!qs || smartMatch([d.no, partnerName(d), d.memo, (cust(d.partner) || {}).phone, d.date, ...(d.lines || []).map(l => { const it = item(l.itemId); return it ? it.code + ' ' + it.name : ''; })].join(' '), qs)));
   rows = rows.sort((a, b) => (b.date + (b.no || '')).localeCompare(a.date + (a.no || '')));
   const cols = [{ k: 'no', t: 'الرقم', v: d => d.no || 'مسودة' }, { k: 'date', t: 'التاريخ' }, { k: 'b', t: 'الفرع', v: d => branchName(d.branch) }];
   if (['sale', 'buy'].includes(T.side)) cols.push({ k: 'p', t: T.side === 'sale' ? 'العميل' : 'المورد', v: partnerName });
@@ -136,13 +139,13 @@ route('list', type => {
   cols.push({ k: 'status', t: 'الحالة', f: 'html', v: d => statusBadge(d.status) });
   const canNew = !['dn', 'sret', 'bill', 'pret', 'grn'].includes(type) || ['bill', 'pret', 'grn'].includes(type);
   view().innerHTML = `<div class="toolbar">${canNew ? `<a class="btn primary" href="#/doc/${type}/new">+ جديد</a>` : ''}
-    <input type="search" id="f-s" placeholder="بحث بالرقم أو الاسم" value="${esc(qs)}"><select id="f-b">${branchOptions(br, true)}</select>
+    <input type="search" id="f-s" placeholder="بحث: رقم المستند، العميل، الجوال، الصنف…" value="${esc(qs)}"><select id="f-b">${branchOptions(br, true)}</select>
     <select id="f-st">${opt('', 'كل الحالات', st)}${Object.entries(STATUS).map(([k, v]) => opt(k, v, st)).join('')}</select>
     <button class="btn" id="f-out">طباعة / تصدير</button></div>
     ${type === 'dn' || type === 'sret' ? `<p class="muted small">${type === 'dn' ? 'سند التسليم يُنشأ من أمر البيع (زر "تسليم").' : 'المرتجع يُنشأ من الفاتورة (زر "مرتجع").'}</p>` : ''}
     <div class="card">${table(cols, rows, { onRow: 1 })}</div>`;
   bindRows(view(), rows, d => go('#/doc/' + type + '/' + d.id));
-  const upd = () => go(`#/list/${type}?s=${encodeURIComponent($('#f-s').value)}&b=${$('#f-b').value}&st=${$('#f-st').value}`);
-  $('#f-b').onchange = upd; $('#f-st').onchange = upd; $('#f-s').onchange = upd;
+  const h = () => `#/list/${type}?s=${encodeURIComponent($('#f-s').value)}&b=${$('#f-b').value}&st=${$('#f-st').value}`, upd = () => go(h());
+  $('#f-b').onchange = upd; $('#f-st').onchange = upd; liveInput($('#f-s'), () => goQuiet(h()));
   $('#f-out').onclick = () => showOutput(T.t, paper('سجل ' + T.t, table(cols.filter(c => c.f !== 'html').concat([{ k: 'st', t: 'الحالة', v: d => STATUS[d.status] }]), rows)), { fileName: T.t });
 });

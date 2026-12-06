@@ -289,7 +289,7 @@ function reportsCatalog(reps) {
   view().innerHTML = `<div class="toolbar"><input type="search" id="rc-s" placeholder="ابحث في ${reps.length} تقرير…"><span class="muted small">${RCATS.filter(c => reps.some(r => r.cat === c)).length} أقسام · ${reps.length} تقرير</span></div><div id="rc-l"></div>`;
   const draw = () => {
     const q = $('#rc-s').value.trim();
-    $('#rc-l').innerHTML = RCATS.map(c => { const xs = reps.filter(r => r.cat === c && (!q || (r.t + ' ' + r.code).includes(q))); return xs.length ? `<div class="card rcat"><h3><i>${RICON[c] || ''}</i>${esc(c)} <small class="muted">(${xs.length})</small></h3><div class="rlist">${xs.map(r => `<a href="#/reports?r=${r.id}"><code>${esc(r.code)}</code><span>${esc(r.t)}</span>${r.cost ? '<em title="يحتوي تكلفة أو ربح">●</em>' : ''}</a>`).join('')}</div></div>` : ''; }).join('') || '<div class="card empty">لا توجد نتائج</div>';
+    $('#rc-l').innerHTML = RCATS.map(c => { const xs = reps.filter(r => r.cat === c && (!q || smartMatch(r.t + ' ' + r.code + ' ' + r.cat, q))); return xs.length ? `<div class="card rcat"><h3><i>${RICON[c] || ''}</i>${esc(c)} <small class="muted">(${xs.length})</small></h3><div class="rlist">${xs.map(r => `<a href="#/reports?r=${r.id}"><code>${esc(r.code)}</code><span>${esc(r.t)}</span>${r.cost ? '<em title="يحتوي تكلفة أو ربح">●</em>' : ''}</a>`).join('')}</div></div>` : ''; }).join('') || '<div class="card empty">لا توجد نتائج</div>';
   };
   $('#rc-s').oninput = debounce(draw, 120); draw();
 }
@@ -304,7 +304,7 @@ route('reports', () => {
   if (F.n === '' && rep.nd != null) F.n = String(rep.nd);
   if (F.customer || F.account || F.supplier) F.from = q.get('from') || '';
   const extra = rep.f.map(k => ({
-    item: fld('الصنف', `<select name="item">${opt('', '— اختر —', F.item)}${S.items.map(i => opt(i.id, codeTxt(i.code) + ' ' + i.name, F.item)).join('')}</select>`),
+    item: fld('الصنف', `<input id="r-itq" type="search" placeholder="اكتب رقم أو اسم الصنف" value="${esc(item(F.item) ? item(F.item).code + ' ' + item(F.item).name : '')}"><input type="hidden" name="item" value="${esc(F.item)}">`),
     account: fld('الحساب', `<select name="account">${opt('', '— اختر —', F.account)}${accOptions(F.account)}</select>`),
     customer: fld('العميل', `<select name="customer">${opt('', '— اختر —', F.customer)}${custOptions(F.customer)}</select>`),
     supplier: fld('المورد', `<select name="supplier">${opt('', '— اختر —', F.supplier)}${suppOptions(F.supplier)}</select>`),
@@ -338,8 +338,9 @@ route('reports', () => {
     <div class="doc-preview report-paper">${pHtml}</div></div>`;
   const apply = () => { const p = new URLSearchParams(readForm($('#r-f'))); p.set('r', $('#r-sel').value); for (const [k, v] of [...p]) if (!v) p.delete(k); if (!$('#r-f [name=from]').value) p.set('from', ''); go('#/reports?' + p); };
   $('#r-sel').onchange = () => go('#/reports?r=' + $('#r-sel').value);
+  if ($('#r-itq')) { itemSuggest($('#r-itq'), { onPick: it => { $('#r-itq').value = it.code + ' ' + it.name; $('#r-f [name=item]').value = it.id; } }); $('#r-itq').addEventListener('input', () => { if (!$('#r-itq').value.trim()) $('#r-f [name=item]').value = ''; }); }
   $('#r-go').onclick = apply; $('#r-f').onsubmit = e => { e.preventDefault(); apply(); };
-  $('#r-find').oninput = debounce(e => { const v = e.target.value.trim(); $$('.report-paper tbody tr').forEach(tr => tr.hidden = !!v && !tr.innerText.includes(v)); }, 150);
+  $('#r-find').oninput = debounce(e => { const v = e.target.value.trim(); $$('.report-paper tbody tr').forEach(tr => tr.hidden = !!v && !smartMatch(tr.innerText, v)); }, 150);
   $('#r-out').onclick = () => showOutput(rep.t, pHtml, { fileName: rep.code + ' ' + rep.t + ' ' + F.to });
 });
 

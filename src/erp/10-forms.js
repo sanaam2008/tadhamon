@@ -165,7 +165,7 @@ route('forms', () => {
   view().innerHTML = `<div class="toolbar"><input type="search" id="fm-s" placeholder="ابحث عن نموذج (107 نموذج)" value="${esc(q)}"></div><div id="fm-list"></div>`;
   const draw = () => {
     const s = $('#fm-s').value.trim();
-    $('#fm-list').innerHTML = FORM_CATS.map(([code, cat]) => { const fs = FORMS.filter(f => f.code === code && canRaise(u, f.key) && (!s || f.name.includes(s))); return fs.length ? `<div class="card"><h3>${esc(cat)} <small class="muted">(${fs.length})</small></h3><div class="form-tiles">${fs.map(f => `<a class="ftile" href="#/form/${f.key}"><b>${esc(f.name)}</b><small>${esc(f.key)} · ${esc(f.path)}${f.items ? ' · +أصناف' : ''}${f.post ? ' · +ترحيل' : ''}</small></a>`).join('')}</div></div>` : ''; }).join('');
+    $('#fm-list').innerHTML = FORM_CATS.map(([code, cat]) => { const fs = FORMS.filter(f => f.code === code && canRaise(u, f.key) && (!s || smartMatch(f.name + ' ' + f.key, s))); return fs.length ? `<div class="card"><h3>${esc(cat)} <small class="muted">(${fs.length})</small></h3><div class="form-tiles">${fs.map(f => `<a class="ftile" href="#/form/${f.key}"><b>${esc(f.name)}</b><small>${esc(f.key)} · ${esc(f.path)}${f.items ? ' · +أصناف' : ''}${f.post ? ' · +ترحيل' : ''}</small></a>`).join('')}</div></div>` : ''; }).join('');
   };
   $('#fm-s').oninput = debounce(draw, 150); draw();
 });
