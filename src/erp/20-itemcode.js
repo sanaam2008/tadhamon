@@ -3,12 +3,34 @@
    • القسم رقمان، المجموعة 3 أرقام، الموديل اختياري (أرقام/حروف)
    • المقاس بالسنتيمتر: 6–7 أرقام = قطعة (أول 3 العرض والباقي الطول)، 3–4 أرقام = عرض رول يباع بالمتر الطولي
    • الحروف بعد المقاس = رمز اللون (اختياري)
-   • المقاس في الرقم هو المرجع، واسم المجموعة من جدول الربط أو من اسم الصنف — لا يُستخرج من الرقم */
+   • المقاس في الرقم هو المرجع، واسم المجموعة من جدول الربط أو من اسم الصنف — لا يُستخرج من الرقم
+   • أصناف الرولات (موكيت، مشمع، موكيت سجاد، مساجد، الإنجيلة): القسم-المجموعة-اللون
+     اللون رقم (01-571-12) أو اسم (03-140-BEIGE-CREAM)، وفي الإنجيلة السماكة ثم اللون (05-010-30-GREEN = 30 مل أخضر).
+     العرض ما يُؤخذ من هذي الصيغة — يُكتب في الاسم أو بطاقة الصنف */
 /** عرض المقاس داخل نص عربي بدون انقلاب (200×300 تظهر 300×200 بدون عزل) */
 const szT = s => s ? '\u2066' + s + '\u2069' : '';
 const ITEM_CODE_RE = /^(\d{2})-(\d{3})(?:-([A-Za-z0-9]+))?-(\d{3,7})([A-Za-z.\-]*)$/;
 /** رموز الأقسام من النظام السابق (تتعدّل من الإعدادات ← ترميز الأصناف) */
 const DEPT_CODE_DEF = { '01': 'موكيت سادة', '02': 'فينيل (مشمع)', '03': 'موكيت سجاد', '04': 'سجاد المساجد', '05': 'الإنجيلة الصناعية', '06': 'قطع سجاد', '07': 'مصليات', '08': 'بلاطات الموكيت', '09': 'لباد وبراويز' };
+const ROLL_CODE_RE = /^(\d{2})-(\d{3})-(.+)$/;
+/** أسماء الألوان بكل طرق كتابتها (إنجليزي ومختصرات وتركي) ← اسم موحّد للتقارير */
+const COLOR_WORDS = { بيج: 'BEIGE BEIG BIEGE BEGE BEJ BGE BEG BEI BIG BE', كريمي: 'CREAM CRM KREM KREAM CREA CRE CR', رمادي: 'GREY GRAY GRY GRA GRI GR', أزرق: 'BLUE BLU MAVI BL', كحلي: 'NAVY NAV LACIVERT', أبيض: 'WHITE WHT WHAITE WHAIT WHIT WHI BEYAZ', 'أوف وايت': 'KI.BEYAZ K.BEYAZ OFFWHITE', أحمر: 'RED RD KIRMIZI', أخضر: 'GREEN GREE GRN', بني: 'BROWN BRN BRO BROW BRWO BRW', ذهبي: 'GOLD GLD', فضي: 'SILVER SLV', أصفر: 'YELLOW YEL', فيزون: 'VIZON VIZN VIZ VZ VISION', توبي: 'TAUPE', وردي: 'ROSE RO PINK PNK', قهوة: 'CAFEE CAFFE CAFE KAVI COKEN', عنابي: 'BORDO', فحمي: 'ANTHRA ANTRASIT ANTRAST ANT', 'متعدد الألوان': 'MULTI MUL', عاجي: 'IVORY IVOR IVO', برتقالي: 'ORANGE ORG', بنفسجي: 'VIOLET VILOUT PURPLE PUR LILAC PLUM MURDUM', تيرا: 'TERRA TERRS', طوبي: 'RUST', منك: 'MINK', زيتي: 'OLIVE', جملي: 'CAMEL', أسود: 'BLACK BLK' };
+const COLOR_MAP = Object.fromEntries(Object.entries(COLOR_WORDS).flatMap(([ar, ws]) => ws.split(' ').map(w => [w, ar])));
+const COLOR_TONE = { 'L.': 'فاتح', 'A.': 'فاتح', 'D.': 'غامق', 'K.': 'غامق', 'N.': '' };
+/** «D.GREY-L.GREY» ← «رمادي غامق / رمادي فاتح». يرجع '' إذا فيه جزء غير معروف */
+function colorNameOf(tok) {
+  const parts = String(tok || '').toUpperCase().replace(/\(.*?\)/g, ' ').split(/[-/\s]+/).filter(Boolean);
+  if (!parts.length) return '';
+  const out = [];
+  for (const raw of parts) {
+    if (COLOR_MAP[raw]) { out.push(COLOR_MAP[raw]); continue; }
+    const m = /^([LADKN]\.?)(.+)$/.exec(raw), base = m && COLOR_MAP[m[2]];
+    if (!base) return '';
+    const tone = COLOR_TONE[m[1].length === 1 ? m[1] + '.' : m[1]] ?? '';
+    out.push(tone ? base + ' ' + tone : base);
+  }
+  return [...new Set(out)].join(' / ');
+}
 const COLOR_CODES = { NAV: 'كحلي', RED: 'أحمر', BLU: 'أزرق', BLK: 'أسود', WHT: 'أبيض', BEG: 'بيج', BEI: 'بيج', BRN: 'بني', BRO: 'بني', GRY: 'رمادي', GRA: 'رمادي', GRN: 'أخضر', YEL: 'أصفر', ORG: 'برتقالي', PNK: 'وردي', PUR: 'بنفسجي', CRM: 'كريمي', GLD: 'ذهبي', SLV: 'فضي', MUL: 'متعدد الألوان' };
 /** رموز الأقسام الفعّالة: الافتراضي + ما عُرّف في الإعدادات (فاضي = محذوف) */
 function deptCodes() { const m = { ...DEPT_CODE_DEF, ...(S.settings.deptCodes || {}) }; for (const k in m) if (!m[k]) delete m[k]; return m; }
@@ -20,11 +42,11 @@ function erpUnit(u) { const v = String(u || '').trim(); if (!v) return ''; if (U
 
 /** يفكك رقم الصنف — يرجع null إذا ما طابق الصيغة */
 function parseItemCode(code) {
-  const m = ITEM_CODE_RE.exec(String(code || '').trim().toUpperCase());
-  if (!m) return null;
+  const C = String(code || '').trim().toUpperCase(), m = ITEM_CODE_RE.exec(C);
+  if (!m) return parseRollCode(C);
   const [, dc, gc, model, sz, colorRaw] = m;
   const color = colorRaw.replace(/^[.\-]+|[.\-]+$/g, '');
-  const o = { deptCode: dc, dept: deptCodes()[dc] || '', group: dc + '-' + gc, groupCode: gc, model: model || '', color, colorName: COLOR_CODES[color] || '', sizeRaw: sz };
+  const o = { deptCode: dc, dept: deptCodes()[dc] || '', group: dc + '-' + gc, groupCode: gc, model: model || '', color, colorName: COLOR_CODES[color] || colorNameOf(color), sizeRaw: sz };
   if (sz.length >= 6) {
     const a = +sz.slice(0, 3), b = +sz.slice(3), w = Math.min(a, b), l = Math.max(a, b);
     Object.assign(o, { kind: 'piece', wCm: w, lCm: l, size: w + '×' + l, area: r3((w / 100) * (l / 100)), unit: 'قطعة' });
@@ -33,6 +55,21 @@ function parseItemCode(code) {
   return o;
 }
 
+/** صيغة الرولات: القسم-المجموعة-اللون (رقم لون من خانة أو خانتين، أو اسم لون، أو سماكة-لون للإنجيلة) */
+function parseRollCode(C) {
+  const m = ROLL_CODE_RE.exec(C);
+  if (!m) return null;
+  const [, dc, gc, rest] = m;
+  if (/^\d{3,7}[A-Z.\-]*$/.test(rest)) return null; // شكل مقاس لكنه ما طابق الصيغة — نتركه
+  const o = { deptCode: dc, dept: deptCodes()[dc] || '', group: dc + '-' + gc, groupCode: gc, model: '', color: '', colorName: '', sizeRaw: '', kind: 'roll', width: 0, wCm: 0, size: '', area: 0, unit: 'م طولي', fmt: 'colour' };
+  let tok = rest;
+  const pile = /^(\d{1,2}(?:\.\d)?)-(?=[A-Z])(.+)$/.exec(tok);
+  if (pile) { o.pile = +pile[1]; tok = pile[2]; }
+  if (/^\d{1,2}$/.test(tok)) o.no = tok;
+  else if (/[A-Z]/.test(tok)) { o.color = tok; o.colorName = colorNameOf(tok); }
+  else o.no = tok;
+  return o;
+}
 /** يعبّي حقول الصنف من رقمه. يرجع { p, notes[] }.
     القسم والمقاس من الرقم هما المرجع (تُسجّل ملاحظة عند الاختلاف). اللون واسم المجموعة يُعبّآن إذا كانت فاضية فقط. */
 /** آخر جزء في رقم الرول (3–5 أرقام): عرض بالسنتيمتر، إلا لو الاسم فيه نفس الرقم («رقم 532») فهو رقم اللون/الموديل.
@@ -47,7 +84,7 @@ function rollNoWidth(p, name) {
 function applyItemCode(o, { unitFromErp } = {}) {
   const p = parseItemCode(o.code), notes = [];
   if (!p) return { p: null, notes };
-  if (p.kind !== 'piece' && o.name) { const rw = rollNoWidth(p, o.name); if (rw.no || (p.kind === 'odd' && rw.width)) { p.kind = 'roll'; p.no = rw.no; p.width = rw.width; p.wCm = Math.round(rw.width * 100); p.unit = 'م طولي'; } else if (rw.width) { p.width = rw.width; p.wCm = Math.round(rw.width * 100); } }
+  if (p.kind !== 'piece' && p.fmt !== 'colour' && o.name) { const rw = rollNoWidth(p, o.name); if (rw.no || (p.kind === 'odd' && rw.width)) { p.kind = 'roll'; p.no = rw.no; p.width = rw.width; p.wCm = Math.round(rw.width * 100); p.unit = 'م طولي'; } else if (rw.width) { p.width = rw.width; p.wCm = Math.round(rw.width * 100); } }
   if (p.kind === 'odd') notes.push('المقاس ' + p.sizeRaw + ' (5 أرقام) غير مفهوم — لازم 3–4 للرول أو 6–7 للقطعة');
   if (p.dept) { if (o.dept && o.dept !== p.dept) notes.push('القسم «' + o.dept + '» ← «' + p.dept + '» حسب رمز القسم ' + p.deptCode); o.dept = p.dept; }
   else if (!o.dept) notes.push('رمز القسم ' + p.deptCode + ' غير معرّف — عرّفه في الإعدادات ← ترميز الأصناف');
@@ -59,9 +96,11 @@ function applyItemCode(o, { unitFromErp } = {}) {
   } else if (p.kind === 'roll') {
     if (p.width) { if (num(o.width) && Math.abs(num(o.width) - p.width) > 0.001) notes.push('العرض ' + o.width + ' م ← ' + p.width + ' م من رقم الصنف'); o.width = p.width; }
     if (p.no) o.colorNo = p.no;
+    if (p.pile) o.pile = p.pile;
+    if (p.fmt === 'colour' && o.name) { const wm = String(o.name).match(/عرض\s*(\d+(?:[.,]\d+)?)\s*(م|متر)/); if (wm && !num(o.width)) o.width = +wm[1].replace(',', '.'); }
     o.area = 0; o.size = '';
   }
-  if (!o.color && p.color) o.color = p.colorName || p.color;
+  if (p.color && (!o.color || o.color === p.color)) o.color = p.colorName || p.color;
   const u = erpUnit(unitFromErp ?? o.unit);
   if (u) {
     o.unit = u;
@@ -81,7 +120,7 @@ function itemCodeTab(B) {
   const parsed = S.items.map(it => ({ it, p: parseItemCode(it.code) }));
   const ok = parsed.filter(x => x.p), unknownDept = [...new Set(ok.filter(x => !x.p.dept).map(x => x.p.deptCode))];
   const groups = [...new Set(ok.map(x => x.p.group))].sort();
-  B.innerHTML = `<p class="muted small">الصيغة: <b>القسم-المجموعة[-الموديل]-المقاس[اللون]</b> مثل <code dir="ltr">06-123-200300NAV</code>. المقاس 6–7 أرقام = قطعة (العرض×الطول بالسم)، 3–4 أرقام = عرض رول بالمتر الطولي. القسم والمقاس من الرقم هما المرجع.</p>
+  B.innerHTML = `<p class="muted small">الصيغة: <b>القسم-المجموعة[-الموديل]-المقاس[اللون]</b> مثل <code dir="ltr">06-123-200300NAV</code>. المقاس 6–7 أرقام = قطعة (العرض×الطول بالسم)، 3–4 أرقام = عرض رول بالمتر الطولي. القسم والمقاس من الرقم هما المرجع.<br>والرولات: <b>القسم-المجموعة-اللون</b> مثل <code dir="ltr">01-571-12</code> (رقم لون) أو <code dir="ltr">03-140-BEIGE-CREAM</code> (اسم لون)، والإنجيلة <code dir="ltr">05-010-30-GREEN</code> (سماكة 30 مل أخضر).</p>
     <div class="kpis">${[['أصناف مطابقة للصيغة', ok.length + ' / ' + S.items.length], ['مجموعات', groups.length], ['رموز أقسام غير معرّفة', unknownDept.length ? unknownDept.join('، ') : '—']].map(([t, v]) => `<div class="kpi"><span>${t}</span><b>${esc(String(v))}</b></div>`).join('')}</div>
     <details class="lb-sec" open><summary>جرّب رقم صنف</summary>
       <div class="form-grid">${fld('رقم الصنف', `<input id="ic-try" dir="ltr" placeholder="06-123-200300NAV">`)}${fld('الوحدة في النظام السابق (اختياري)', `<input id="ic-unit" placeholder="قطعة / متر">`)}</div><div id="ic-out" class="small"></div></details>
@@ -96,7 +135,7 @@ function itemCodeTab(B) {
     ${boss ? `<button class="btn primary" id="ic-save">حفظ</button> <button class="btn" id="ic-apply">تطبيق على الأصناف الحالية…</button>` : '<p class="muted small">التعديل للمالك والمدير العام.</p>'}`;
   const show = () => {
     const o = { code: $('#ic-try').value.trim() }, r = applyItemCode(o, { unitFromErp: $('#ic-unit').value.trim() || undefined });
-    $('#ic-out').innerHTML = !o.code ? '' : !r.p ? badge('ما يطابق الصيغة', 'bad') : `<table class="tbl"><tbody>${[['القسم', (r.p.dept || '—') + ' (' + r.p.deptCode + ')'], ['المجموعة', r.p.group + (groupName(r.p.group) ? ' — ' + groupName(r.p.group) : '')], ['الموديل', r.p.model || '—'], ['النوع', r.p.kind === 'piece' ? 'قطعة' : r.p.kind === 'roll' ? 'رول (متر طولي)' : '؟'], ['المقاس', r.p.kind === 'piece' ? szT(r.p.size) + ' سم' : r.p.kind === 'roll' ? (r.p.width ? 'عرض ' + r.p.width + ' م' : 'العرض يُدخل يدوياً') + (r.p.no ? ' · رقم ' + r.p.no : '') : r.p.sizeRaw], ['المساحة', r.p.area ? r.p.area + ' م²' : '—'], ['اللون', r.p.color ? r.p.color + (r.p.colorName ? ' — ' + r.p.colorName : '') : '—'], ['الوحدة', o.unit || '—']].map(([a, b]) => `<tr><td>${a}</td><td>${esc(String(b))}</td></tr>`).join('')}</tbody></table>${r.notes.map(n => `<p>${badge(n, 'warn')}</p>`).join('')}`;
+    $('#ic-out').innerHTML = !o.code ? '' : !r.p ? badge('ما يطابق الصيغة', 'bad') : `<table class="tbl"><tbody>${[['القسم', (r.p.dept || '—') + ' (' + r.p.deptCode + ')'], ['المجموعة', r.p.group + (groupName(r.p.group) ? ' — ' + groupName(r.p.group) : '')], ['الموديل', r.p.model || '—'], ['النوع', r.p.kind === 'piece' ? 'قطعة' : r.p.kind === 'roll' ? 'رول (متر طولي)' : '؟'], ['المقاس', r.p.kind === 'piece' ? szT(r.p.size) + ' سم' : r.p.kind === 'roll' ? (r.p.width ? 'عرض ' + r.p.width + ' م' : 'العرض يُدخل يدوياً') + (r.p.no ? ' · رقم اللون ' + r.p.no : '') + (r.p.pile ? ' · سماكة ' + r.p.pile + ' مل' : '') : r.p.sizeRaw], ['المساحة', r.p.area ? r.p.area + ' م²' : '—'], ['اللون', r.p.color ? r.p.color + (r.p.colorName ? ' — ' + r.p.colorName : '') : '—'], ['الوحدة', o.unit || '—']].map(([a, b]) => `<tr><td>${a}</td><td>${esc(String(b))}</td></tr>`).join('')}</tbody></table>${r.notes.map(n => `<p>${badge(n, 'warn')}</p>`).join('')}`;
   };
   $('#ic-try').oninput = show; $('#ic-unit').oninput = show;
   if (!boss) return;
