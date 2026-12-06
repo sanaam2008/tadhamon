@@ -300,7 +300,7 @@ await page.evaluate(() => { S.settings.lblHidden = {}; commit(); });
 // ===== التسعير: التعديل الجماعي والمقارنة والاعتماد =====
 await page.evaluate(() => { location.hash = '#/pricing?t=bulk'; }); await page.waitForSelector('#pm-prev');
 const dept0 = await page.evaluate(() => { const d = S.items.find(i => i.unit !== 'خدمة' && num(i.price) > 0).dept; return d; });
-await page.click(`[data-ck=depts][data-cv="${dept0}"]`); await page.waitForTimeout(200);
+await page.click(`[data-sk=depts][data-sv="${dept0}"]`); await page.waitForTimeout(200);
 await page.selectOption('#pm-type', 'pct'); await page.waitForTimeout(200);
 await page.fill('#pm-val', '10'); await page.fill('#pm-reason', 'اختبار زيادة 10%');
 await page.click('#pm-prev'); await page.waitForSelector('table.pcmp tbody tr');
@@ -372,7 +372,7 @@ ok('تقارير التسعير والعروض (' + qr.length + ')', qr.length >
 await page.evaluate(() => { location.hash = '#/pricing?t=alerts'; }); await page.waitForTimeout(300); await page.screenshot({ path: path.join(OUT, 'erp-pricing-alerts.png'), fullPage: true });
 await page.evaluate(() => { location.hash = '#/pricing?t=promos'; }); await page.waitForTimeout(300); await page.screenshot({ path: path.join(OUT, 'erp-promos.png') });
 await page.click('#pr-new'); await page.waitForSelector('#pp-name'); await page.fill('#pp-name', 'بواقي الرولات'); await page.selectOption('#pp-type', 'leftover'); await page.waitForSelector('#pp-left');
-await page.fill('#pp-val', '25'); await page.click('[data-ps=depts]'); await page.waitForTimeout(100); const ppn = await page.textContent('#pp-n');
+await page.fill('#pp-val', '25'); await page.click('#pp-scp [data-sk=depts]'); await page.waitForTimeout(100); const ppn = await page.textContent('#pp-n');
 await page.click('.modal-f .btn.primary'); await page.waitForTimeout(300);
 const npr = await page.evaluate(() => { const p = S.promos.find(x => x.name === 'بواقي الرولات'); return p && { t: p.type, v: p.value, m: p.leftoverM, d: p.scope.depts.length, no: p.no }; });
 ok('العروض: إنشاء عرض «بواقي الرولات» من الشاشة', npr && npr.t === 'leftover' && npr.v === 25 && npr.m === 6 && npr.d === 1 && /يشمل \d+/.test(ppn), JSON.stringify(npr) + ' ' + ppn);
@@ -860,6 +860,25 @@ await page.click('#ci-go'); await page.waitForSelector('.modal #cp-r'); await pa
 const cui92 = await page.evaluate(id => ({ p: item(id).price, np: item(id).needPrint, hist: S.priceHist.slice(-1)[0].reason }), firstId);
 await page.evaluate(() => { location.hash = '#/pricing?t=cost&v=p'; }); await page.waitForSelector('#cv'); const npN9 = await page.$$eval('#cv tbody tr', t => t.length);
 ok('شاشة التكلفة والأسعار: تعديل سعر صنف → معاينة → اعتماد → يظهر في «تحتاج طباعة»', cui9.n === '1' && cui92.p === 999 && cui92.np && cui92.hist === 'اختبار الشاشة' && npN9 >= 2, JSON.stringify({ cui9, cui92, npN9 }));
+// ---------- لوحة اختيار الأصناف ----------
+const scp = await page.evaluate(() => {
+  const base = S.items[0], mk = (code, name, x) => S.items.push({ ...base, id: 'sc-' + code, code, name, barcode: '', ...x });
+  mk('06-501-080150', 'قطعة صغيرة', { unit: 'قطعة', dept: 'قطع سجاد', group: '06-501', size: '', width: 0 }); mk('06-501-200300', 'قطعة متوسطة', { unit: 'قطعة', dept: 'قطع سجاد', group: '06-501', size: '', width: 0 });
+  mk('06-502-300400', 'قطعة كبيرة', { unit: 'قطعة', dept: 'قطع سجاد', group: '06-502', size: '', width: 0 }); mk('01-501-12', 'موكيت', { unit: 'م طولي', dept: 'موكيت سادة', group: '01-501', width: 4 });
+  const pool = S.items.filter(i => String(i.id).startsWith('sc-')), sc = { depts: ['قطع سجاد'] };
+  const h = scopePanel(sc, { pool }), d = document.createElement('div'); d.innerHTML = h; document.body.appendChild(d);
+  const out = { groups: [...new Set(pool.filter(i => scopeHit(sc, i, 'groups')).map(i => i.group))].join(','), hasSizes: !!d.querySelector('[data-sec=sizes]'), hasWidths: !!d.querySelector('[data-sec=widths]'), sizeOrder: [...d.querySelectorAll('[data-sk=sizes]')].map(b => b.dataset.sv).join('|') };
+  sc.sizeBand = ['l']; out.large = pool.filter(i => inScope(sc, i)).map(i => i.code).join(',');
+  sc.sizeBand = []; sc.depts = ['موكيت سادة']; d.innerHTML = scopePanel(sc, { pool }); out.rollW = !!d.querySelector('[data-sec=widths]') && !d.querySelector('[data-sec=sizes]');
+  out.sum = scopeSummary({ depts: ['قطع سجاد'], groups: ['06-501'], sizeBand: ['s'] }).join(' | ');
+  d.remove(); S.items = S.items.filter(i => !String(i.id).startsWith('sc-')); return out;
+});
+ok('لوحة الاختيار: المجموعات حسب القسم، المقاس للقطع فقط مرتب بالمساحة، العرض للرولات فقط، وفئة الحجم', scp.groups === '06-501,06-502' && scp.hasSizes && !scp.hasWidths && scp.sizeOrder === '80×150|200×300|300×400' && scp.large === '06-502-300400' && scp.rollW && /القسم: قطع سجاد/.test(scp.sum), JSON.stringify(scp));
+await page.evaluate(() => { PB.f = { depts: [], widths: [], sizes: [], sizeBand: [], groups: [], models: [] }; PB.rows = null; location.hash = '#/pricing?t=bulk&x=1'; }); await page.waitForSelector('[data-scp]');
+const d0 = await page.$eval('[data-sk=depts]', b => b.dataset.sv); await page.click(`[data-sk=depts][data-sv="${d0}"]`); await page.waitForTimeout(250);
+let gN = -1, gN0 = 0; if (await page.$('.scp-gq')) { gN = await page.$$eval('.scp-gl [data-g]', xs => xs.length); await page.fill('.scp-gq', 'zzzz'); await page.waitForTimeout(250); gN0 = await page.$$eval('.scp-gl [data-g]', xs => xs.length); await page.fill('.scp-gq', ''); await page.waitForTimeout(250); }
+const sumT = await page.textContent('.scp-sum'); await page.click('[data-sa=clear]'); await page.waitForTimeout(250); const sumT2 = await page.textContent('.scp-sum');
+ok('لوحة الاختيار في التعديل الجماعي: ملخص، بحث المجموعات، ومسح الكل', sumT.includes('القسم: ' + d0) && gN0 === 0 && sumT2.includes('كل الأصناف'), JSON.stringify({ gN, gN0, sumT: sumT.slice(0, 80), sumT2: sumT2.slice(0, 40) }));
 ok('تقرير أصناف التصفية', mx.rep && mx.rep.sq === 1 && mx.rep.n === 1, JSON.stringify(mx.rep));
 let cmErr = errors.length;
 for (const h of ['#/reports?r=i-sizes', '#/pricing?t=clear', '#/reports?r=q-clearance', '#/comm', '#/comm?t=plans', '#/comm?t=sellers', '#/comm?t=goals', '#/comm?t=cycles', '#/comm?t=pay', '#/comm?t=mine', '#/reports?r=m-sales', '#/reports?r=m-due', '#/reports?r=m-goals', '#/reports?r=m-newcust', '#/reports?r=m-depts', '#/reports?r=m-rank']) { await page.evaluate(h => { location.hash = h; }, h); await page.waitForTimeout(150); }

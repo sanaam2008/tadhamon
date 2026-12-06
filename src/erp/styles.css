@@ -305,3 +305,19 @@ td.bad{color:#b91c1c;font-weight:700}
 /* التكلفة والأسعار */
 .tbl tr.hl td{background:#fff8dc}
 .tbl td.bad,.tbl .ci-m.bad{color:#b42318;font-weight:700}
+
+/* لوحة اختيار الأصناف */
+.scp{display:flex;flex-direction:column;gap:6px}
+.scp-sum{display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:8px 10px;background:#f3f8f4;border-radius:10px}
+.scp-sum .scp-n{margin-inline-start:auto;color:var(--brand,#0a7a2f)}
+.scp-sec{border:1px solid var(--line);border-radius:10px;padding:6px 10px;background:#fff}
+.scp-sec>summary{cursor:pointer;list-style:none;padding:4px 0}
+.scp-sec>summary::before{content:'▸ ';color:#7d877f}.scp-sec[open]>summary::before{content:'▾ '}
+.scp-in{padding:6px 0 4px;display:flex;flex-direction:column;gap:6px}
+.scp-gt input{flex:1;min-width:180px}
+.scp-gl{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:4px;max-height:260px;overflow:auto}
+.scp-g{display:flex;gap:6px;align-items:center;padding:5px 8px;border:1px solid var(--line);border-radius:8px;cursor:pointer;font-size:13px}
+.scp-g.on{background:#e8f3ea;border-color:#0a7a2f}
+.scp-g span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.chip small{opacity:.65;font-size:11px}
+@media (max-width:700px){.scp-gl{grid-template-columns:1fr}}

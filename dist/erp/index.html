@@ -320,6 +320,22 @@ td.bad{color:#b91c1c;font-weight:700}
 /* التكلفة والأسعار */
 .tbl tr.hl td{background:#fff8dc}
 .tbl td.bad,.tbl .ci-m.bad{color:#b42318;font-weight:700}
+
+/* لوحة اختيار الأصناف */
+.scp{display:flex;flex-direction:column;gap:6px}
+.scp-sum{display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:8px 10px;background:#f3f8f4;border-radius:10px}
+.scp-sum .scp-n{margin-inline-start:auto;color:var(--brand,#0a7a2f)}
+.scp-sec{border:1px solid var(--line);border-radius:10px;padding:6px 10px;background:#fff}
+.scp-sec>summary{cursor:pointer;list-style:none;padding:4px 0}
+.scp-sec>summary::before{content:'▸ ';color:#7d877f}.scp-sec[open]>summary::before{content:'▾ '}
+.scp-in{padding:6px 0 4px;display:flex;flex-direction:column;gap:6px}
+.scp-gt input{flex:1;min-width:180px}
+.scp-gl{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:4px;max-height:260px;overflow:auto}
+.scp-g{display:flex;gap:6px;align-items:center;padding:5px 8px;border:1px solid var(--line);border-radius:8px;cursor:pointer;font-size:13px}
+.scp-g.on{background:#e8f3ea;border-color:#0a7a2f}
+.scp-g span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.chip small{opacity:.65;font-size:11px}
+@media (max-width:700px){.scp-gl{grid-template-columns:1fr}}
 </style>
 <script src="vendor/html2canvas.min.js" defer></script>
 <script src="vendor/jspdf.umd.min.js" defer></script>
@@ -5499,7 +5515,8 @@ function inScope(sc, it) {
   if (sc.depts && sc.depts.length && !sc.depts.includes(it.dept)) return false;
   if (sc.codes && !codeIn(it.code, sc.codes)) return false;
   if (sc.widths && sc.widths.length && !sc.widths.includes(String(num(it.width)))) return false;
-  if (sc.sizes && sc.sizes.length && !sc.sizes.includes(String(it.size || ''))) return false;
+  if (sc.sizes && sc.sizes.length && !sc.sizes.includes(itemSizeKey(it))) return false;
+  if (sc.sizeBand && sc.sizeBand.length && !sc.sizeBand.includes(bandOf(itemSizeKey(it)))) return false;
   if (sc.groups && sc.groups.length && !sc.groups.includes(it.group || '')) return false;
   if (sc.models && sc.models.length && !sc.models.includes(it.model || '')) return false;
   if (sc.suppliers && sc.suppliers.length && !sc.suppliers.includes(it.supplierId)) return false;
@@ -5597,11 +5614,11 @@ function applyDueBatches() {
   if (!due.length) return 0; due.forEach(applyBatch); commit(); toast('طُبّق ' + due.length + ' تعديل أسعار مجدول', 'ok'); return due.length;
 }
 /* ---------- الفلاتر المشتركة ---------- */
-const PB = { f: { depts: [], widths: [], sizes: [], groups: [], models: [] }, m: { target: 'base', type: 'pct', value: 5, round: '', guard: true, showOld: false, effective: '', reason: '' }, rows: null, sort: { k: 'code', d: 1 }, view: '' };
+const PB = { f: { depts: [], widths: [], sizes: [], sizeBand: [], groups: [], models: [] }, m: { target: 'base', type: 'pct', value: 5, round: '', guard: true, showOld: false, effective: '', reason: '' }, rows: null, sort: { k: 'code', d: 1 }, view: '' };
 function itemFilter(f, br) {
   const sm = stockMap(br || undefined);
   return S.items.filter(it => it.active !== false && it.unit !== 'خدمة' || f.services).filter(it => {
-    if (!inScope({ depts: f.depts, codes: f.codes, widths: f.widths, sizes: f.sizes, groups: f.groups, models: f.models, suppliers: f.supplier ? [f.supplier] : null, origins: f.origin ? [f.origin] : null, colors: f.color, units: f.unit ? [f.unit] : null }, it)) return false;
+    if (!inScope({ depts: f.depts, codes: f.codes, widths: f.widths, sizes: f.sizes, sizeBand: f.sizeBand, groups: f.groups, models: f.models, suppliers: f.supplier ? [f.supplier] : null, origins: f.origin ? [f.origin] : null, colors: f.color, units: f.unit ? [f.unit] : null }, it)) return false;
     if (f.q && !itemMatches(it, f.q)) return false;
     const p = num(it.price), c = num(it.cost), mg = marginOf(p, c), q = sm[it.id] || 0;
     if (f.pmin !== '' && f.pmin != null && p < num(f.pmin)) return false; if (f.pmax !== '' && f.pmax != null && p > num(f.pmax)) return false;
@@ -5617,12 +5634,8 @@ const costUp = it => num(it.cost) > 0 && (num(it.priceCost) ? num(it.cost) > num
 const distinct = f => [...new Set(S.items.map(f).filter(v => v !== '' && v != null && v !== 0))].sort((a, b) => String(a).localeCompare(String(b), 'ar', { numeric: true }));
 function filterForm(f, cost) {
   const chips = (key, vals, lab = v => v) => `<div class="chips">${vals.map(v => `<button type="button" class="chip ${(f[key] || []).includes(String(v)) ? 'on' : ''}" data-ck="${key}" data-cv="${esc(String(v))}">${esc(lab(v))}</button>`).join('') || '<span class="muted small">—</span>'}</div>`;
-  return `<div class="pfx">
-    <div class="pf-row"><b>النوع (القسم)</b>${chips('depts', DEPTS)}</div>
-    <div class="pf-row"><b>العرض</b>${chips('widths', distinct(i => num(i.width)).map(String), v => v + ' م')}</div>
-    ${distinct(i => i.size).length ? `<div class="pf-row"><b>المقاس</b>${chips('sizes', distinct(i => i.size), szT)}</div>` : ''}
-    ${distinct(i => i.group).length ? `<div class="pf-row"><b>المجموعة</b>${chips('groups', distinct(i => i.group), g => g + (groupName(g) ? ' ' + groupName(g) : ''))}</div>` : ''}
-    ${distinct(i => i.model).length ? `<div class="pf-row"><b>الموديل</b>${chips('models', distinct(i => i.model))}</div>` : ''}
+  return `<div class="pfx">${scopePanel(f)}
+    <details class="scp-sec" ${f._more ? 'open' : ''} data-more="1"><summary><b>فلاتر إضافية</b> <small class="muted">رقم، بحث، مورد، منشأ، لون، سعر، تكلفة، هامش، مخزون</small></summary>
     <div class="form-grid">
       ${fld('رقم الصنف (مثال: 1001-1050, 2003, 06-123*)', `<input data-f="codes" dir="ltr" value="${esc(f.codes || '')}">`)}${fld('بحث ذكي (اسم، رقم، لون، مقاس، مجموعة)', `<input data-f="q" value="${esc(f.q || '')}">`)}
       ${fld('المورد', `<select data-f="supplier">${opt('', 'الكل', f.supplier)}${S.suppliers.map(s => opt(s.id, s.name, f.supplier)).join('')}</select>`)}${fld('المنشأ', `<select data-f="origin">${opt('', 'الكل', f.origin)}${distinct(i => i.origin).map(o => opt(o, o, f.origin)).join('')}</select>`)}
@@ -5631,9 +5644,10 @@ function filterForm(f, cost) {
       ${cost ? `${fld('التكلفة من', `<input data-f="cmin" type="number" value="${esc(f.cmin ?? '')}">`)}${fld('التكلفة إلى', `<input data-f="cmax" type="number" value="${esc(f.cmax ?? '')}">`)}${fld('الهامش % من', `<input data-f="mmin" type="number" value="${esc(f.mmin ?? '')}">`)}${fld('الهامش % إلى', `<input data-f="mmax" type="number" value="${esc(f.mmax ?? '')}">`)}` : ''}
       ${fld('المخزون', `<select data-f="stock">${[['', 'الكل'], ['has', 'فيه رصيد'], ['none', 'بدون رصيد'], ['stale', 'راكد +90 يوم'], ['below', 'تحت الحد الأدنى']].map(([k, t]) => opt(k, t, f.stock)).join('')}</select>`)}
       ${fld('تنبيه', `<select data-f="flag">${[['', '—'], ...(cost ? [['costup', 'التكلفة زادت والسعر ما تغيّر'], ['low', 'تحت الحد الأدنى للهامش'], ['target', 'تحت الهامش المستهدف']] : []), ['noprice', 'بدون سعر']].map(([k, t]) => opt(k, t, f.flag)).join('')}</select>`)}
-    </div></div>`;
+    </div></details></div>`;
 }
 function bindFilter(root, f, redraw) {
+  bindScopePanel(root, f, redraw); const mo = $('[data-more]', root); if (mo) mo.addEventListener('toggle', () => { f._more = mo.open; });
   $$('[data-ck]', root).forEach(b => b.onclick = () => { const a = f[b.dataset.ck] || (f[b.dataset.ck] = []), v = b.dataset.cv, i = a.indexOf(v); if (i >= 0) a.splice(i, 1); else a.push(v); redraw(); });
   $$('[data-f]', root).forEach(el => { const set = () => { f[el.dataset.f] = el.value.trim(); redraw(); }; if (el.tagName === 'INPUT') liveInput(el, set, 350); else el.onchange = set; });
 }
@@ -5663,7 +5677,7 @@ function pBulk(box) {
     <div id="pm-out"></div>`;
   const redraw = () => { PB.rows = null; pBulk(box); };
   bindFilter(box, f, redraw);
-  $('#pf-clr').onclick = () => { PB.f = { depts: [], widths: [], sizes: [], groups: [], models: [] }; PB.rows = null; go('#/pricing?t=bulk'); };
+  $('#pf-clr').onclick = () => { PB.f = { depts: [], widths: [], sizes: [], sizeBand: [], groups: [], models: [] }; PB.rows = null; go('#/pricing?t=bulk'); };
   const rd = () => { m.target = $('#pm-target').value; m.type = $('#pm-type').value; m.value = num($('#pm-val').value); m.round = $('#pm-round').value; m.effective = $('#pm-eff').value; m.reason = $('#pm-reason').value.trim(); m.guard = $('#pm-guard') ? $('#pm-guard').checked : true; m.showOld = $('#pm-old').checked; };
   $('#pm-type').onchange = () => { rd(); pBulk(box); };
   const curOf = it => m.target === 'base' ? num(it.price) : listPriceOf(S.priceLists.find(l => l.id === m.target), it);
@@ -5749,9 +5763,7 @@ async function promoModal(p) {
     ${fld('ساري', `<label class="chk"><input type="checkbox" id="pp-act" ${p.active ? 'checked' : ''}> مفعّل</label>`, 'chk')}${fld('العملاء', `<label class="chk"><input type="checkbox" id="pp-retail" ${p.retailOnly ? 'checked' : ''}> لعملاء القطاعي فقط (لا يُجمع مع قوائم الأسعار الخاصة)</label>`, 'chk')}</div>
     <h4>الفروع <small class="muted">(بدون تحديد = كل الفروع)</small></h4><div class="chips">${S.branches.map(b => `<button type="button" class="chip ${p.branches.includes(b.id) ? 'on' : ''}" data-pb="${b.id}">${esc(b.name)}</button>`).join('')}</div>
     <h4>النطاق <small class="muted">(بدون تحديد = كل الأصناف)</small></h4>
-    <div class="pf-row"><b>النوع</b><div class="chips">${DEPTS.map(d => `<button type="button" class="chip ${p.scope.depts.includes(d) ? 'on' : ''}" data-ps="depts" data-v="${esc(d)}">${esc(d)}</button>`).join('')}</div></div>
-    <div class="pf-row"><b>العرض</b><div class="chips">${distinct(i => num(i.width)).map(String).map(w => `<button type="button" class="chip ${p.scope.widths.includes(w) ? 'on' : ''}" data-ps="widths" data-v="${w}">${w} م</button>`).join('')}</div></div>
-    ${distinct(i => i.size).length ? `<div class="pf-row"><b>المقاس</b><div class="chips">${distinct(i => i.size).map(w => `<button type="button" class="chip ${p.scope.sizes.includes(w) ? 'on' : ''}" data-ps="sizes" data-v="${esc(w)}">${esc(w)}</button>`).join('')}</div></div>` : ''}
+    <div id="pp-scp">${scopePanel(p.scope)}</div>
     <div class="form-grid">${fld('أرقام الأصناف (مثال: 1001-1010, 2003)', `<input id="pp-codes" dir="ltr" value="${esc(p.scope.codes || '')}">`)}${fld('ملاحظة', `<input id="pp-note" value="${esc(p.note || '')}">`)}</div>
     <p class="muted small" id="pp-n"></p>`;
   return modal(isNew ? 'عرض جديد' : 'العرض ' + p.no, body(), {
@@ -5761,7 +5773,7 @@ async function promoModal(p) {
       const wire = () => {
         $('#pp-type', ov).onchange = () => { rd(); $('.modal-b', ov).innerHTML = body(); wire(); };
         $$('[data-pb]', ov).forEach(b => b.onclick = () => { const i = p.branches.indexOf(b.dataset.pb); if (i >= 0) p.branches.splice(i, 1); else p.branches.push(b.dataset.pb); b.classList.toggle('on'); });
-        $$('[data-ps]', ov).forEach(b => b.onclick = () => { const a = p.scope[b.dataset.ps], i = a.indexOf(b.dataset.v); if (i >= 0) a.splice(i, 1); else a.push(b.dataset.v); b.classList.toggle('on'); cnt(); });
+        const scp = () => bindScopePanel($('#pp-scp', ov), p.scope, () => { $('#pp-scp', ov).innerHTML = scopePanel(p.scope); scp(); cnt(); }); scp();
         $('#pp-codes', ov).oninput = () => { p.scope.codes = $('#pp-codes', ov).value.trim(); cnt(); };
         cnt();
       };
@@ -8038,7 +8050,7 @@ const CLR_REASONS = ['موديل موقوف', 'مخزون قديم', 'لون غ�
 const CLR_TARGET = { items: 'أصناف محددة', rolls: 'رولات محددة', scope: 'مجموعة (قسم / أرقام / مجموعة / موديل)' };
 const CX = () => { if (!Array.isArray(S.clearance)) S.clearance = []; };
 const clrState = (c, d = today()) => c.active === false ? 'off' : c.from && d < c.from ? 'soon' : c.to && d > c.to ? 'ended' : 'on';
-const clrScopeEmpty = sc => !sc || !((sc.depts || []).length || sc.codes || (sc.groups || []).length || (sc.models || []).length);
+const clrScopeEmpty = sc => !sc || !((sc.depts || []).length || sc.codes || (sc.groups || []).length || (sc.models || []).length || (sc.sizes || []).length || (sc.sizeBand || []).length || (sc.widths || []).length);
 function clrMatches(c, it, rollId, date) {
   if (!it || clrState(c, date || today()) !== 'on') return false;
   if (c.target === 'rolls') return !!rollId && (c.rolls || []).includes(rollId);
@@ -8094,7 +8106,7 @@ function saveClear(f, c0) {
     for (const t of toks) { const r = S.rolls.find(x => String(x.no).toUpperCase() === t.toUpperCase()); if (!r) throw new Error('رول غير موجود: ' + t); if (r.damaged) throw new Error('الرول ' + r.no + ' تالف — التالف ممنوع بيعه'); o.rolls.push(r.id); }
     if (!o.rolls.length) throw new Error('اكتب أرقام الرولات');
   } else {
-    o.scope = { depts: f.dept ? [f.dept] : [], codes: String(f.codes || '').trim(), groups: splitList(f.groups || ''), models: splitList(f.models || '') };
+    o.scope = f._scope ? { ...f._scope, codes: String(f.codes || '').trim() } : { depts: f.dept ? [f.dept] : [], codes: String(f.codes || '').trim(), groups: splitList(f.groups || ''), models: splitList(f.models || '') };
     if (clrScopeEmpty(o.scope)) throw new Error('حدد القسم أو الأرقام أو المجموعة أو الموديل');
   }
   let c = c0;
@@ -8107,17 +8119,18 @@ async function clrModal(c) {
   CX();
   const can = CLR_EDIT.includes(me().role), dis = can ? '' : 'disabled', x = c || { target: 'items', from: today(), reason: CLR_REASONS[0], scope: {}, active: true };
   const list = x.target === 'items' ? (x.items || []).map(id => (item(id) || {}).code).filter(Boolean).join(', ') : x.target === 'rolls' ? (x.rolls || []).map(id => (roll(id) || {}).no).filter(Boolean).join(', ') : '';
-  const sc = x.scope || {};
+  const sc = x.scope || {}, scp0 = { depts: [...(sc.depts || [])], groups: [...(sc.groups || [])], sizes: [...(sc.sizes || [])], sizeBand: [...(sc.sizeBand || [])], widths: [...(sc.widths || [])], models: [...(sc.models || [])] };
   const body = `<div class="form-grid">${fld('اسم التصفية', `<input name="name" value="${esc(x.name || '')}" ${dis}>`)}${fld('التصفية على', `<select name="target" ${dis}>${Object.entries(CLR_TARGET).map(([k, v]) => opt(k, v, x.target)).join('')}</select>`)}${fld('السبب', `<select name="reason" ${dis}>${CLR_REASONS.map(r => opt(r, r, x.reason)).join('')}</select>`)}
       ${fld('أرقام الأصناف أو الرولات (افصل بفاصلة)', `<textarea name="list" rows="2" dir="ltr" ${dis}>${esc(list)}</textarea>`, 'wide')}
-      ${fld('القسم (للمجموعة)', `<select name="dept" ${dis}>${opt('', '—', (sc.depts || [])[0])}${DEPTS.map(d => opt(d, d, (sc.depts || [])[0])).join('')}</select>`)}${fld('أرقام (مثل 06-123* أو 06-123-200300)', `<input name="codes" dir="ltr" value="${esc(sc.codes || '')}" ${dis}>`)}${fld('المجموعة', `<input name="groups" value="${esc((sc.groups || []).join(', '))}" ${dis}>`)}${fld('الموديل', `<input name="models" value="${esc((sc.models || []).join(', '))}" ${dis}>`)}
+      ${fld('أرقام (مثل 06-123* أو 06-123-200300)', `<input name="codes" dir="ltr" value="${esc(sc.codes || '')}" ${dis}>`)}</div>
+      <div id="cl-scp" class="${x.target === 'scope' ? '' : 'muted'}"><h4>النطاق <small class="muted">(لـ«مجموعة»: القسم والمجموعة والمقاس والعرض والموديل)</small></h4>${scopePanel(scp0)}</div><div class="form-grid">
       ${fld('سعر التصفية (شامل الضريبة)', `<input type="number" step="0.01" name="price" value="${esc(x.price || '')}" ${dis}>`)}${fld('أو نسبة الخصم %', `<input type="number" step="0.1" name="disc" value="${esc(x.disc || '')}" ${dis}>`)}${fld('من', `<input type="date" name="from" value="${esc(x.from || '')}" ${dis}>`)}${fld('إلى (فاضي = حتى ينفد)', `<input type="date" name="to" value="${esc(x.to || '')}" ${dis}>`)}
       ${fld('الفرع', `<select name="branch" ${dis}>${branchOptions((x.branches || [])[0] || '', true)}</select>`)}${fld('سارية', `<select name="active" ${dis}>${opt('1', 'نعم', x.active === false ? '' : '1')}${opt('', 'موقوفة', x.active === false ? '' : '1')}</select>`)}${fld('ملاحظات', `<input name="note" value="${esc(x.note || '')}" ${dis}>`, 'wide')}</div>
     ${c ? metaGrid([['الأصناف', clrItems(c).length], ['المتبقي', fmtQ(clrRemaining(c))], ['المباع', fmtQ(clrSales(c).qty) + ' · ' + money(clrSales(c).net)], ['حددها', (c.by || '—') + ' ' + String(c.at || '').slice(0, 10)]]) : ''}
     <p class="muted small">الأصناف المحددة: «أرقام الأصناف». الرولات المحددة: «أرقام الرولات» (الرول التالف ما يدخل). المجموعة: القسم أو الأرقام بنجمة أو المجموعة أو الموديل.</p>`;
-  const acts = can ? [{ label: 'حفظ', cls: 'primary', onClick: ov => { const f = readForm(ov); f.active = f.active === '1'; return saveClear(f, c); } }] : [];
+  const acts = can ? [{ label: 'حفظ', cls: 'primary', onClick: ov => { const f = readForm(ov); f.active = f.active === '1'; f._scope = scp0; return saveClear(f, c); } }] : [];
   acts.push({ label: 'إغلاق', value: null });
-  const r = await modal(c ? c.no + ' — ' + c.name : 'تصفية جديدة', body, { wide: true, actions: acts });
+  const r = await modal(c ? c.no + ' — ' + c.name : 'تصفية جديدة', body, { wide: true, actions: acts, onOpen: ov => { const b = () => bindScopePanel($('#cl-scp', ov), scp0, () => { $('#cl-scp [data-scp]', ov).outerHTML = scopePanel(scp0); b(); }); if (can) b(); } });
   if (r) { commit(); toast('تم حفظ التصفية'); ROUTES.pricing(); }
 }
 
@@ -8537,6 +8550,110 @@ function costPrint(box) {
   if (!xs.length) return;
   $('#cp-print').onclick = () => openLabels('price', xs.map(it => ({ item: it, qty: 1 })));
   $('#cp-done').onclick = async () => { if (!await confirmBox(`تأكيد طباعة بطاقات ${xs.length} صنف وشيل علامة «تحتاج طباعة»؟`)) return; for (const it of xs) it.needPrint = false; logAct('طباعة بطاقات الأسعار', xs.length + ' صنف'); commit(); costPrint(box); };
+}
+
+/* ==== 30-scope.js ==== */
+/* =====================================================================
+   لوحة اختيار الأصناف (القسم ← المجموعة ← المقاس/العرض ← الموديل)
+   - المجموعات تتصفّى حسب القسم المختار، مع بحث وعدد الأصناف وتحديد متعدد
+   - المقاس لقطع السجاد فقط (مرتب بالمساحة + صغير/متوسط/كبير)، والعرض للرولات فقط
+   - أقسام تنطوي، وسطر ملخص، و«مسح الكل»، وقائمة المجموعات اللي ما لها اسم (تسميها مباشرة)
+   تُستخدم في: التعديل الجماعي للأسعار، نطاق العروض، نطاق التصفية
+   ===================================================================== */
+const SIZE_BANDS = [['s', 'صغير (أقل من 2 م²)', 0, 2], ['m', 'متوسط (2–6 م²)', 2, 6], ['l', 'كبير (أكثر من 6 م²)', 6, 1e9]];
+const itemSizeKey = it => { const p = it.unit !== 'م طولي' ? pieceSize(it) : null; return p ? String(p.size) : String(it.size || ''); };
+const sizeArea = s => { const m = String(s).match(/(\d+(?:\.\d+)?)\D+(\d+(?:\.\d+)?)/); return m ? m[1] * m[2] / 10000 : 0; };
+const bandOf = s => { const a = r2(sizeArea(s)); return !(a > 0) ? '' : a < 2 ? 's' : a <= 6 ? 'm' : 'l'; };
+const isPieceItem = it => it.unit !== 'م طولي' && !!pieceSize(it);
+const isRollLike = it => it.unit === 'م طولي';
+/** هل الصنف داخل اختيار اللوحة؟ skip = اسم فلتر نتجاهله (لحساب الأعداد) */
+function scopeHit(sc, it, skip) {
+  if (skip !== 'depts' && sc.depts && sc.depts.length && !sc.depts.includes(it.dept)) return false;
+  if (skip !== 'groups' && sc.groups && sc.groups.length && !sc.groups.includes(it.group || '')) return false;
+  if (skip !== 'sizes' && ((sc.sizes && sc.sizes.length) || (sc.sizeBand && sc.sizeBand.length))) { const s = itemSizeKey(it); if (sc.sizes && sc.sizes.length && !sc.sizes.includes(s)) return false; if (sc.sizeBand && sc.sizeBand.length && !sc.sizeBand.includes(bandOf(s))) return false; }
+  if (skip !== 'widths' && sc.widths && sc.widths.length && !sc.widths.includes(String(num(it.width)))) return false;
+  if (skip !== 'models' && sc.models && sc.models.length && !sc.models.includes(it.model || '')) return false;
+  return true;
+}
+const SCP = new WeakMap();
+const scpState = sc => SCP.get(sc) || (SCP.set(sc, { gq: '', open: { depts: true, groups: true, sizes: true, widths: true } }), SCP.get(sc));
+function scopeSummary(sc) {
+  const p = [];
+  if ((sc.depts || []).length) p.push('القسم: ' + sc.depts.join('، '));
+  if ((sc.groups || []).length) p.push('المجموعة: ' + (sc.groups.length <= 3 ? sc.groups.map(g => g + (groupName(g) ? ' ' + groupName(g) : '')).join('، ') : sc.groups.length + ' مجموعة'));
+  if ((sc.sizeBand || []).length) p.push('الحجم: ' + sc.sizeBand.map(b => SIZE_BANDS.find(x => x[0] === b)[1].split(' (')[0]).join('، '));
+  if ((sc.sizes || []).length) p.push('المقاس: ' + (sc.sizes.length <= 4 ? sc.sizes.map(szT).join('، ') : sc.sizes.length + ' مقاس'));
+  if ((sc.widths || []).length) p.push('العرض: ' + sc.widths.map(w => w + ' م').join('، '));
+  if ((sc.models || []).length) p.push('الموديل: ' + sc.models.join('، '));
+  return p;
+}
+function scopePanel(sc, o = {}) {
+  for (const k of ['depts', 'groups', 'sizes', 'sizeBand', 'widths', 'models']) if (!Array.isArray(sc[k])) sc[k] = [];
+  const st = scpState(sc), pool = (o.pool || S.items).filter(i => i.active !== false && i.unit !== 'خدمة');
+  const cnt = (skip, key) => { const m = {}; for (const it of pool) if (scopeHit(sc, it, skip)) { const k = key(it); if (k !== '' && k != null) m[k] = (m[k] || 0) + 1; } return m; };
+  const chip = (key, v, label, n) => `<button type="button" class="chip ${sc[key].includes(String(v)) ? 'on' : ''}" data-sk="${key}" data-sv="${esc(String(v))}">${label}${n != null ? ` <small>${n}</small>` : ''}</button>`;
+  const sec = (key, title, inner, badge) => `<details class="scp-sec" data-sec="${key}" ${st.open[key] ? 'open' : ''}><summary><b>${title}</b> <small class="muted">${badge || ''}</small></summary><div class="scp-in">${inner}</div></details>`;
+  const dc = cnt('depts', i => i.dept);
+  const deptsHtml = `<div class="chips">${DEPTS.filter(d => dc[d] || sc.depts.includes(d)).map(d => chip('depts', d, esc(d), dc[d] || 0)).join('')}</div>`;
+  // المجموعات (حسب القسم المختار)
+  const gc = cnt('groups', i => i.group), gs = Object.keys(gc).concat(sc.groups.filter(g => !gc[g])).sort((a, b) => a.localeCompare(b, 'en', { numeric: true }));
+  const unnamed = gs.filter(g => !groupName(g));
+  const groupsHtml = `<div class="toolbar scp-gt"><input type="search" class="scp-gq" placeholder="ابحث برقم أو اسم المجموعة" value="${esc(st.gq)}"><button type="button" class="btn sm" data-sa="gall">تحديد الظاهر</button><button type="button" class="btn sm" data-sa="gnone">إلغاء التحديد</button>${unnamed.length ? `<button type="button" class="btn sm" data-sa="unnamed">بدون اسم (${unnamed.length})</button>` : ''}</div><div class="scp-gl"></div>`;
+  // المقاس: لقطع السجاد فقط
+  const pieces = pool.filter(i => isPieceItem(i) && scopeHit(sc, i, 'sizes')), sc2 = {}; for (const it of pieces) { const s = itemSizeKey(it); if (s) sc2[s] = (sc2[s] || 0) + 1; }
+  const sizes = Object.keys(sc2).sort((a, b) => sizeArea(a) - sizeArea(b) || a.localeCompare(b)), bc = {}; for (const s of sizes) { const b = bandOf(s); bc[b] = (bc[b] || 0) + sc2[s]; }
+  const sizesHtml = `<div class="chips">${SIZE_BANDS.map(([k, t]) => chip('sizeBand', k, esc(t), bc[k] || 0)).join('')}</div><div class="chips">${sizes.filter(s => !sc.sizeBand.length || sc.sizeBand.includes(bandOf(s))).map(s => chip('sizes', s, `<bdi dir="ltr">${esc(szT(s))}</bdi>`, sc2[s])).join('')}</div>`;
+  // العرض: للرولات فقط
+  const wc = {}; for (const it of pool) if (isRollLike(it) && num(it.width) && scopeHit(sc, it, 'widths')) { const w = String(num(it.width)); wc[w] = (wc[w] || 0) + 1; }
+  const widths = Object.keys(wc).sort((a, b) => a - b);
+  const mc = cnt('models', i => i.model || ''), models = Object.keys(mc).sort();
+  const total = pool.filter(i => scopeHit(sc, i)).length, sum_ = scopeSummary(sc);
+  return `<div class="scp" data-scp="1">
+    <div class="scp-sum">${sum_.length ? sum_.map(x => `<span class="badge">${esc(x)}</span>`).join(' ') : '<span class="muted">كل الأصناف</span>'} <b class="scp-n">${total} صنف</b> ${sum_.length ? '<button type="button" class="btn sm" data-sa="clear">مسح الكل</button>' : ''}</div>
+    ${sec('depts', 'القسم', deptsHtml, sc.depts.length ? sc.depts.length + ' محدد' : '')}
+    ${gs.length ? sec('groups', 'المجموعة', groupsHtml, (sc.groups.length ? sc.groups.length + ' محدد من ' : '') + gs.length) : ''}
+    ${sizes.length ? sec('sizes', 'المقاس (قطع السجاد)', sizesHtml, (sc.sizes.length + sc.sizeBand.length ? (sc.sizes.length + sc.sizeBand.length) + ' محدد من ' : '') + sizes.length) : ''}
+    ${widths.length ? sec('widths', 'العرض (الرولات)', `<div class="chips">${widths.map(w => chip('widths', w, w + ' م', wc[w])).join('')}</div>`, sc.widths.length ? sc.widths.length + ' محدد' : '') : ''}
+    ${models.length ? sec('models', 'الموديل', `<div class="chips">${models.map(m => chip('models', m, esc(m), mc[m])).join('')}</div>`, sc.models.length ? sc.models.length + ' محدد' : '') : ''}
+  </div>`;
+}
+/** يربط اللوحة: onChange() يُستدعى بعد أي تغيير (المتصل يعيد رسمها) */
+function bindScopePanel(root, sc, onChange, o = {}) {
+  const box = $('[data-scp]', root); if (!box) return; const st = scpState(sc);
+  const pool = () => (o.pool || S.items).filter(i => i.active !== false && i.unit !== 'خدمة');
+  const visGroups = () => { const m = {}; for (const it of pool()) if (scopeHit(sc, it, 'groups') && it.group) m[it.group] = (m[it.group] || 0) + 1; for (const g of sc.groups) if (!(g in m)) m[g] = 0; return Object.entries(m).filter(([g]) => !st.gq || smartMatch(g + ' ' + groupName(g), st.gq)).sort((a, b) => a[0].localeCompare(b[0], 'en', { numeric: true })); };
+  const drawG = () => {
+    const gl = $('.scp-gl', box); if (!gl) return; const xs = visGroups();
+    gl.innerHTML = xs.length ? xs.slice(0, 400).map(([g, n]) => `<label class="scp-g ${sc.groups.includes(g) ? 'on' : ''}"><input type="checkbox" data-g="${esc(g)}" ${sc.groups.includes(g) ? 'checked' : ''}><bdi dir="ltr">${hl(g, st.gq)}</bdi> <span>${groupName(g) ? hl(groupName(g), st.gq) : '<i class="muted">بدون اسم</i>'}</span> <small class="muted">${n}</small></label>`).join('') + (xs.length > 400 ? `<p class="muted small">+${xs.length - 400} — ضيّق البحث</p>` : '') : '<p class="muted small">لا توجد مجموعات مطابقة</p>';
+    $$('[data-g]', gl).forEach(c => c.onchange = () => { const g = c.dataset.g, i = sc.groups.indexOf(g); if (c.checked && i < 0) sc.groups.push(g); if (!c.checked && i >= 0) sc.groups.splice(i, 1); onChange(); });
+  };
+  $$('details[data-sec]', box).forEach(d => d.addEventListener('toggle', () => { st.open[d.dataset.sec] = d.open; }));
+  $$('[data-sk]', box).forEach(b => b.onclick = () => {
+    const a = sc[b.dataset.sk], v = b.dataset.sv, i = a.indexOf(v); if (i >= 0) a.splice(i, 1); else a.push(v);
+    if (b.dataset.sk === 'depts') { const ok = new Set(pool().filter(it => scopeHit(sc, it, 'groups')).map(it => it.group)); sc.groups = sc.groups.filter(g => ok.has(g)); } // مجموعات خارج القسم تنشال
+    if (b.dataset.sk === 'sizeBand') sc.sizes = sc.sizes.filter(s => !sc.sizeBand.length || sc.sizeBand.includes(bandOf(s)));
+    onChange();
+  });
+  const gq = $('.scp-gq', box); if (gq) gq.oninput = debounce(() => { st.gq = gq.value.trim(); drawG(); }, 120);
+  $$('[data-sa]', box).forEach(b => b.onclick = async () => {
+    const a = b.dataset.sa;
+    if (a === 'clear') { for (const k of ['depts', 'groups', 'sizes', 'sizeBand', 'widths', 'models']) sc[k] = []; st.gq = ''; return onChange(); }
+    if (a === 'gall') { for (const [g] of visGroups()) if (!sc.groups.includes(g)) sc.groups.push(g); return onChange(); }
+    if (a === 'gnone') { sc.groups = []; return onChange(); }
+    if (a === 'unnamed') { if (await nameGroupsModal(visGroups().map(x => x[0]).filter(g => !groupName(g)))) onChange(); }
+  });
+  drawG();
+}
+/** تسمية المجموعات اللي ما لها اسم مباشرة */
+async function nameGroupsModal(gs) {
+  if (!gs.length) return toast('كل المجموعات لها أسماء', 'ok');
+  const ex = g => S.items.find(i => i.group === g) || {};
+  const r = await modal('مجموعات بدون اسم (' + gs.length + ')', `<p class="muted small">اكتب اسم المجموعة (مثال: «فلاش»، «إيزابيلا»). الفاضي يبقى بدون اسم. يظهر مثال من أصنافها للمساعدة.</p><div class="tbl-wrap" style="max-height:55vh"><table class="tbl"><thead><tr><th>المجموعة</th><th>مثال من أصنافها</th><th>الاسم</th></tr></thead><tbody>${gs.slice(0, 300).map(g => `<tr><td><bdi dir="ltr">${esc(g)}</bdi></td><td class="small">${esc(ex(g).name || '')}</td><td><input class="ng" data-g="${esc(g)}" style="min-width:160px"></td></tr>`).join('')}</tbody></table></div>`,
+    { wide: true, actions: [{ label: 'حفظ الأسماء', cls: 'primary', onClick: ov => { const m = {}; $$('.ng', ov).forEach(i => { if (i.value.trim()) m[i.dataset.g] = i.value.trim(); }); return m; } }, { label: 'إلغاء', value: null }] });
+  if (!r || !Object.keys(r).length) return false;
+  S.settings.groupNames = { ...(S.settings.groupNames || {}), ...r };
+  for (const it of S.items) if (r[it.group] && !it.groupName) it.groupName = r[it.group];
+  logAct('تسمية مجموعات', Object.keys(r).length + ' مجموعة'); commit(); toast('تم حفظ ' + Object.keys(r).length + ' اسم', 'ok'); return true;
 }
 
 </script>

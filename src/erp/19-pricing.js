@@ -41,7 +41,8 @@ function inScope(sc, it) {
   if (sc.depts && sc.depts.length && !sc.depts.includes(it.dept)) return false;
   if (sc.codes && !codeIn(it.code, sc.codes)) return false;
   if (sc.widths && sc.widths.length && !sc.widths.includes(String(num(it.width)))) return false;
-  if (sc.sizes && sc.sizes.length && !sc.sizes.includes(String(it.size || ''))) return false;
+  if (sc.sizes && sc.sizes.length && !sc.sizes.includes(itemSizeKey(it))) return false;
+  if (sc.sizeBand && sc.sizeBand.length && !sc.sizeBand.includes(bandOf(itemSizeKey(it)))) return false;
   if (sc.groups && sc.groups.length && !sc.groups.includes(it.group || '')) return false;
   if (sc.models && sc.models.length && !sc.models.includes(it.model || '')) return false;
   if (sc.suppliers && sc.suppliers.length && !sc.suppliers.includes(it.supplierId)) return false;
@@ -139,11 +140,11 @@ function applyDueBatches() {
   if (!due.length) return 0; due.forEach(applyBatch); commit(); toast('طُبّق ' + due.length + ' تعديل أسعار مجدول', 'ok'); return due.length;
 }
 /* ---------- الفلاتر المشتركة ---------- */
-const PB = { f: { depts: [], widths: [], sizes: [], groups: [], models: [] }, m: { target: 'base', type: 'pct', value: 5, round: '', guard: true, showOld: false, effective: '', reason: '' }, rows: null, sort: { k: 'code', d: 1 }, view: '' };
+const PB = { f: { depts: [], widths: [], sizes: [], sizeBand: [], groups: [], models: [] }, m: { target: 'base', type: 'pct', value: 5, round: '', guard: true, showOld: false, effective: '', reason: '' }, rows: null, sort: { k: 'code', d: 1 }, view: '' };
 function itemFilter(f, br) {
   const sm = stockMap(br || undefined);
   return S.items.filter(it => it.active !== false && it.unit !== 'خدمة' || f.services).filter(it => {
-    if (!inScope({ depts: f.depts, codes: f.codes, widths: f.widths, sizes: f.sizes, groups: f.groups, models: f.models, suppliers: f.supplier ? [f.supplier] : null, origins: f.origin ? [f.origin] : null, colors: f.color, units: f.unit ? [f.unit] : null }, it)) return false;
+    if (!inScope({ depts: f.depts, codes: f.codes, widths: f.widths, sizes: f.sizes, sizeBand: f.sizeBand, groups: f.groups, models: f.models, suppliers: f.supplier ? [f.supplier] : null, origins: f.origin ? [f.origin] : null, colors: f.color, units: f.unit ? [f.unit] : null }, it)) return false;
     if (f.q && !itemMatches(it, f.q)) return false;
     const p = num(it.price), c = num(it.cost), mg = marginOf(p, c), q = sm[it.id] || 0;
     if (f.pmin !== '' && f.pmin != null && p < num(f.pmin)) return false; if (f.pmax !== '' && f.pmax != null && p > num(f.pmax)) return false;
@@ -159,12 +160,8 @@ const costUp = it => num(it.cost) > 0 && (num(it.priceCost) ? num(it.cost) > num
 const distinct = f => [...new Set(S.items.map(f).filter(v => v !== '' && v != null && v !== 0))].sort((a, b) => String(a).localeCompare(String(b), 'ar', { numeric: true }));
 function filterForm(f, cost) {
   const chips = (key, vals, lab = v => v) => `<div class="chips">${vals.map(v => `<button type="button" class="chip ${(f[key] || []).includes(String(v)) ? 'on' : ''}" data-ck="${key}" data-cv="${esc(String(v))}">${esc(lab(v))}</button>`).join('') || '<span class="muted small">—</span>'}</div>`;
-  return `<div class="pfx">
-    <div class="pf-row"><b>النوع (القسم)</b>${chips('depts', DEPTS)}</div>
-    <div class="pf-row"><b>العرض</b>${chips('widths', distinct(i => num(i.width)).map(String), v => v + ' م')}</div>
-    ${distinct(i => i.size).length ? `<div class="pf-row"><b>المقاس</b>${chips('sizes', distinct(i => i.size), szT)}</div>` : ''}
-    ${distinct(i => i.group).length ? `<div class="pf-row"><b>المجموعة</b>${chips('groups', distinct(i => i.group), g => g + (groupName(g) ? ' ' + groupName(g) : ''))}</div>` : ''}
-    ${distinct(i => i.model).length ? `<div class="pf-row"><b>الموديل</b>${chips('models', distinct(i => i.model))}</div>` : ''}
+  return `<div class="pfx">${scopePanel(f)}
+    <details class="scp-sec" ${f._more ? 'open' : ''} data-more="1"><summary><b>فلاتر إضافية</b> <small class="muted">رقم، بحث، مورد، منشأ، لون، سعر، تكلفة، هامش، مخزون</small></summary>
     <div class="form-grid">
       ${fld('رقم الصنف (مثال: 1001-1050, 2003, 06-123*)', `<input data-f="codes" dir="ltr" value="${esc(f.codes || '')}">`)}${fld('بحث ذكي (اسم، رقم، لون، مقاس، مجموعة)', `<input data-f="q" value="${esc(f.q || '')}">`)}
       ${fld('المورد', `<select data-f="supplier">${opt('', 'الكل', f.supplier)}${S.suppliers.map(s => opt(s.id, s.name, f.supplier)).join('')}</select>`)}${fld('المنشأ', `<select data-f="origin">${opt('', 'الكل', f.origin)}${distinct(i => i.origin).map(o => opt(o, o, f.origin)).join('')}</select>`)}
@@ -173,9 +170,10 @@ function filterForm(f, cost) {
       ${cost ? `${fld('التكلفة من', `<input data-f="cmin" type="number" value="${esc(f.cmin ?? '')}">`)}${fld('التكلفة إلى', `<input data-f="cmax" type="number" value="${esc(f.cmax ?? '')}">`)}${fld('الهامش % من', `<input data-f="mmin" type="number" value="${esc(f.mmin ?? '')}">`)}${fld('الهامش % إلى', `<input data-f="mmax" type="number" value="${esc(f.mmax ?? '')}">`)}` : ''}
       ${fld('المخزون', `<select data-f="stock">${[['', 'الكل'], ['has', 'فيه رصيد'], ['none', 'بدون رصيد'], ['stale', 'راكد +90 يوم'], ['below', 'تحت الحد الأدنى']].map(([k, t]) => opt(k, t, f.stock)).join('')}</select>`)}
       ${fld('تنبيه', `<select data-f="flag">${[['', '—'], ...(cost ? [['costup', 'التكلفة زادت والسعر ما تغيّر'], ['low', 'تحت الحد الأدنى للهامش'], ['target', 'تحت الهامش المستهدف']] : []), ['noprice', 'بدون سعر']].map(([k, t]) => opt(k, t, f.flag)).join('')}</select>`)}
-    </div></div>`;
+    </div></details></div>`;
 }
 function bindFilter(root, f, redraw) {
+  bindScopePanel(root, f, redraw); const mo = $('[data-more]', root); if (mo) mo.addEventListener('toggle', () => { f._more = mo.open; });
   $$('[data-ck]', root).forEach(b => b.onclick = () => { const a = f[b.dataset.ck] || (f[b.dataset.ck] = []), v = b.dataset.cv, i = a.indexOf(v); if (i >= 0) a.splice(i, 1); else a.push(v); redraw(); });
   $$('[data-f]', root).forEach(el => { const set = () => { f[el.dataset.f] = el.value.trim(); redraw(); }; if (el.tagName === 'INPUT') liveInput(el, set, 350); else el.onchange = set; });
 }
@@ -205,7 +203,7 @@ function pBulk(box) {
     <div id="pm-out"></div>`;
   const redraw = () => { PB.rows = null; pBulk(box); };
   bindFilter(box, f, redraw);
-  $('#pf-clr').onclick = () => { PB.f = { depts: [], widths: [], sizes: [], groups: [], models: [] }; PB.rows = null; go('#/pricing?t=bulk'); };
+  $('#pf-clr').onclick = () => { PB.f = { depts: [], widths: [], sizes: [], sizeBand: [], groups: [], models: [] }; PB.rows = null; go('#/pricing?t=bulk'); };
   const rd = () => { m.target = $('#pm-target').value; m.type = $('#pm-type').value; m.value = num($('#pm-val').value); m.round = $('#pm-round').value; m.effective = $('#pm-eff').value; m.reason = $('#pm-reason').value.trim(); m.guard = $('#pm-guard') ? $('#pm-guard').checked : true; m.showOld = $('#pm-old').checked; };
   $('#pm-type').onchange = () => { rd(); pBulk(box); };
   const curOf = it => m.target === 'base' ? num(it.price) : listPriceOf(S.priceLists.find(l => l.id === m.target), it);
@@ -291,9 +289,7 @@ async function promoModal(p) {
     ${fld('ساري', `<label class="chk"><input type="checkbox" id="pp-act" ${p.active ? 'checked' : ''}> مفعّل</label>`, 'chk')}${fld('العملاء', `<label class="chk"><input type="checkbox" id="pp-retail" ${p.retailOnly ? 'checked' : ''}> لعملاء القطاعي فقط (لا يُجمع مع قوائم الأسعار الخاصة)</label>`, 'chk')}</div>
     <h4>الفروع <small class="muted">(بدون تحديد = كل الفروع)</small></h4><div class="chips">${S.branches.map(b => `<button type="button" class="chip ${p.branches.includes(b.id) ? 'on' : ''}" data-pb="${b.id}">${esc(b.name)}</button>`).join('')}</div>
     <h4>النطاق <small class="muted">(بدون تحديد = كل الأصناف)</small></h4>
-    <div class="pf-row"><b>النوع</b><div class="chips">${DEPTS.map(d => `<button type="button" class="chip ${p.scope.depts.includes(d) ? 'on' : ''}" data-ps="depts" data-v="${esc(d)}">${esc(d)}</button>`).join('')}</div></div>
-    <div class="pf-row"><b>العرض</b><div class="chips">${distinct(i => num(i.width)).map(String).map(w => `<button type="button" class="chip ${p.scope.widths.includes(w) ? 'on' : ''}" data-ps="widths" data-v="${w}">${w} م</button>`).join('')}</div></div>
-    ${distinct(i => i.size).length ? `<div class="pf-row"><b>المقاس</b><div class="chips">${distinct(i => i.size).map(w => `<button type="button" class="chip ${p.scope.sizes.includes(w) ? 'on' : ''}" data-ps="sizes" data-v="${esc(w)}">${esc(w)}</button>`).join('')}</div></div>` : ''}
+    <div id="pp-scp">${scopePanel(p.scope)}</div>
     <div class="form-grid">${fld('أرقام الأصناف (مثال: 1001-1010, 2003)', `<input id="pp-codes" dir="ltr" value="${esc(p.scope.codes || '')}">`)}${fld('ملاحظة', `<input id="pp-note" value="${esc(p.note || '')}">`)}</div>
     <p class="muted small" id="pp-n"></p>`;
   return modal(isNew ? 'عرض جديد' : 'العرض ' + p.no, body(), {
@@ -303,7 +299,7 @@ async function promoModal(p) {
       const wire = () => {
         $('#pp-type', ov).onchange = () => { rd(); $('.modal-b', ov).innerHTML = body(); wire(); };
         $$('[data-pb]', ov).forEach(b => b.onclick = () => { const i = p.branches.indexOf(b.dataset.pb); if (i >= 0) p.branches.splice(i, 1); else p.branches.push(b.dataset.pb); b.classList.toggle('on'); });
-        $$('[data-ps]', ov).forEach(b => b.onclick = () => { const a = p.scope[b.dataset.ps], i = a.indexOf(b.dataset.v); if (i >= 0) a.splice(i, 1); else a.push(b.dataset.v); b.classList.toggle('on'); cnt(); });
+        const scp = () => bindScopePanel($('#pp-scp', ov), p.scope, () => { $('#pp-scp', ov).innerHTML = scopePanel(p.scope); scp(); cnt(); }); scp();
         $('#pp-codes', ov).oninput = () => { p.scope.codes = $('#pp-codes', ov).value.trim(); cnt(); };
         cnt();
       };
