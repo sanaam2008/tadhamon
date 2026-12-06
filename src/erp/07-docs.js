@@ -85,6 +85,14 @@ function viewDoc(d) {
   if (d.type === 'inv') info = kpis([{ t: 'الإجمالي', v: money(t.total) }, { t: 'المدفوع', v: money(invPaid(d)) }, { t: 'المرتجع', v: money(invReturned(d)) }, { t: 'المتبقي', v: money(Math.max(0, invDue(d))), cls: invDue(d) > 0 ? 'warn' : 'ok' }]);
   if (d.type === 'bill') info = kpis([{ t: 'الإجمالي', v: money(t.total) }, { t: 'المدفوع', v: money(billPaid(d)) }, { t: 'المتبقي', v: money(Math.max(0, billDue(d))) }, { t: 'الاستحقاق', v: d.dueDate || '' }]);
   if (d.type === 'so') info = kpis([{ t: 'حالة التسليم', v: soStatus(d) }, { t: 'الإجمالي', v: money(t.total) }]);
+  if (d.type === 'trf' && canCost() && typeof buyStats === 'function') {
+    // تكلفة التحويل: كمية كل صنف × تكلفته عند الإرسال، ومتوسط سعر الشراء للفرع المستلم شاملاً الوارد بالتحويل
+    const outs = S.moves.filter(m => m.refId === d.id && m.branch === d.branch && m.qty < 0), om = {};
+    for (const m of outs) { const o = om[m.itemId] || (om[m.itemId] = { q: 0, v: 0 }); o.q += -m.qty; o.v += -mval(m); }
+    const rows = Object.entries(om).map(([id, o]) => { const it = item(id) || {}, s = buyStats(id, { branch: d.toBranch }); return { code: it.code, name: it.name, q: r3(o.q), c: o.q ? r2(o.v / o.q) : 0, v: r2(o.v), last: buyStats(id).last, ia: s.inAvg }; });
+    if (rows.length) info = kpis([{ t: 'قيمة التحويل بالتكلفة', v: money(sum(rows, 'v')) }, { t: 'الأصناف', v: rows.length }, { t: 'إلى', v: branchName(d.toBranch) }])
+      + `<div class="card"><h3>تكلفة التحويل <small class="muted">بدون ضريبة</small></h3>${table([{ k: 'code', t: 'الرقم' }, { k: 'name', t: 'الصنف' }, { k: 'q', t: 'الكمية', f: 'num' }, { k: 'c', t: 'تكلفة الوحدة', f: 'money' }, { k: 'v', t: 'القيمة', f: 'money' }, { k: 'last', t: 'آخر سعر شراء', f: 'money' }, { k: 'ia', t: 'متوسط الوارد للفرع المستلم', f: 'money' }], rows, { total: { q: r3(sum(rows, 'q')), v: r2(sum(rows, 'v')) } })}</div>`;
+  }
   view().innerHTML = `<div class="toolbar"><a class="btn" href="#/list/${d.type}">→ رجوع</a>${statusBadge(d.status)}
       <button class="btn" data-a="out">🖨 طباعة / PDF / Excel / واتساب</button>${acts.map(([a, l, c]) => `<button class="btn ${c || ''}" data-a="${a}">${esc(l)}</button>`).join('')}</div>
     ${d.status === 'cancelled' ? `<div class="alert bad">ملغي بواسطة ${esc(d.cancelledBy || '')} — ${esc(d.cancelReason || '')} (القيود والحركات معكوسة)</div>` : ''}

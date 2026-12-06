@@ -952,6 +952,8 @@ await page.evaluate(() => { const b = document.querySelector('.azb-r[data-f=dept
 azc.cross = await page.evaluate(() => /dept=/.test(location.hash) && !!document.querySelector('.az-chip'));
 ok('التحليلات: شرائح، مؤشرات، اتجاه، أعمدة تفلتر الصفحة كلها، وجدول لكل رسم', azc.cards >= 6 && azc.line && (azc.bars === 0 || azc.cross), JSON.stringify(azc));
 ok('صفحات رقم الصنف والتحليلات تفتح بدون أخطاء', Object.values(pgs).every(x => !x.err), JSON.stringify(pgs));
+const tv = await page.evaluate(async () => { const d = S.docs.find(x => x.type === 'trf' && ['sent', 'posted'].includes(x.status)); if (!d) return { none: true }; location.hash = '#/doc/trf/' + d.id; await new Promise(r => setTimeout(r, 300)); const c = [...document.querySelectorAll('.card h3')].find(h => h.textContent.includes('تكلفة التحويل')); return { ok: !!c, rows: c ? c.closest('.card').querySelectorAll('tbody tr').length : 0 }; });
+ok('التحويل المخزني يعرض تكلفة كل صنف وقيمته ومتوسط الوارد للفرع المستلم', tv.none || (tv.ok && tv.rows > 0), JSON.stringify(tv));
 // أصناف ناقصة: سعر + رصيد افتتاحي يدوي
 await page.evaluate(() => { location.hash = '#/missing?g=01-777'; }); await page.waitForSelector('#ms-t');
 const ms0 = await page.evaluate(() => ({ rows: document.querySelectorAll('#ms-t tbody tr').length, j: S.journals.length, ob: S.docs.filter(d => d.type === 'ob').length }));
