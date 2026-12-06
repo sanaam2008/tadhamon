@@ -835,6 +835,31 @@ const prr = await page.evaluate(() => { const F = { from: '2000-01-01', to: '209
   const ls = saleLines(F), it0 = ls.find(l => l.qty > 0); const us = ls.filter(l => l.itemId === it0.itemId && l.qty > 0).map(l => l.total / l.qty);
   const row = REPORTS.find(x => x.id === 's-item').run(F).rows.find(r => r.key === it0.itemId); out.manual = Math.abs(row.pmax - r2(Math.max(...us))) < 0.011 && Math.abs(row.pmin - r2(Math.min(...us))) < 0.011; return out; });
 ok('أعلى/أقل سعر بيع (شامل الضريبة) في 4 تقارير مبيعات حسب الصنف مع رقم الفاتورة', Object.values(prr).every(x => x === true || (x.cols && x.ok)) && prr['s-item'].n > 0 && prr.manual, JSON.stringify(prr));
+// ---------- التكلفة والأسعار ----------
+const cst9 = await page.evaluate(() => {
+  const it = S.items.find(i => isStock(i) && stockQty(i.id) > 1 && num(i.cost) > 0), q = stockQty(it.id), c0 = num(it.cost), acc = DL(it.dept, 'inv');
+  const invB0 = accBalance(acc), ob0 = accBalance(L('openBal')), val0 = r2(sum(S.moves.filter(m => m.itemId === it.id), mval)), h0 = S.priceHist.length;
+  const r = costApply([{ it, cost: r2(c0 + 10), price: r2(num(it.price) + 20) }], { reason: 'اختبار', counter: 'openBal' });
+  const val1 = r2(sum(S.moves.filter(m => m.itemId === it.id), mval)), je = r.je;
+  const out = { delta: r.reval, exp: r2(q * 10), invMove: r2(accBalance(acc) - invB0), obMove: r2(accBalance(L('openBal')) - ob0), valMove: r2(val1 - val0), jeBal: je && Math.abs(sum(je.lines, l => num(l.dr)) - sum(je.lines, l => num(l.cr))) < 0.01, hist: S.priceHist.slice(h0).map(h => h.kind).join(','), np: it.needPrint, cost: it.cost, tb: checkBalanced() };
+  // بدون رصيد: ما فيه قيد
+  const it2 = S.items.find(i => isStock(i) && Math.abs(stockQty(i.id)) < 0.0001) || S.items.find(i => i.unit === 'خدمة'); const j0 = S.journals.length;
+  const r2_ = costApply([{ it: it2, cost: num(it2.cost) + 5 }], {}); out.noStockJE = !r2_.je && S.journals.length === j0;
+  // سعر المجموعة × المساحة لقطعة سجاد
+  const pc = S.items.find(i => costBasis(i).k === 'm2'); out.piece = pc ? { f: costBasis(pc).f, ok: r2(100 * costBasis(pc).f) > 0 } : null;
+  return out;
+});
+ok('التكلفة والأسعار: تعديل تكلفة صنف عليه رصيد = قيد إعادة تقييم متوازن (المخزون = الرصيد × الفرق) والميزان متوازن', cst9.delta === cst9.exp && cst9.invMove === cst9.exp && cst9.obMove === -cst9.exp && cst9.valMove === cst9.exp && cst9.jeBal && cst9.tb.tbOk && cst9.tb.bsOk, JSON.stringify(cst9));
+ok('التكلفة والأسعار: السجل (سعر + تكلفة)، علامة «تحتاج طباعة»، وبدون رصيد ما فيه قيد', cst9.hist === 'price,cost' && cst9.np === true && cst9.noStockJE, JSON.stringify({ h: cst9.hist, np: cst9.np, ns: cst9.noStockJE, piece: cst9.piece }));
+for (const v of ['g', 'i', 'p']) { await page.evaluate(v => { location.hash = '#/pricing?t=cost&v=' + v; }, v); await page.waitForSelector('#cv'); await page.waitForTimeout(250); }
+await page.evaluate(() => { location.hash = '#/pricing?t=cost&v=i'; }); await page.waitForSelector('.ci-c');
+await page.fill('#cf-q', ''); const firstId = await page.$eval('#ci-t tr[data-id]', tr => tr.dataset.id);
+await page.fill(`#ci-t tr[data-id="${firstId}"] .ci-p`, '999'); await page.waitForTimeout(100);
+const cui9 = await page.evaluate(() => ({ n: $('#ci-n').textContent, m: $('#ci-t tr.hl .ci-m').textContent }));
+await page.click('#ci-go'); await page.waitForSelector('.modal #cp-r'); await page.fill('.modal #cp-r', 'اختبار الشاشة'); await page.click('.modal .btn.primary'); await page.waitForTimeout(300);
+const cui92 = await page.evaluate(id => ({ p: item(id).price, np: item(id).needPrint, hist: S.priceHist.slice(-1)[0].reason }), firstId);
+await page.evaluate(() => { location.hash = '#/pricing?t=cost&v=p'; }); await page.waitForSelector('#cv'); const npN9 = await page.$$eval('#cv tbody tr', t => t.length);
+ok('شاشة التكلفة والأسعار: تعديل سعر صنف → معاينة → اعتماد → يظهر في «تحتاج طباعة»', cui9.n === '1' && cui92.p === 999 && cui92.np && cui92.hist === 'اختبار الشاشة' && npN9 >= 2, JSON.stringify({ cui9, cui92, npN9 }));
 ok('تقرير أصناف التصفية', mx.rep && mx.rep.sq === 1 && mx.rep.n === 1, JSON.stringify(mx.rep));
 let cmErr = errors.length;
 for (const h of ['#/reports?r=i-sizes', '#/pricing?t=clear', '#/reports?r=q-clearance', '#/comm', '#/comm?t=plans', '#/comm?t=sellers', '#/comm?t=goals', '#/comm?t=cycles', '#/comm?t=pay', '#/comm?t=mine', '#/reports?r=m-sales', '#/reports?r=m-due', '#/reports?r=m-goals', '#/reports?r=m-newcust', '#/reports?r=m-depts', '#/reports?r=m-rank']) { await page.evaluate(h => { location.hash = h; }, h); await page.waitForTimeout(150); }

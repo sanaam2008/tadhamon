@@ -129,7 +129,7 @@ function applyBatch(b) {
     const old = num(it.price);
     priceHistAdd(it, old, r.new, b.reason, { batch: b.no });
     if (b.showOld && r.new < old) it.oldPrice = old; else if (r.new >= num(it.oldPrice)) it.oldPrice = 0;
-    it.price = r.new; it.priceChangedAt = new Date().toISOString(); it.priceCost = num(it.cost);
+    it.price = r.new; it.priceChangedAt = new Date().toISOString(); it.priceCost = num(it.cost); it.needPrint = true;
   }
   b.status = 'applied'; b.appliedAt = new Date().toISOString();
   logAct('تطبيق تعديل أسعار', b.no + ' — ' + b.rows.length + ' صنف');
@@ -180,12 +180,12 @@ function bindFilter(root, f, redraw) {
   $$('[data-f]', root).forEach(el => { const set = () => { f[el.dataset.f] = el.value.trim(); redraw(); }; if (el.tagName === 'INPUT') liveInput(el, set, 350); else el.onchange = set; });
 }
 /* ---------- الصفحة ---------- */
-const PTABS = [['bulk', 'تعديل الأسعار الجماعي'], ['promos', 'العروض والتخفيضات'], ['lists', 'قوائم الأسعار'], ['hist', 'سجل الأسعار'], ['batches', 'دفعات التعديل'], ['alerts', 'تنبيهات التسعير'], ['clear', 'التصفية'], ['rules', 'الإعدادات']];
+const PTABS = [['cost', 'التكلفة والأسعار'], ['bulk', 'تعديل الأسعار الجماعي'], ['promos', 'العروض والتخفيضات'], ['lists', 'قوائم الأسعار'], ['hist', 'سجل الأسعار'], ['batches', 'دفعات التعديل'], ['alerts', 'تنبيهات التسعير'], ['clear', 'التصفية'], ['rules', 'الإعدادات']];
 route('pricing', () => {
   guard('inventory'); PX(); applyDueBatches();
-  const tab = CUR.q.get('t') || 'bulk'; setTitle('الأسعار والعروض');
-  view().innerHTML = `<div class="tabs">${PTABS.filter(([k]) => k !== 'rules' || ['owner', 'gm'].includes(me().role)).map(([k, t]) => `<a class="tab ${k === tab ? 'on' : ''}" href="#/pricing?t=${k}">${t}</a>`).join('')}</div><div id="pv"></div>`;
-  ({ bulk: pBulk, promos: pPromos, lists: pLists, hist: pHist, batches: pBatches, alerts: pAlerts, clear: pClear, rules: pRules }[tab] || pBulk)($('#pv'));
+  const tab = CUR.q.get('t') || (canCost() ? 'cost' : 'bulk'); setTitle('الأسعار والعروض');
+  view().innerHTML = `<div class="tabs">${PTABS.filter(([k]) => (k !== 'rules' || ['owner', 'gm'].includes(me().role)) && (k !== 'cost' || canCost())).map(([k, t]) => `<a class="tab ${k === tab ? 'on' : ''}" href="#/pricing?t=${k}">${t}</a>`).join('')}</div><div id="pv"></div>`;
+  ({ cost: pCost, bulk: pBulk, promos: pPromos, lists: pLists, hist: pHist, batches: pBatches, alerts: pAlerts, clear: pClear, rules: pRules }[tab] || pBulk)($('#pv'));
 });
 /* ===== 1) التعديل الجماعي ===== */
 function pBulk(box) {
@@ -353,12 +353,12 @@ function listEditor(l) {
 /* ===== 4) سجل الأسعار ===== */
 function histRows(F = {}) {
   PX(); const cost = canCost();
-  return S.priceHist.filter(h => (!F.from || h.date >= F.from) && (!F.to || h.date <= F.to)).map(h => { const it = item(h.itemId) || {}; return { date: h.date, code: it.code, name: it.name, dept: it.dept, list: h.list || 'القطاعي', old: h.old, new: h.new, d: r2(h.new - h.old), dp: h.old ? r2((h.new - h.old) / h.old * 100) : 0, cost: h.cost, m0: marginOf(h.old, h.cost), m1: marginOf(h.new, h.cost), by: h.by, batch: h.batch || '', reason: h.reason || '', itemId: h.itemId, _c: cost }; }).sort(by(r => r.date, true));
+  return S.priceHist.filter(h => (!F.from || h.date >= F.from) && (!F.to || h.date <= F.to) && (cost || h.kind !== 'cost')).map(h => { const it = item(h.itemId) || {}; return { kind: h.kind === 'cost' ? 'تكلفة' : 'سعر بيع', jeNo: h.jeNo || '', date: h.date, code: it.code, name: it.name, dept: it.dept, list: h.kind === 'cost' ? '—' : h.list || 'القطاعي', old: h.old, new: h.new, d: r2(h.new - h.old), dp: h.old ? r2((h.new - h.old) / h.old * 100) : 0, cost: h.cost, m0: marginOf(h.old, h.cost), m1: marginOf(h.new, h.cost), by: h.by, batch: h.batch || '', reason: h.reason || '', itemId: h.itemId, _c: cost }; }).sort(by(r => r.date, true));
 }
 function pHist(box) {
   const cost = canCost(); let q = CUR.q.get('q') || '';
   const rows = histRows({ from: CUR.q.get('from') || '', to: CUR.q.get('to') || '' }).filter(r => !q || smartMatch(r.code + ' ' + r.name + ' ' + r.batch, q));
-  const cols = [C('date', 'التاريخ'), C('code', 'الرقم'), C('name', 'الصنف'), C('list', 'القائمة'), C('old', 'قبل', 'money'), C('new', 'بعد', 'money'), C('d', 'الفرق', 'money'), C('dp', 'الفرق %', 'pct'), ...(cost ? [C('cost', 'التكلفة وقتها', 'money'), C('m0', 'الهامش قبل', 'pct'), C('m1', 'الهامش بعد', 'pct')] : []), C('by', 'بواسطة'), C('batch', 'الدفعة'), C('reason', 'السبب')];
+  const cols = [C('date', 'التاريخ'), ...(cost ? [C('kind', 'النوع')] : []), C('code', 'الرقم'), C('name', 'الصنف'), C('list', 'القائمة'), C('old', 'قبل', 'money'), C('new', 'بعد', 'money'), C('d', 'الفرق', 'money'), C('dp', 'الفرق %', 'pct'), ...(cost ? [C('cost', 'التكلفة وقتها', 'money'), C('m0', 'الهامش قبل', 'pct'), C('m1', 'الهامش بعد', 'pct')] : []), C('by', 'بواسطة'), C('batch', 'الدفعة'), ...(cost ? [C('jeNo', 'قيد التقييم')] : []), C('reason', 'السبب')];
   box.innerHTML = `<div class="toolbar"><input id="ph-q" placeholder="بحث بالصنف أو رقم الدفعة" value="${esc(q)}" style="max-width:260px"><input type="date" id="ph-f" value="${esc(CUR.q.get('from') || '')}" style="max-width:160px"><input type="date" id="ph-t" value="${esc(CUR.q.get('to') || '')}" style="max-width:160px"><button class="btn" id="ph-o">طباعة / تصدير</button></div><div class="card">${table(cols, rows, { empty: 'لا توجد تغييرات أسعار مسجلة' })}</div>`;
   const upd = () => go(`#/pricing?t=hist&q=${encodeURIComponent($('#ph-q').value)}&from=${$('#ph-f').value}&to=${$('#ph-t').value}`);
   liveInput($('#ph-q'), () => goQuiet(`#/pricing?t=hist&q=${encodeURIComponent($('#ph-q').value)}&from=${$('#ph-f').value}&to=${$('#ph-t').value}`)); $('#ph-f').onchange = upd; $('#ph-t').onchange = upd;

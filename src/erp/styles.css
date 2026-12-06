@@ -301,3 +301,7 @@ td.bad{color:#b91c1c;font-weight:700}
 .gs-r{overflow:auto;padding:6px}
 .gs-g{font-size:12px;font-weight:700;color:var(--brand,#0a7a2f);padding:8px 10px 4px}
 @media (max-width:700px){.gs-btn span{display:none}.gs-ov{padding:8px}.gs{max-height:92vh}.sg-box{max-height:50vh}}
+
+/* التكلفة والأسعار */
+.tbl tr.hl td{background:#fff8dc}
+.tbl td.bad,.tbl .ci-m.bad{color:#b42318;font-weight:700}

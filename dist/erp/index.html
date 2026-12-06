@@ -316,6 +316,10 @@ td.bad{color:#b91c1c;font-weight:700}
 .gs-r{overflow:auto;padding:6px}
 .gs-g{font-size:12px;font-weight:700;color:var(--brand,#0a7a2f);padding:8px 10px 4px}
 @media (max-width:700px){.gs-btn span{display:none}.gs-ov{padding:8px}.gs{max-height:92vh}.sg-box{max-height:50vh}}
+
+/* التكلفة والأسعار */
+.tbl tr.hl td{background:#fff8dc}
+.tbl td.bad,.tbl .ci-m.bad{color:#b42318;font-weight:700}
 </style>
 <script src="vendor/html2canvas.min.js" defer></script>
 <script src="vendor/jspdf.umd.min.js" defer></script>
@@ -5583,7 +5587,7 @@ function applyBatch(b) {
     const old = num(it.price);
     priceHistAdd(it, old, r.new, b.reason, { batch: b.no });
     if (b.showOld && r.new < old) it.oldPrice = old; else if (r.new >= num(it.oldPrice)) it.oldPrice = 0;
-    it.price = r.new; it.priceChangedAt = new Date().toISOString(); it.priceCost = num(it.cost);
+    it.price = r.new; it.priceChangedAt = new Date().toISOString(); it.priceCost = num(it.cost); it.needPrint = true;
   }
   b.status = 'applied'; b.appliedAt = new Date().toISOString();
   logAct('تطبيق تعديل أسعار', b.no + ' — ' + b.rows.length + ' صنف');
@@ -5634,12 +5638,12 @@ function bindFilter(root, f, redraw) {
   $$('[data-f]', root).forEach(el => { const set = () => { f[el.dataset.f] = el.value.trim(); redraw(); }; if (el.tagName === 'INPUT') liveInput(el, set, 350); else el.onchange = set; });
 }
 /* ---------- الصفحة ---------- */
-const PTABS = [['bulk', 'تعديل الأسعار الجماعي'], ['promos', 'العروض والتخفيضات'], ['lists', 'قوائم الأسعار'], ['hist', 'سجل الأسعار'], ['batches', 'دفعات التعديل'], ['alerts', 'تنبيهات التسعير'], ['clear', 'التصفية'], ['rules', 'الإعدادات']];
+const PTABS = [['cost', 'التكلفة والأسعار'], ['bulk', 'تعديل الأسعار الجماعي'], ['promos', 'العروض والتخفيضات'], ['lists', 'قوائم الأسعار'], ['hist', 'سجل الأسعار'], ['batches', 'دفعات التعديل'], ['alerts', 'تنبيهات التسعير'], ['clear', 'التصفية'], ['rules', 'الإعدادات']];
 route('pricing', () => {
   guard('inventory'); PX(); applyDueBatches();
-  const tab = CUR.q.get('t') || 'bulk'; setTitle('الأسعار والعروض');
-  view().innerHTML = `<div class="tabs">${PTABS.filter(([k]) => k !== 'rules' || ['owner', 'gm'].includes(me().role)).map(([k, t]) => `<a class="tab ${k === tab ? 'on' : ''}" href="#/pricing?t=${k}">${t}</a>`).join('')}</div><div id="pv"></div>`;
-  ({ bulk: pBulk, promos: pPromos, lists: pLists, hist: pHist, batches: pBatches, alerts: pAlerts, clear: pClear, rules: pRules }[tab] || pBulk)($('#pv'));
+  const tab = CUR.q.get('t') || (canCost() ? 'cost' : 'bulk'); setTitle('الأسعار والعروض');
+  view().innerHTML = `<div class="tabs">${PTABS.filter(([k]) => (k !== 'rules' || ['owner', 'gm'].includes(me().role)) && (k !== 'cost' || canCost())).map(([k, t]) => `<a class="tab ${k === tab ? 'on' : ''}" href="#/pricing?t=${k}">${t}</a>`).join('')}</div><div id="pv"></div>`;
+  ({ cost: pCost, bulk: pBulk, promos: pPromos, lists: pLists, hist: pHist, batches: pBatches, alerts: pAlerts, clear: pClear, rules: pRules }[tab] || pBulk)($('#pv'));
 });
 /* ===== 1) التعديل الجماعي ===== */
 function pBulk(box) {
@@ -5807,12 +5811,12 @@ function listEditor(l) {
 /* ===== 4) سجل الأسعار ===== */
 function histRows(F = {}) {
   PX(); const cost = canCost();
-  return S.priceHist.filter(h => (!F.from || h.date >= F.from) && (!F.to || h.date <= F.to)).map(h => { const it = item(h.itemId) || {}; return { date: h.date, code: it.code, name: it.name, dept: it.dept, list: h.list || 'القطاعي', old: h.old, new: h.new, d: r2(h.new - h.old), dp: h.old ? r2((h.new - h.old) / h.old * 100) : 0, cost: h.cost, m0: marginOf(h.old, h.cost), m1: marginOf(h.new, h.cost), by: h.by, batch: h.batch || '', reason: h.reason || '', itemId: h.itemId, _c: cost }; }).sort(by(r => r.date, true));
+  return S.priceHist.filter(h => (!F.from || h.date >= F.from) && (!F.to || h.date <= F.to) && (cost || h.kind !== 'cost')).map(h => { const it = item(h.itemId) || {}; return { kind: h.kind === 'cost' ? 'تكلفة' : 'سعر بيع', jeNo: h.jeNo || '', date: h.date, code: it.code, name: it.name, dept: it.dept, list: h.kind === 'cost' ? '—' : h.list || 'القطاعي', old: h.old, new: h.new, d: r2(h.new - h.old), dp: h.old ? r2((h.new - h.old) / h.old * 100) : 0, cost: h.cost, m0: marginOf(h.old, h.cost), m1: marginOf(h.new, h.cost), by: h.by, batch: h.batch || '', reason: h.reason || '', itemId: h.itemId, _c: cost }; }).sort(by(r => r.date, true));
 }
 function pHist(box) {
   const cost = canCost(); let q = CUR.q.get('q') || '';
   const rows = histRows({ from: CUR.q.get('from') || '', to: CUR.q.get('to') || '' }).filter(r => !q || smartMatch(r.code + ' ' + r.name + ' ' + r.batch, q));
-  const cols = [C('date', 'التاريخ'), C('code', 'الرقم'), C('name', 'الصنف'), C('list', 'القائمة'), C('old', 'قبل', 'money'), C('new', 'بعد', 'money'), C('d', 'الفرق', 'money'), C('dp', 'الفرق %', 'pct'), ...(cost ? [C('cost', 'التكلفة وقتها', 'money'), C('m0', 'الهامش قبل', 'pct'), C('m1', 'الهامش بعد', 'pct')] : []), C('by', 'بواسطة'), C('batch', 'الدفعة'), C('reason', 'السبب')];
+  const cols = [C('date', 'التاريخ'), ...(cost ? [C('kind', 'النوع')] : []), C('code', 'الرقم'), C('name', 'الصنف'), C('list', 'القائمة'), C('old', 'قبل', 'money'), C('new', 'بعد', 'money'), C('d', 'الفرق', 'money'), C('dp', 'الفرق %', 'pct'), ...(cost ? [C('cost', 'التكلفة وقتها', 'money'), C('m0', 'الهامش قبل', 'pct'), C('m1', 'الهامش بعد', 'pct')] : []), C('by', 'بواسطة'), C('batch', 'الدفعة'), ...(cost ? [C('jeNo', 'قيد التقييم')] : []), C('reason', 'السبب')];
   box.innerHTML = `<div class="toolbar"><input id="ph-q" placeholder="بحث بالصنف أو رقم الدفعة" value="${esc(q)}" style="max-width:260px"><input type="date" id="ph-f" value="${esc(CUR.q.get('from') || '')}" style="max-width:160px"><input type="date" id="ph-t" value="${esc(CUR.q.get('to') || '')}" style="max-width:160px"><button class="btn" id="ph-o">طباعة / تصدير</button></div><div class="card">${table(cols, rows, { empty: 'لا توجد تغييرات أسعار مسجلة' })}</div>`;
   const upd = () => go(`#/pricing?t=hist&q=${encodeURIComponent($('#ph-q').value)}&from=${$('#ph-f').value}&to=${$('#ph-t').value}`);
   liveInput($('#ph-q'), () => goQuiet(`#/pricing?t=hist&q=${encodeURIComponent($('#ph-q').value)}&from=${$('#ph-f').value}&to=${$('#ph-t').value}`)); $('#ph-f').onchange = upd; $('#ph-t').onchange = upd;
@@ -8345,6 +8349,195 @@ function openGlobalSearch() {
 document.addEventListener('keydown', e => {
   if ((e.ctrlKey || e.metaKey) && (e.key === 'k' || e.key === 'K' || e.code === 'KeyK') && SESSION.userId) { e.preventDefault(); openGlobalSearch(); }
 });
+
+/* ==== 29-cost.js ==== */
+/* =====================================================================
+   التكلفة والأسعار (للمالك والمدير العام والمحاسب فقط)
+   - التكلفة دائماً بدون ضريبة، وسعر البيع دائماً شامل الضريبة
+   - لكل مجموعة: تكلفة وسعر للمتر المربع (القطع) أو للمتر الطولي (الرولات) أو للحبة
+     والصنف = سعر المجموعة × مساحته (أو × 1)، مع استثناء صنف بسعر/تكلفة خاصة
+   - تعديل مباشر لكل صنف مع الهامش، وكل تغيير يُسجَّل في «سجل الأسعار»
+   - تغيير تكلفة صنف عليه رصيد = قيد إعادة تقييم تلقائي (مدين/دائن مخزون القسم ↔ الحساب المختار)
+   - كل سعر تغيّر يُعلَّم «تحتاج طباعة» حتى تُطبع بطاقته
+   ===================================================================== */
+const gpAll = () => S.settings.groupPricing || (S.settings.groupPricing = {});
+function itemAreaM2(it) {
+  if (num(it.area) > 0 && it.unit !== 'م طولي') return num(it.area);
+  const p = pieceSize(it); if (!p) return 0;
+  const m = String(p.size).match(/(\d+(?:\.\d+)?)\D+(\d+(?:\.\d+)?)/); return m ? r3(m[1] * m[2] / 10000) : 0;
+}
+function costBasis(it) {
+  if (it.unit === 'م طولي') return { k: 'm', t: 'متر طولي', f: 1 };
+  const a = itemAreaM2(it); if (a > 0) return { k: 'm2', t: 'م²', f: a };
+  return { k: 'u', t: it.unit || 'حبة', f: 1 };
+}
+const BASIS_T = { m: 'للمتر الطولي', m2: 'للمتر المربع', u: 'للحبة' };
+const CV = { draftG: {}, draftI: {}, q: '', dept: '', group: '', st: '' };
+
+/** تطبيق تغييرات التكلفة/السعر مع سجل وقيد إعادة تقييم — changes: [{ it, cost?, price? }] */
+function costApply(changes, { reason = '', counter = 'openBal', date = today() } = {}) {
+  PX(); const at = new Date().toISOString(), by = (me() || {}).name || '';
+  const snap = { j: S.journals.length, m: S.moves.length, h: S.priceHist.length, items: changes.map(c => [c.it, { ...c.it }]) };
+  try {
+    const inv = []; let nP = 0, nC = 0, reval = 0;
+    for (const c of changes) {
+      const it = c.it;
+      if (c.price != null && r2(c.price) !== r2(num(it.price))) {
+        priceHistAdd(it, it.price, c.price, reason, { kind: 'price' });
+        if (r2(c.price) >= num(it.oldPrice)) it.oldPrice = 0;
+        it.price = r2(c.price); it.priceChangedAt = at; it.priceCost = num(c.cost ?? it.cost); it.needPrint = true; nP++;
+      }
+      if (c.cost != null && r2(c.cost) !== r2(num(it.cost))) {
+        const old = num(it.cost), q = isStock(it) ? stockQty(it.id) : 0, delta = q > 0 ? r2(q * (num(c.cost) - old)) : 0;
+        S.priceHist.push({ id: uid(), kind: 'cost', itemId: it.id, at, date, by, old: r2(old), new: r2(c.cost), cost: r2(c.cost), reason, qty: q, reval: delta });
+        if (delta) {
+          const byB = {}; for (const m of S.moves) if (m.itemId === it.id) byB[m.branch] = (byB[m.branch] || 0) + m.qty;
+          const bs = Object.entries(byB).filter(([, x]) => x > 0.0001), tq = sum(bs, x => x[1]); let u = 0;
+          bs.forEach(([b, x], k) => { const v = k < bs.length - 1 ? r2(delta * x / tq) : r2(delta - u); u = r2(u + v); if (v) addMove({ date, itemId: it.id, branch: b, qty: 0, cost: 0, val: v, refType: 'reval', refNo: 'إعادة تقييم', note: 'تعديل التكلفة ' + money(old) + ' ← ' + money(c.cost) }); });
+          inv.push([DL(it.dept, 'inv'), delta]); reval = r2(reval + delta);
+        }
+        it.cost = r2(c.cost); if (!num(it.lastCost)) it.lastCost = it.cost;
+        const b = costBasis(it); if (b.k === 'm2') it.costM2 = r2(it.cost / b.f);
+        nC++;
+      }
+    }
+    let je = null;
+    if (Math.abs(reval) >= 0.01) {
+      const m = {}; for (const [a, v] of inv) m[a] = r2((m[a] || 0) + v);
+      const lines = Object.entries(m).filter(([, v]) => Math.abs(v) >= 0.01).map(([acc, v]) => v > 0 ? { acc, dr: v } : { acc, cr: -v });
+      lines.push(reval > 0 ? { acc: L(counter), cr: reval } : { acc: L(counter), dr: -reval });
+      je = postJE({ date, memo: 'إعادة تقييم المخزون — تعديل التكلفة' + (reason ? ' — ' + reason : ''), ref: 'إعادة تقييم', refType: 'reval', lines });
+      for (const h of S.priceHist.slice(snap.h)) if (h.kind === 'cost' && h.reval) h.jeNo = je.no;
+    }
+    logAct('تعديل التكلفة والأسعار', `${nP} سعر، ${nC} تكلفة` + (je ? `، قيد ${je.no} بقيمة ${money(reval)}` : ''));
+    return { nP, nC, reval, je };
+  } catch (e) {
+    S.journals.length = snap.j; S.moves.length = snap.m; S.priceHist.length = snap.h;
+    for (const [it, o] of snap.items) { for (const k of Object.keys(it)) delete it[k]; Object.assign(it, o); }
+    throw e;
+  }
+}
+
+/** معاينة التغييرات ثم التأكيد */
+async function costPreview(changes, after) {
+  changes = changes.filter(c => (c.price != null && r2(c.price) !== r2(num(c.it.price))) || (c.cost != null && r2(c.cost) !== r2(num(c.it.cost))));
+  if (!changes.length) return toast('ما فيه تغيير', 'warn');
+  const rows = changes.map(c => { const it = c.it, q = isStock(it) ? stockQty(it.id) : 0, nc = c.cost ?? num(it.cost), np = c.price ?? num(it.price); return { code: it.code, name: it.name, q, c0: num(it.cost), c1: nc, p0: num(it.price), p1: np, m1: marginOf(np, nc), rv: q > 0 && c.cost != null ? r2(q * (nc - num(it.cost))) : 0 }; });
+  const rv = r2(sum(rows, 'rv')), nC = rows.filter(r => r.c0 !== r.c1).length, nP = rows.filter(r => r.p0 !== r.p1).length, low = rows.filter(r => r.p1 > 0 && r.m1 < minMargin()).length;
+  const cols = [C('code', 'الرقم'), C('name', 'الصنف'), C('q', 'الرصيد', 'num'), C('c0', 'التكلفة قبل', 'money'), C('c1', 'التكلفة بعد', 'money'), C('p0', 'السعر قبل', 'money'), C('p1', 'السعر بعد', 'money'), C('m1', 'الهامش بعد', 'pct'), C('rv', 'إعادة التقييم', 'money')];
+  const ok = await modal('معاينة قبل الاعتماد', `<div class="kpis">${[['أصناف', rows.length], ['تكلفة تتغير', nC], ['سعر يتغير', nP], ['قيد إعادة التقييم', money(rv)], ['تحت الحد الأدنى للهامش', low]].map(([t, v]) => `<div class="kpi"><small>${t}</small><b>${v}</b></div>`).join('')}</div>
+    <div class="form-grid">${fld('السبب', '<input id="cp-r" placeholder="مثال: أسعار المورد الجديدة 2027">')}${Math.abs(rv) >= 0.01 ? fld('الطرف المقابل لقيد إعادة التقييم', `<select id="cp-a">${opt('openBal', 'تصحيح تكلفة افتتاحية — ' + accName(L('openBal')))}${opt('priceDiff', 'فروقات أسعار المخزون — ' + accName(L('priceDiff')))}</select>`) : ''}</div>
+    <p class="muted small">التكلفة بدون ضريبة، والسعر شامل الضريبة. ${Math.abs(rv) >= 0.01 ? 'الأصناف اللي عليها رصيد يتعدّل مخزونها بقيد واحد: الفرق = الرصيد × (التكلفة الجديدة − القديمة).' : 'ما فيه أصناف عليها رصيد تتغير تكلفتها، فما فيه قيد.'} الأسعار المتغيرة تنعلّم «تحتاج طباعة».</p>
+    <div class="tbl-wrap" style="max-height:45vh">${table(cols, rows.slice(0, 300))}</div>${rows.length > 300 ? `<p class="muted small">يعرض أول 300 من ${rows.length}</p>` : ''}`,
+  { wide: true, actions: [{ label: 'اعتماد', cls: 'primary', onClick: ov => ({ reason: $('#cp-r', ov).value.trim(), counter: ($('#cp-a', ov) || {}).value || 'openBal' }) }, { label: 'إلغاء', value: null }] });
+  if (!ok) return;
+  const r = costApply(changes, ok); commit();
+  toast(`تم: ${r.nP} سعر و${r.nC} تكلفة` + (r.je ? ` — قيد ${r.je.no}` : ''), 'ok');
+  if (after) after(r);
+}
+
+/* ---------- الشاشة ---------- */
+function pCost(box) {
+  if (!canCost()) { box.innerHTML = '<div class="card"><p class="muted">هذه الشاشة للمالك والمدير العام والمحاسب فقط.</p></div>'; return; }
+  const v = CUR.q.get('v') || 'g', np = S.items.filter(i => i.needPrint).length;
+  box.innerHTML = `<div class="card"><div class="toolbar">${[['g', 'حسب المجموعة'], ['i', 'حسب الصنف'], ['p', `تحتاج طباعة (${np})`]].map(([k, t]) => `<a class="btn ${k === v ? 'primary' : ''}" href="#/pricing?t=cost&v=${k}">${t}</a>`).join('')}</div>
+    <p class="muted small">التكلفة <b>بدون ضريبة</b> • سعر البيع <b>شامل الضريبة ${r2(vatRate() * 100)}%</b> • تغيير تكلفة صنف عليه رصيد يسوي قيد إعادة تقييم تلقائي.</p></div><div id="cv"></div>`;
+  ({ g: costGroups, i: costItems, p: costPrint }[v] || costGroups)($('#cv'));
+}
+function costFilters(withGroup) {
+  const depts = [...new Set(S.items.map(i => i.dept).filter(Boolean))].sort();
+  return `<div class="toolbar"><input type="search" id="cf-q" placeholder="بحث ذكي: رقم، اسم، لون، مقاس…" value="${esc(CV.q)}" style="max-width:280px">
+    <select id="cf-d">${opt('', 'كل الأقسام', CV.dept)}${depts.map(d => opt(d, d, CV.dept)).join('')}</select>
+    ${withGroup ? `<select id="cf-g">${opt('', 'كل المجموعات', CV.group)}${[...new Set(S.items.filter(i => i.group && (!CV.dept || i.dept === CV.dept)).map(i => i.group))].sort().map(g => opt(g, g + ' ' + (groupName(g) || ''), CV.group)).join('')}</select>` : ''}
+    <select id="cf-s">${[['', 'الكل'], ['nocost', 'بدون تكلفة'], ['noprice', 'بدون سعر'], ['stock', 'عليها رصيد'], ['low', 'تحت الحد الأدنى للهامش'], ['own', 'سعر/تكلفة خاصة']].map(([k, t]) => opt(k, t, CV.st)).join('')}</select></div>`;
+}
+function bindCostFilters(redraw) {
+  liveInput($('#cf-q'), x => { CV.q = x.trim(); redraw(); });
+  $('#cf-d').onchange = e => { CV.dept = e.target.value; CV.group = ''; redraw(true); };
+  if ($('#cf-g')) $('#cf-g').onchange = e => { CV.group = e.target.value; redraw(); };
+  $('#cf-s').onchange = e => { CV.st = e.target.value; redraw(); };
+}
+const costStMatch = (it, st) => !st || (st === 'nocost' ? !(num(it.cost) > 0) : st === 'noprice' ? !(num(it.price) > 0) : st === 'stock' ? isStock(it) && stockQty(it.id) > 0 : st === 'low' ? num(it.price) > 0 && num(it.cost) > 0 && marginOf(it.price, it.cost) < minMargin() : st === 'own' ? !!(it.ownCost || it.ownPrice) : true);
+
+/* ===== حسب المجموعة ===== */
+function costGroups(box) {
+  const draw = full => {
+    if (full) return costGroups(box);
+    const sm = stockMap(), its = S.items.filter(i => i.active !== false && i.group && (!CV.dept || i.dept === CV.dept) && costStMatch(i, CV.st));
+    const G = groupBy(CV.q ? searchItems(CV.q, { list: its }) : its, i => i.group);
+    const rows = Object.entries(G).map(([g, xs]) => {
+      const bs = groupBy(xs, i => costBasis(i).k), k = Object.entries(bs).sort((a, b) => b[1].length - a[1].length)[0][0];
+      const cs = xs.filter(i => num(i.cost) > 0 && costBasis(i).k === k).map(i => num(i.cost) / costBasis(i).f), ps = xs.filter(i => num(i.price) > 0 && costBasis(i).k === k).map(i => num(i.price) / costBasis(i).f);
+      const rate = gpAll()[g] || {}, d = CV.draftG[g] || {};
+      return { g, name: groupName(g) || xs[0].groupName || '', dept: xs[0].dept, k, n: xs.length, noc: xs.filter(i => !(num(i.cost) > 0)).length, val: r2(sum(xs, i => Math.max(0, sm[i.id] || 0) * num(i.cost))), cNow: cs.length ? r2(sum(cs) / cs.length) : 0, pNow: ps.length ? r2(sum(ps) / ps.length) : 0, cost: d.cost ?? rate.cost ?? '', price: d.price ?? rate.price ?? '' };
+    }).sort(by(r => r.g));
+    $('#cg-t').innerHTML = rows.length ? `<div class="tbl-wrap"><table class="tbl"><thead><tr><th>المجموعة</th><th>القسم</th><th>الأساس</th><th>الأصناف</th><th>بدون تكلفة</th><th>قيمة المخزون</th><th>متوسط التكلفة الحالي</th><th>التكلفة بدون ضريبة</th><th>متوسط السعر الحالي</th><th>السعر شامل الضريبة</th><th>الهامش</th></tr></thead><tbody>${rows.map(r => `<tr data-g="${esc(r.g)}"><td><b dir="ltr">${esc(r.g)}</b> ${esc(r.name)}</td><td>${esc(r.dept)}</td><td>${BASIS_T[r.k]}</td><td class="n">${r.n}</td><td class="n">${r.noc ? `<span class="badge warn">${r.noc}</span>` : '0'}</td><td class="n">${money(r.val)}</td><td class="n muted">${r.cNow ? money(r.cNow) : '—'}</td><td><input class="cg-c" type="number" step="0.01" min="0" value="${esc(r.cost)}" style="width:100px"></td><td class="n muted">${r.pNow ? money(r.pNow) : '—'}</td><td><input class="cg-p" type="number" step="0.01" min="0" value="${esc(r.price)}" style="width:100px"></td><td class="n cg-m">${r.cost && r.price ? pct(marginOf(r.price, r.cost)) : '—'}</td></tr>`).join('')}</tbody></table></div>` : '<p class="muted">لا توجد مجموعات مطابقة</p>';
+    $$('#cg-t tr[data-g]').forEach(tr => {
+      const g = tr.dataset.g, upd = () => { const c = $('.cg-c', tr).value, p = $('.cg-p', tr).value; CV.draftG[g] = { cost: c === '' ? '' : num(c), price: p === '' ? '' : num(p) }; $('.cg-m', tr).textContent = c && p ? pct(marginOf(p, c)) : '—'; $('#cg-n').textContent = Object.keys(CV.draftG).length; };
+      $('.cg-c', tr).oninput = upd; $('.cg-p', tr).oninput = upd;
+    });
+  };
+  box.innerHTML = `<div class="card">${costFilters(false)}<p class="muted small">اكتب تكلفة و/أو سعر المجموعة ${'(للمتر المربع لقطع السجاد، وللمتر الطولي للرولات)'} — يتطبق على كل أصنافها × مساحة الصنف، ما عدا الأصناف المعلّمة «سعر/تكلفة خاصة». اترك الخانة فاضية إذا ما تبي تغيّرها.</p>
+    <div id="cg-t"></div><div class="toolbar"><button class="btn primary" id="cg-go">معاينة وتطبيق (<span id="cg-n">${Object.keys(CV.draftG).length}</span> مجموعة)</button><button class="btn" id="cg-clr">إلغاء التعديلات</button></div></div>`;
+  bindCostFilters(draw); draw();
+  $('#cg-clr').onclick = () => { CV.draftG = {}; draw(); $('#cg-n').textContent = 0; };
+  $('#cg-go').onclick = () => {
+    const ch = [];
+    for (const [g, d] of Object.entries(CV.draftG)) {
+      const hasC = d.cost !== '' && d.cost != null, hasP = d.price !== '' && d.price != null; if (!hasC && !hasP) continue;
+      for (const it of S.items.filter(i => i.group === g && i.active !== false)) {
+        const b = costBasis(it), c = { it };
+        if (hasC && !it.ownCost) c.cost = r2(num(d.cost) * b.f);
+        if (hasP && !it.ownPrice) c.price = roundPrice(num(d.price) * b.f);
+        if (c.cost != null || c.price != null) ch.push(c);
+      }
+    }
+    costPreview(ch, () => { for (const [g, d] of Object.entries(CV.draftG)) { const o = gpAll()[g] = { ...(gpAll()[g] || {}) }; if (d.cost !== '' && d.cost != null) o.cost = num(d.cost); if (d.price !== '' && d.price != null) o.price = num(d.price); o.at = today(); o.by = (me() || {}).name || ''; } CV.draftG = {}; commit(); costGroups(box); });
+  };
+}
+
+/* ===== حسب الصنف ===== */
+function costItems(box) {
+  const draw = full => {
+    if (full) return costItems(box);
+    const base = S.items.filter(i => i.active !== false && (!CV.dept || i.dept === CV.dept) && (!CV.group || i.group === CV.group) && costStMatch(i, CV.st));
+    const all = CV.q ? searchItems(CV.q, { list: base }) : base.slice().sort(by(i => String(i.code))), xs = all.slice(0, 300), sm = stockMap();
+    $('#ci-t').innerHTML = `<p class="muted small">${all.length} صنف${all.length > 300 ? ' — يعرض أول 300، ضيّق البحث' : ''}</p>` + (xs.length ? `<div class="tbl-wrap"><table class="tbl"><thead><tr><th>الرقم</th><th>الصنف</th><th>الأساس</th><th>الرصيد</th><th>التكلفة بدون ضريبة</th><th>السعر شامل الضريبة</th><th>الهامش</th><th>للمتر</th><th title="ما يتغير مع تطبيق سعر المجموعة">خاص</th></tr></thead><tbody>${xs.map(it => {
+      const d = CV.draftI[it.id] || {}, b = costBasis(it), c = d.cost ?? num(it.cost), p = d.price ?? num(it.price), m = c > 0 && p > 0 ? marginOf(p, c) : null;
+      return `<tr data-id="${it.id}"${d.cost != null || d.price != null ? ' class="hl"' : ''}><td><bdi dir="ltr">${hl(it.code, CV.q)}</bdi></td><td>${hl(it.name, CV.q)}${it.needPrint ? ' <span class="badge warn">تحتاج طباعة</span>' : ''}</td><td>${b.k === 'm2' ? r3(b.f) + ' م²' : esc(b.t)}</td><td class="n">${isStock(it) ? fmtQ(sm[it.id] || 0) : '—'}</td>
+        <td><input class="ci-c" type="number" step="0.01" min="0" value="${c || ''}" style="width:100px"></td><td><input class="ci-p" type="number" step="0.01" min="0" value="${p || ''}" style="width:100px"></td>
+        <td class="n ci-m ${m != null && m < minMargin() ? 'bad' : ''}">${m == null ? '—' : pct(m)}</td><td class="n muted ci-u">${b.f !== 1 && c ? money(c / b.f) + ' / ' + money(p / b.f) : '—'}</td><td><input class="ci-o" type="checkbox" ${it.ownCost || it.ownPrice ? 'checked' : ''}></td></tr>`;
+    }).join('')}</tbody></table></div>` : '<p class="muted">لا توجد أصناف مطابقة</p>');
+    $$('#ci-t tr[data-id]').forEach(tr => {
+      const it = item(tr.dataset.id), b = costBasis(it);
+      const upd = () => {
+        const c = $('.ci-c', tr).value, p = $('.ci-p', tr).value, d = CV.draftI[it.id] = { ...(CV.draftI[it.id] || {}) };
+        if (c !== '' && r2(num(c)) !== r2(num(it.cost))) d.cost = r2(num(c)); else delete d.cost;
+        if (p !== '' && r2(num(p)) !== r2(num(it.price))) d.price = r2(num(p)); else delete d.price;
+        if (d.cost == null && d.price == null) delete CV.draftI[it.id];
+        const m = num(c) > 0 && num(p) > 0 ? marginOf(p, c) : null; $('.ci-m', tr).textContent = m == null ? '—' : pct(m); $('.ci-m', tr).classList.toggle('bad', m != null && m < minMargin());
+        $('.ci-u', tr).textContent = b.f !== 1 && num(c) ? money(num(c) / b.f) + ' / ' + money(num(p) / b.f) : '—';
+        tr.classList.toggle('hl', !!CV.draftI[it.id]); $('#ci-n').textContent = Object.keys(CV.draftI).length;
+      };
+      $('.ci-c', tr).oninput = upd; $('.ci-p', tr).oninput = upd;
+      $('.ci-o', tr).onchange = e => { it.ownCost = it.ownPrice = e.target.checked; commit(); toast(e.target.checked ? 'الصنف صار بسعر/تكلفة خاصة — ما يتغير مع المجموعة' : 'الصنف يتبع سعر المجموعة', 'ok'); };
+    });
+  };
+  box.innerHTML = `<div class="card">${costFilters(true)}<div id="ci-t"></div><div class="toolbar"><button class="btn primary" id="ci-go">معاينة وحفظ (<span id="ci-n">${Object.keys(CV.draftI).length}</span> صنف)</button><button class="btn" id="ci-clr">إلغاء التعديلات</button></div></div>`;
+  bindCostFilters(draw); draw();
+  $('#ci-clr').onclick = () => { CV.draftI = {}; draw(); $('#ci-n').textContent = 0; };
+  $('#ci-go').onclick = () => costPreview(Object.entries(CV.draftI).map(([id, d]) => ({ it: item(id), ...d })).filter(c => c.it), () => { CV.draftI = {}; costItems(box); });
+}
+
+/* ===== تحتاج طباعة ===== */
+function costPrint(box) {
+  const xs = S.items.filter(i => i.needPrint).sort(by(i => i.priceChangedAt || '', true));
+  box.innerHTML = `<div class="card"><div class="toolbar"><button class="btn primary" id="cp-print" ${xs.length ? '' : 'disabled'}>🏷 طباعة بطاقات الأسعار (${xs.length})</button><button class="btn" id="cp-done" ${xs.length ? '' : 'disabled'}>تمّت الطباعة — شيل العلامة</button></div>
+    ${table([{ k: 'code', t: 'الرقم' }, { k: 'name', t: 'الصنف' }, { k: 'price', t: 'السعر الجديد', f: 'money' }, { k: 'd', t: 'تاريخ التغيير', v: i => (i.priceChangedAt || '').slice(0, 10) }], xs, { empty: 'ما فيه أصناف تحتاج طباعة — كل البطاقات محدّثة' })}</div>`;
+  if (!xs.length) return;
+  $('#cp-print').onclick = () => openLabels('price', xs.map(it => ({ item: it, qty: 1 })));
+  $('#cp-done').onclick = async () => { if (!await confirmBox(`تأكيد طباعة بطاقات ${xs.length} صنف وشيل علامة «تحتاج طباعة»؟`)) return; for (const it of xs) it.needPrint = false; logAct('طباعة بطاقات الأسعار', xs.length + ' صنف'); commit(); costPrint(box); };
+}
 
 </script>
 </body>
