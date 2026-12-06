@@ -74,17 +74,19 @@ function parseRollCode(C) {
     القسم والمقاس من الرقم هما المرجع (تُسجّل ملاحظة عند الاختلاف). اللون واسم المجموعة يُعبّآن إذا كانت فاضية فقط. */
 /** آخر جزء في رقم الرول (3–5 أرقام): عرض بالسنتيمتر، إلا لو الاسم فيه نفس الرقم («رقم 532») فهو رقم اللون/الموديل.
     والعرض المكتوب في الاسم («عرض 4 متر») يغلب. يرجع { no, width } */
+/** العرض المكتوب في الاسم: «عرض 4 متر» أو «1م عرض» */
+function widthFromName(name) { const n = String(name || ''), m = n.match(/عرض\s*(\d+(?:[.,]\d+)?)\s*(?:م|متر)/) || n.match(/(\d+(?:[.,]\d+)?)\s*(?:م|متر)\s*عرض/); return m ? +m[1].replace(',', '.') : 0; }
 function rollNoWidth(p, name) {
   const n = String(name || ''), v = +p.sizeRaw, nums = (n.match(/\d+/g) || []);
   const isNo = nums.some(x => +x === v || (v >= 100 && x.length > p.sizeRaw.replace(/^0+/, '').length && x.endsWith(String(v))));
-  const wm = n.match(/عرض\s*(\d+(?:[.,]\d+)?)\s*(م|متر)/);
-  const wName = wm ? +wm[1].replace(',', '.') : 0;
-  return { no: isNo ? p.sizeRaw : '', width: wName || (isNo || p.kind === 'odd' ? 0 : p.width) };
+  const wName = widthFromName(n);
+  // عرض أقل من 50 سم مو عرض رول — غالباً رقم لون
+  return { no: isNo ? p.sizeRaw : '', width: wName || (isNo || p.kind === 'odd' || p.width < 0.5 ? 0 : p.width) };
 }
 function applyItemCode(o, { unitFromErp } = {}) {
   const p = parseItemCode(o.code), notes = [];
   if (!p) return { p: null, notes };
-  if (p.kind !== 'piece' && p.fmt !== 'colour' && o.name) { const rw = rollNoWidth(p, o.name); if (rw.no || (p.kind === 'odd' && rw.width)) { p.kind = 'roll'; p.no = rw.no; p.width = rw.width; p.wCm = Math.round(rw.width * 100); p.unit = 'م طولي'; } else if (rw.width) { p.width = rw.width; p.wCm = Math.round(rw.width * 100); } }
+  if (p.kind !== 'piece' && p.fmt !== 'colour' && o.name) { const rw = rollNoWidth(p, o.name); if (rw.no || (p.kind === 'odd' && rw.width)) { p.kind = 'roll'; p.no = rw.no; p.width = rw.width; p.wCm = Math.round(rw.width * 100); p.unit = 'م طولي'; } else { p.width = rw.width; p.wCm = Math.round(rw.width * 100); } }
   if (p.kind === 'odd') notes.push('المقاس ' + p.sizeRaw + ' (5 أرقام) غير مفهوم — لازم 3–4 للرول أو 6–7 للقطعة');
   if (p.dept) { if (o.dept && o.dept !== p.dept) notes.push('القسم «' + o.dept + '» ← «' + p.dept + '» حسب رمز القسم ' + p.deptCode); o.dept = p.dept; }
   else if (!o.dept) notes.push('رمز القسم ' + p.deptCode + ' غير معرّف — عرّفه في الإعدادات ← ترميز الأصناف');
@@ -97,7 +99,7 @@ function applyItemCode(o, { unitFromErp } = {}) {
     if (p.width) { if (num(o.width) && Math.abs(num(o.width) - p.width) > 0.001) notes.push('العرض ' + o.width + ' م ← ' + p.width + ' م من رقم الصنف'); o.width = p.width; }
     if (p.no) o.colorNo = p.no;
     if (p.pile) o.pile = p.pile;
-    if (p.fmt === 'colour' && o.name) { const wm = String(o.name).match(/عرض\s*(\d+(?:[.,]\d+)?)\s*(م|متر)/); if (wm && !num(o.width)) o.width = +wm[1].replace(',', '.'); }
+    if (p.fmt === 'colour' && o.name) { const w = widthFromName(o.name); if (w && !num(o.width)) o.width = w; }
     o.area = 0; o.size = '';
   }
   if (p.color && (!o.color || o.color === p.color)) o.color = p.colorName || p.color;
