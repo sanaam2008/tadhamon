@@ -5865,7 +5865,9 @@ function parseItemCode(code) {
   const color = colorRaw.replace(/^[.\-]+|[.\-]+$/g, '');
   const o = { deptCode: dc, dept: deptCodes()[dc] || '', group: dc + '-' + gc, groupCode: gc, model: model || '', color, colorName: COLOR_CODES[color] || colorNameOf(color), sizeRaw: sz };
   if (sz.length >= 6) {
-    const a = +sz.slice(0, 3), b = +sz.slice(3), w = Math.min(a, b), l = Math.max(a, b);
+    // 7 خانات: 3+4 (125/2500) أو 4+3 (2500/125) — الجزء اللي يبدأ بصفر مو مقاس
+    const k = sz.length === 7 && sz[3] === '0' ? 4 : 3;
+    const a = +sz.slice(0, k), b = +sz.slice(k), w = Math.min(a, b), l = Math.max(a, b);
     Object.assign(o, { kind: 'piece', wCm: w, lCm: l, size: w + '×' + l, area: r3((w / 100) * (l / 100)), unit: 'قطعة' });
   } else if (sz.length <= 4) Object.assign(o, { kind: 'roll', wCm: +sz, width: r3(+sz / 100), size: '', area: 0, unit: 'م طولي' });
   else Object.assign(o, { kind: 'odd', size: '', area: 0, unit: '' });
@@ -5903,6 +5905,8 @@ function rollNoWidth(p, name) {
 function applyItemCode(o, { unitFromErp } = {}) {
   const p = parseItemCode(o.code), notes = [];
   if (!p) return { p: null, notes };
+  // رقم من 6–7 خانات مكتوب في الاسم («رقم 20100») = رقم لون لرول، مو مقاس قطعة
+  if (p.kind === 'piece' && o.name && (o.unit === 'م طولي' || erpUnit(o.unit) === 'م طولي') && (String(o.name).match(/\d+/g) || []).some(x => x === p.sizeRaw || +x === +p.sizeRaw)) Object.assign(p, { kind: 'odd', size: '', area: 0, unit: 'م طولي', wCm: 0, lCm: 0 });
   if (p.kind !== 'piece' && p.fmt !== 'colour' && o.name) { const rw = rollNoWidth(p, o.name); if (rw.no || (p.kind === 'odd' && rw.width)) { p.kind = 'roll'; p.no = rw.no; p.width = rw.width; p.wCm = Math.round(rw.width * 100); p.unit = 'م طولي'; } else { p.width = rw.width; p.wCm = Math.round(rw.width * 100); } }
   if (p.kind === 'odd') notes.push('المقاس ' + p.sizeRaw + ' (5 أرقام) غير مفهوم — لازم 3–4 للرول أو 6–7 للقطعة');
   if (p.dept) { if (o.dept && o.dept !== p.dept) notes.push('القسم «' + o.dept + '» ← «' + p.dept + '» حسب رمز القسم ' + p.deptCode); o.dept = p.dept; }
