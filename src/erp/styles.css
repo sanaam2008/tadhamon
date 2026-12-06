@@ -279,3 +279,5 @@ td.bad{color:#b91c1c;font-weight:700}
 .role-card .kpis.mini{grid-template-columns:repeat(auto-fit,minmax(140px,1fr))}
 /* شريط إنجاز الأهداف */
 .pbar{display:inline-block;width:70px;height:8px;border-radius:4px;background:#e8ece9;vertical-align:middle;overflow:hidden}.pbar i{display:block;height:100%;background:#c0392b}.pbar.mid i{background:#d68910}.pbar.ok i{background:#07740b}
+/* جدول العمولة */
+.tbl.mx td.mx-c{white-space:nowrap}.tbl.mx td.mx-c input{width:70px}.tbl.mx td.mx-c select{width:auto;max-width:115px;margin-inline-start:4px}

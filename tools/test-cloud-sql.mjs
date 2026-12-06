@@ -102,6 +102,8 @@ if (process.argv[1] && process.argv[1].endsWith('test-cloud-sql.mjs')) {
   await commit(uO, [{ coll: 'targets', id: 't1', data: { id: 't1', metric: 'sales', value: 1000 } }]);
   await commit(uO, [{ coll: 'targets', id: 't3', data: { id: 't3', scope: 'emp', emp: 'e1', value: 500 } }, { coll: 'targets', id: 't4', data: { id: 't4', scope: 'emp', emp: 'e2', value: 700 } }]);
   ok('الأهداف: البائع يقرأ هدفه وأهداف الفريق فقط (مو أهداف زملائه) وما يكتبها', (await sees('targets')) === 't1,t3' && /row-level security/.test(await tryErr(() => commit(uS, [{ coll: 'targets', id: 't2', data: { id: 't2' } }]))));
+  await commit(uO, [{ coll: 'clearance', id: 'cl1', data: { id: 'cl1', name: 'تصفية', target: 'items', items: ['i1'], disc: 30 } }]);
+  ok('التصفية: المالك يحددها والبائع ما يقدر', /row-level security/.test(await tryErr(() => commit(uS, [{ coll: 'clearance', id: 'cl2', data: { id: 'cl2', disc: 90 } }]))) && (await as(c, uS, `select count(*)::int n from records where coll='clearance'`)).rows[0].n === 1);
   ok('إيقاف الحساب يمنع الوصول', await (async () => { await as(c, uO, 'select admin_set_active($1,false)', [seller.id]); return /NOT_MEMBER/.test(await tryErr(() => commit(uS, [{ coll: 'customers', id: 'c1', data: { id: 'c1' } }]))); })());
   ok('لا حذف للسجلات', /permission denied/.test(await tryErr(() => as(c, uO, `delete from records where id='d1'`))));
   await c.end(); await c2.end();

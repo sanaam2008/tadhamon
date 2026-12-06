@@ -161,6 +161,8 @@ function stockOut(d, branch, sign = -1, projectId) {
   const ids = [];
   for (const l of d.lines) {
     const it = item(l.itemId); if (!isStock(it)) continue;
+    // بواقي الرول: الرول كان أقل من حد القص قبل هذا البيع (يُستخدم في جدول العمولة)
+    if (d.type === 'inv' && sign < 0 && l.rollId) { const r = roll(l.rollId); l.remnant = !!(r && !r.piece && rollRemaining(l.rollId) < num(S.settings.minCut) - 1e-9); }
     const m = addMove({ date: d.date, itemId: it.id, branch, qty: sign * num(l.qty), cost: it.cost, rollId: l.rollId, refType: d.type, refId: d.id, refNo: d.no, projectId });
     l.cost = it.cost; ids.push(m.id);
   }

@@ -170,11 +170,11 @@ function editDoc(type, W) {
         if (isRollItem(it) && !(type === 'inv' && l.src) && !(type === 'adj' && num(l.qty) > 0)) {
           const rs = rollsOf(it.id, W.branch);
           const pl = docLot(W.lines, it.id, i);
-          rollCell = `<td><select class="l-roll">${opt('', '— اختر —', l.rollId)}${rs.filter(r => rollFree(r, W.partner) || r.id === l.rollId).map(r => opt(r.id, r.no + ' (متبقٍ ' + fmtQ(r.rem) + ' م)' + (r.lot ? ' · ت ' + r.lot + (pl && r.lot === pl ? ' ✓' : '') : '') + (r.loc ? ' · ' + r.loc : '') + (resActive(r) ? ' 🔒' : ''), l.rollId)).join('')}</select>${l.rollId ? '' : ' <button class="btn sm l-sug" title="اقتراح أنسب رول">⚡</button>'}</td>`;
+          rollCell = `<td><select class="l-roll">${opt('', '— اختر —', l.rollId)}${rs.filter(r => rollFree(r, W.partner) || r.id === l.rollId).map(r => opt(r.id, r.no + ' (متبقٍ ' + fmtQ(r.rem) + ' م)' + (typeof clearFor === 'function' && clearFor(it, r.id, W.date, W.branch) ? ' · تصفية' : '') + (r.lot ? ' · ت ' + r.lot + (pl && r.lot === pl ? ' ✓' : '') : '') + (r.loc ? ' · ' + r.loc : '') + (resActive(r) ? ' 🔒' : ''), l.rollId)).join('')}</select>${l.rollId ? '' : ' <button class="btn sm l-sug" title="اقتراح أنسب رول">⚡</button>'}</td>`;
         } else rollCell = `<td class="muted">${type === 'inv' && l.src ? 'من سند التسليم' : '—'}</td>`;
       }
       return `<tr data-i="${i}"><td><input class="l-code" list="dl-items" value="${esc(it ? it.code : '')}" ${l.src && type !== 'pret' ? 'readonly' : ''} placeholder="رقم أو اسم"></td>
-        <td class="l-name">${it ? esc(it.name) + (it.color ? ' <small>' + esc(it.color) + '</small>' : '') + (stock != null ? ` <small class="muted">(الرصيد ${fmtQ(stock)} ${esc(it.unit)})</small>` : '') : '<span class="muted">—</span>'}</td>
+        <td class="l-name">${it ? esc(it.name) + (l.clearId ? ' ' + badge('تصفية', 'warn') : '') + (it.color ? ' <small>' + esc(it.color) + '</small>' : '') + (stock != null ? ` <small class="muted">(الرصيد ${fmtQ(stock)} ${esc(it.unit)})</small>` : '') : '<span class="muted">—</span>'}</td>
         <td><input class="l-size" value="${esc(l.size || '')}" placeholder="مثال 4×5"></td>${rollCell}
         ${rin ? `<td>${isRollItem(it) && !(l.src && type === 'bill') ? `<input class="l-rolls" value="${esc(l.rolls || '')}" placeholder="مثال: 30, 25"><input class="l-lot" value="${esc(l.lot || '')}" placeholder="التشغيلة (الصبغة)" title="رقم التشغيلة للرولات">${hasBins(W.branch) && type !== 'bill' ? `<input class="l-loc" dir="ltr" value="${esc(l.loc || '')}" placeholder="الموقع A-03-2">` : ''}` : '<span class="muted">—</span>'}</td>` : ''}
         <td><input class="l-qty" type="number" step="0.01" value="${esc(l.qty)}"></td>

@@ -72,7 +72,10 @@ function priceFor(it, ctx = {}) {
   PX(); const pl = custList(ctx.customerId), base = listPriceOf(pl, it);
   let best = null;
   for (const p of S.promos) if (promoMatches(p, it, { ...ctx, list: pl })) { const pr = promoPrice(p, base); if (pr < base - 0.004 && (!best || pr < best.price)) best = { price: pr, promo: p }; }
-  return { base, price: best ? best.price : base, promo: best ? best.promo : null, pct: best && base ? (base - best.price) / base * 100 : 0, list: pl };
+  // التصفية: سعرها يُطبّق لو أقل من العرض
+  const clr = typeof clearFor === 'function' ? clearFor(it, ctx.rollId, ctx.date || today(), ctx.branch) : null;
+  if (clr) { const pr = clrPrice(clr, base); if (pr < base - 0.004 && (!best || pr < best.price + 0.004)) best = { price: pr, clear: clr }; }
+  return { base, price: best ? best.price : base, promo: best ? best.promo || null : null, clear: best ? best.clear || null : null, pct: best && base ? (base - best.price) / base * 100 : 0, list: pl };
 }
 /** تطبيق التسعير على مستند بيع (عرض سعر/أمر بيع/فاتورة/نقطة بيع) */
 function applyPricing(W) {
@@ -85,9 +88,10 @@ function applyPricing(W) {
     if (fresh || r2(num(l.price)) === r2(num(l._base))) l.price = pf.base;
     if (l._pi === undefined && !fresh && l.promoDisc === undefined) l.promoDisc = num(l.disc) > 0 ? -1 : 0;
     l._base = pf.base; l._pi = l.itemId;
-    const pd = pf.promo ? Math.round(pf.pct * 10000) / 10000 : 0;
+    const pd = pf.promo || pf.clear ? Math.round(pf.pct * 10000) / 10000 : 0;
     if (Math.abs(num(l.disc) - num(l.promoDisc)) < 1e-6) l.disc = pd;
-    l.promoDisc = pd; l.promoId = pf.promo ? pf.promo.id : ''; l.promoName = pf.promo ? pf.promo.name : '';
+    l.promoDisc = pd; l.promoId = pf.promo ? pf.promo.id : ''; l.promoName = pf.promo ? pf.promo.name : pf.clear ? 'تصفية: ' + pf.clear.name : '';
+    l.clearId = pf.clear ? pf.clear.id : '';
   }
   // الهدايا
   const prev = W.lines.filter(l => l.gift); W.lines = W.lines.filter(l => !l.gift);
@@ -176,12 +180,12 @@ function bindFilter(root, f, redraw) {
   $$('[data-f]', root).forEach(el => el.onchange = () => { f[el.dataset.f] = el.value.trim(); redraw(); });
 }
 /* ---------- الصفحة ---------- */
-const PTABS = [['bulk', 'تعديل الأسعار الجماعي'], ['promos', 'العروض والتخفيضات'], ['lists', 'قوائم الأسعار'], ['hist', 'سجل الأسعار'], ['batches', 'دفعات التعديل'], ['alerts', 'تنبيهات التسعير'], ['rules', 'الإعدادات']];
+const PTABS = [['bulk', 'تعديل الأسعار الجماعي'], ['promos', 'العروض والتخفيضات'], ['lists', 'قوائم الأسعار'], ['hist', 'سجل الأسعار'], ['batches', 'دفعات التعديل'], ['alerts', 'تنبيهات التسعير'], ['clear', 'التصفية'], ['rules', 'الإعدادات']];
 route('pricing', () => {
   guard('inventory'); PX(); applyDueBatches();
   const tab = CUR.q.get('t') || 'bulk'; setTitle('الأسعار والعروض');
   view().innerHTML = `<div class="tabs">${PTABS.filter(([k]) => k !== 'rules' || ['owner', 'gm'].includes(me().role)).map(([k, t]) => `<a class="tab ${k === tab ? 'on' : ''}" href="#/pricing?t=${k}">${t}</a>`).join('')}</div><div id="pv"></div>`;
-  ({ bulk: pBulk, promos: pPromos, lists: pLists, hist: pHist, batches: pBatches, alerts: pAlerts, rules: pRules }[tab] || pBulk)($('#pv'));
+  ({ bulk: pBulk, promos: pPromos, lists: pLists, hist: pHist, batches: pBatches, alerts: pAlerts, clear: pClear, rules: pRules }[tab] || pBulk)($('#pv'));
 });
 /* ===== 1) التعديل الجماعي ===== */
 function pBulk(box) {

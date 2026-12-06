@@ -6,6 +6,7 @@
    • منع التكرار: كل سطر بمفتاح (فاتورة + بائع + خطة + قاعدة) والدورة تسجّل الفرق فقط
    ===================================================================== */
 const COMM_RULES = {
+  matrix: { t: 'جدول العمولة: القسم × نوع البيع (نسبة أو ريال لكل متر/قطعة)', lvl: 'inv', n: 8 },
   dept: { t: 'نسبة حسب القسم (نوعية الصنف)', lvl: 'inv', n: 8 },
   pct: { t: 'نسبة ثابتة من صافي المبيعات', lvl: 'inv', n: 1, p: [['rate', 'النسبة %']] },
   perInv: { t: 'مبلغ ثابت لكل فاتورة', lvl: 'inv', n: 2, p: [['amount', 'المبلغ لكل فاتورة'], ['min', 'بشرط صافي الفاتورة من']] },
@@ -36,6 +37,21 @@ const COMM_RULES = {
   perfY: { t: 'مكافأة الأداء السنوية', lvl: 'cycle', n: 30, p: [['minAch', 'عند إنجاز الهدف من % (100 افتراضي)'], ['amount', 'المكافأة']] }
 };
 /** تعريفات العملاء (قابلة للتعديل من الخطة): جديد = أول فاتورة، متكرر = اشترى خلال 12 شهر، منقطع = آخر شراء قبل أكثر من 12 شهر */
+/** أنواع البيع في جدول العمولة. التالف ممنوع بيعه أصلاً فما له عمود */
+const SALE_KINDS = { cut: 'قص من رول', piece: 'قطعة', rem: 'بواقي رول', clear: 'تصفية' };
+const CELL_MODE = { pct: '%', unit: 'ريال / متر أو قطعة' };
+/** نوع البيع لسطر الفاتورة: تصفية ← بواقي ← قص من رول ← قطعة */
+function lineKind(l, it, date, branch) {
+  if (l.clearId) return 'clear'; // يُختم وقت البيع، فإنشاء تصفية لاحقاً ما يغيّر عمولة فواتير قديمة
+  if (l.remnant) return 'rem';
+  if (l.rollId || isMeterUnit((it || {}).unit)) return 'cut';
+  return 'piece';
+}
+/** مبلغ خانة الجدول: نسبة من الصافي أو ريال لكل وحدة مباعة (المتر الطولي أو القطعة) */
+function cellAmount(cell, r) {
+  if (!cell || cell.v === '' || cell.v == null) return 0;
+  return cell.m === 'unit' ? r.qty * num(cell.v) : r.net * num(cell.v) / 100;
+}
 const CUST_KIND = { new: 'عميل جديد', repeat: 'عميل متكرر', recovered: 'عميل مسترجع' };
 const COMM_KIND = { inv: 'عمولة فاتورة', claw: 'استرداد (مرتجع / إلغاء)', cycle: 'مكافأة / حافز الدورة', adj: 'تسوية' };
 const COMM_PERIODS = { week: 'أسبوعية', month: 'شهرية', quarter: 'ربع سنوية', year: 'سنوية' };
@@ -127,13 +143,17 @@ const inSeason = (date, from, to) => { const md = date.slice(5); if (!/^\d\d-\d\
 /** سطور الفاتورة مجمّعة بالصنف بعد خصم المرتجعات حتى تاريخ (صافي بدون ضريبة بعد توزيع الخصم العام) */
 function invRows(d, asOf, ctx) {
   const m = {};
+  // نوع البيع لكل سطر في الفاتورة، وسطر المرتجع ياخذ نوع سطره الأصلي
+  const kinds = (d.lines || []).map(l => lineKind(l, item(l.itemId), d.date, d.branch));
   const add = (doc0, sign) => {
     const t = docTotals(doc0), k = t.sub ? t.net / t.sub : 0;
-    for (const l of doc0.lines || []) {
+    (doc0.lines || []).forEach((l, i) => {
       const it = item(l.itemId) || {};
-      const o = m[l.itemId] || (m[l.itemId] = { itemId: l.itemId, dept: it.dept || '', unit: it.unit || '', net: 0, qty: 0, cost: 0 });
+      const kind = sign > 0 ? kinds[i] : (l.src && kinds[l.src.i] && (d.lines[l.src.i] || {}).itemId === l.itemId ? kinds[l.src.i] : (kinds[(d.lines || []).findIndex(x => x.itemId === l.itemId)] || lineKind(l, it, d.date, d.branch)));
+      const key = l.itemId + '|' + kind;
+      const o = m[key] || (m[key] = { itemId: l.itemId, kind, dept: it.dept || '', unit: it.unit || '', net: 0, qty: 0, cost: 0 });
       o.net += sign * lineTotal(l) * k; o.qty += sign * num(l.qty); o.cost += sign * (isStock(it) ? num(l.qty) * num(l.cost ?? it.cost) : 0);
-    }
+    });
   };
   add(d, 1);
   for (const r of ctx.ret[d.id] || []) if (r.date <= asOf) add(r, -1);
@@ -150,6 +170,7 @@ function invRuleAmounts(d, plan, rows, ctx) {
     switch (ru.type) {
       case 'pct': amt = net * rate / 100; break;
       case 'dept': amt = sum(rows, r => r.net * deptRate(ru, r.dept) / 100); rate = net ? amt / net * 100 : 0; break;
+      case 'matrix': amt = sum(rows, r => r.unit === 'خدمة' ? 0 : cellAmount(((ru.cells || {})[r.dept] || {})[r.kind], r)); rate = net ? amt / net * 100 : 0; break;
       case 'perInv': rate = 0; amt = net > 0.004 && net >= num(ru.min) ? num(ru.amount) : 0; break;
       case 'margin': base = r2(sum(rows, r => r.net - r.cost)); amt = Math.max(0, base) * rate / 100; break;
       case 'qty': base = r3(sum(rows, 'qty')); rate = 0; amt = sum(rows, r => r.unit === 'خدمة' ? 0 : r.qty * (isMeterUnit(r.unit) ? num(ru.perM) : num(ru.perPc))); break;
@@ -543,7 +564,7 @@ function commPlansTab(V) {
   bindRows(V, rows, p => planModal(p));
 }
 function defaultPlan() {
-  return { id: uid(), key: uid(), ver: 1, name: 'خطة عمولة المبيعات', status: 'draft', from: today(), earnOn: 'sale', combine: 'sum', rules: [{ type: 'dept', def: 1, rates: {} }] };
+  return { id: uid(), key: uid(), ver: 1, name: 'خطة عمولة المبيعات', status: 'draft', from: today(), earnOn: 'sale', combine: 'sum', rules: [{ type: 'matrix', cells: {} }] };
 }
 async function planModal(p0, base) {
   const isNew = !p0, p = p0 ? JSON.parse(JSON.stringify(p0)) : (base || defaultPlan());
@@ -553,7 +574,11 @@ async function planModal(p0, base) {
   const ruleBox = ([k, R0]) => {
     const r = has(k) || {}, on = !!has(k);
     let inner = '';
-    if (k === 'dept') inner = `<div class="form-grid">${fld('النسبة الافتراضية %', `<input type="number" step="0.01" name="r_dept_def" value="${esc(r.def ?? 1)}" ${dis}>`)}${DEPTS.map((d, i) => fld(d + ' %', `<input type="number" step="0.01" name="r_dept_${i}" value="${esc((r.rates || {})[d] ?? '')}" placeholder="الافتراضي" ${dis}>`)).join('')}</div>`;
+    if (k === 'matrix') {
+      const cells = r.cells || {}, KK = Object.entries(SALE_KINDS);
+      inner = `<div class="tbl-wrap"><table class="tbl mx"><thead><tr><th>القسم</th>${KK.map(([, l]) => `<th>${esc(l)}</th>`).join('')}</tr></thead><tbody>${DEPTS.map((d, i) => `<tr><td>${esc(d)}</td>${KK.map(([kk]) => { const c = (cells[d] || {})[kk] || {}; return `<td class="mx-c"><input type="number" step="0.01" name="mx_${i}_${kk}" value="${esc(c.v ?? '')}" placeholder="0" ${dis}><select name="mm_${i}_${kk}" ${dis}>${Object.entries(CELL_MODE).map(([mk, ml]) => opt(mk, ml, c.m || (kk === 'piece' ? 'unit' : 'unit'))).join('')}</select></td>`; }).join('')}</tr>`).join('')}</tbody></table></div>
+        <p class="muted small">لكل خانة: القيمة + نوعها: نسبة % من صافي السطر بدون ضريبة، أو ريال لكل متر طولي (للقص والبواقي) أو لكل قطعة. الخانة الفاضية = بدون عمولة. التالف ممنوع بيعه فما له عمود.</p>`;
+    } else if (k === 'dept') inner = `<div class="form-grid">${fld('النسبة الافتراضية %', `<input type="number" step="0.01" name="r_dept_def" value="${esc(r.def ?? 1)}" ${dis}>`)}${DEPTS.map((d, i) => fld(d + ' %', `<input type="number" step="0.01" name="r_dept_${i}" value="${esc((r.rates || {})[d] ?? '')}" placeholder="الافتراضي" ${dis}>`)).join('')}</div>`;
     else inner = `<div class="form-grid">${R0.p.map(([pk, pl, ty, ch]) => fld(pl, ty === 'sel' ? `<select name="r_${k}_${pk}" ${dis}>${ch.map(([v, l]) => opt(v, l, r[pk] || ch[0][0])).join('')}</select>` : `<input ${ty === 'text' ? 'dir="ltr"' : 'type="number" step="0.01"'} name="r_${k}_${pk}" value="${esc(r[pk] ?? '')}" ${dis}>`)).join('')}</div>`;
     return `<details class="rule" ${on ? 'open' : ''}><summary><label><input type="checkbox" name="r_${k}_on" ${on ? 'checked' : ''} ${dis}> ${esc(R0.t)}</label> <small class="muted">${R0.lvl === 'cycle' ? 'على مستوى الدورة' : 'لكل فاتورة'}</small></summary>${inner}</details>`;
   };
@@ -584,6 +609,7 @@ function savePlan(ov, p, isNew) {
   const rules = [];
   for (const [k, R0] of Object.entries(COMM_RULES)) {
     if (!f['r_' + k + '_on']) continue;
+    if (k === 'matrix') { const cells = {}; DEPTS.forEach((d, i) => { for (const kk of Object.keys(SALE_KINDS)) { const v = f['mx_' + i + '_' + kk]; if (v !== '' && v != null) { if (num(v) < 0) throw new Error('قيمة سالبة في جدول العمولة: ' + d); (cells[d] = cells[d] || {})[kk] = { v: num(v), m: f['mm_' + i + '_' + kk] === 'pct' ? 'pct' : 'unit' }; } } }); rules.push({ type: 'matrix', cells }); continue; }
     if (k === 'dept') { const rates = {}; DEPTS.forEach((d, i) => { const v = f['r_dept_' + i]; if (v !== '' && v != null) rates[d] = num(v); }); rules.push({ type: 'dept', def: num(f.r_dept_def), rates }); continue; }
     const o = { type: k }; for (const [pk, , ty] of R0.p) o[pk] = ty === 'text' || ty === 'sel' ? String(f['r_' + k + '_' + pk] || '').trim() : num(f['r_' + k + '_' + pk]);
     if (k === 'tiers' && !parseTiers(o.tiers).length) throw new Error('اكتب الشرائح بالشكل 0:0.5, 50000:1');

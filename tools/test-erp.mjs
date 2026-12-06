@@ -739,8 +739,48 @@ ok('أنواع العمولة لكل فاتورة: عميل جديد/متكرر/
 ok('الأهداف: المحقق بالمبيعات والقسم والكمية + المرتجع بتاريخه مثل لوحة البائعين + التناسب مع الأيام + نهايات الفترات + توليد أهداف الشهر', cb.ach.join() === '2800,500,5,لم يتحقق' && cb.tFor === 1550 && cb.tFor2 === 1500 && cb.ends[0] === '2026-01-01>2026-01-31,2026-02-01>2026-02-28' && /^2026-11-29>2026-12-05$/.test(cb.ends[1]) && cb.ends[2] === 1 && cb.gen1 > 0 && cb.gen2 === 0 && cb.genE3 && cb.retSame[0] === cb.retSame[1] && cb.retSame[0] !== 0, JSON.stringify(cb));
 ok('مكافآت الدورة: الفريق + أفضل بائع + مكافأة الهدف مرة وحدة + لا نمو بدون فترة سابقة', cb.cyc.pct === 28 && cb.cyc.team === cb.teamExp && cb.cyc.team > 0 && cb.cyc.best === 50 && cb.cyc.growth === 0 && cb.cyc.tgt === 100 && cb.recalc && cb.tgtAgain === 0 && cb.locked && cb.lockEdit === 'مُنع', JSON.stringify(cb));
 ok('تقارير العمولات الـ22 تشتغل (14 جديدة)', cb.cnt === 22 && ['m-tiers', 'm-profit', 'm-items', 'm-depts', 'm-branches', 'm-newcust', 'm-compare', 'm-rank', 'm-goals'].every(id => cb['r_' + id] > 0) && ['m-returns', 'm-disc', 'm-collect', 'm-shared', 'm-points'].every(id => typeof cb['r_' + id] === 'number') && cb.nc === '1,1,1', JSON.stringify(cb));
+// ===== جدول العمولة (القسم × نوع البيع) + أصناف التصفية =====
+const mx = await page.evaluate(() => {
+  const P = d => { d.id = uid(); d.status = 'draft'; S.docs.push(d); postDoc(d); return d; }, out = {};
+  const br = S.branches.find(b => b.code !== 'WH').id, cu = S.customers.find(c => c.name === 'عميل جديد للعمولات').id;
+  const r0 = S.rolls.find(r => r.branch === br && !r.piece && !r.damaged && !r.res && rollRemaining(r.id) > num(S.settings.minCut) + 3);
+  const it = item(r0.itemId), left = rollRemaining(r0.id);
+  const pc = S.items.find(i => i.dept === 'قطع سجاد' && !isMeterUnit(i.unit) && isStock(i) && stockQty(i.id) >= 1);
+  // بيع قص 2م + بيع يترك بواقي + قطعة
+  const cut = P({ type: 'inv', date: today(), branch: br, partner: cu, method: 'cash', lines: [{ itemId: it.id, qty: 2, price: 100, disc: 0, rollId: r0.id }, { itemId: pc.id, qty: 1, price: 500, disc: 0 }] });
+  const big = P({ type: 'inv', date: today(), branch: br, partner: cu, method: 'cash', lines: [{ itemId: it.id, qty: r3(left - 2 - 1), price: 100, disc: 0, rollId: r0.id }] });
+  const rem = P({ type: 'inv', date: today(), branch: br, partner: cu, method: 'cash', lines: [{ itemId: it.id, qty: 1, price: 100, disc: 0, rollId: r0.id }] });
+  out.remnant = [cut.lines[0].remnant, big.lines[0].remnant, rem.lines[0].remnant, rollStatus(r0)].join();
+  // تصفية على الصنف بخصم 40% ← السعر والختم
+  const c = saveClear({ name: 'تصفية اختبار', target: 'items', list: pc.code, from: today(), to: '', disc: 40, price: '', reason: 'مخزون قديم', active: true });
+  const W = { type: 'inv', date: today(), branch: br, partner: cu, lines: [{ itemId: pc.id, qty: 1, price: pc.price }] }; applyPricing(W);
+  out.clrLine = [W.lines[0].clearId === c.id, r2(W.lines[0].disc), W.lines[0].promoName.startsWith('تصفية')];
+  const cl = P({ type: 'inv', date: today(), branch: br, partner: cu, method: 'cash', lines: W.lines.map(l => ({ ...l })) });
+  // الرول التالف مرفوض في التصفية
+  const dmg = S.rolls.find(r => !r.damaged); dmg.damaged = true;
+  try { saveClear({ name: 'تالف', target: 'rolls', list: dmg.no, from: today(), disc: 10 }); out.dmg = 'سُمح'; } catch (e) { out.dmg = /تالف/.test(e.message) ? 'مُنع' : e.message; }
+  dmg.damaged = false;
+  // الجدول: قص = 1 ريال/متر، بواقي = 5%، قطعة = 10 ريال، تصفية = 2%
+  const D1 = it.dept, D2 = pc.dept, cells = {}; (cells[D1] = {}).cut = { m: 'unit', v: 1 }; cells[D1].rem = { m: 'pct', v: 5 }; (cells[D2] = cells[D2] || {}).piece = { m: 'unit', v: 10 }; cells[D2].clear = { m: 'pct', v: 2 };
+  const plan = { rules: [{ type: 'matrix', cells }] }, ctx = commCtx(), amt = d => r2(invRuleAmounts(d, plan, invRows(d, today(), ctx), ctx)[0].amount);
+  const t = d => r2(docTotals(d).net);
+  out.amts = [amt(cut), amt(rem), amt(cl)];
+  out.exp = [r2(2 * 1 + 10), r2(t(rem) * 0.05), r2(t(cl) * 0.02)];
+  out.kinds = invRows(cut, today(), ctx).map(r => r.kind).sort().join();
+  // مرتجع جزئي من سطر القطعة ← ينقص بنفس النوع
+  const sr = P({ type: 'sret', date: today(), branch: br, partner: cu, srcId: cut.id, reason: 'عيب مصنعي', refund: 'cash', restock: true, lines: remainingLines(cut, 'sret').filter(l => l.itemId === cut.lines[1].itemId) });
+  const ctx2 = commCtx(); out.afterRet = r2(invRuleAmounts(cut, plan, invRows(cut, today(), ctx2), ctx2)[0].amount);
+  // خطة جديدة: الجدول فاضي افتراضياً
+  out.def = JSON.stringify(defaultPlan ? defaultPlan().rules : null);
+  out.rep = REPORTS.find(r => r.id === 'q-clearance').run({ from: '2000-01-01', to: today() }).rows.find(r => r.no === c.no);
+  commit(); return out;
+});
+ok('ختم البواقي: البيع من رول صار أقل من أقل قص يتعلّم بواقي (مثل حالة الرول)', mx.remnant === 'false,false,true,مستنفد', JSON.stringify(mx));
+ok('التصفية: السعر يتطبق تلقائياً والسطر يتعلّم، والرول التالف مرفوض', mx.clrLine.join() === 'true,40,true' && mx.dmg === 'مُنع', JSON.stringify(mx));
+ok('جدول العمولة: قص بالمتر + قطعة بالريال + بواقي % + تصفية % + المرتجع ينقص', mx.amts.join() === mx.exp.join() && mx.kinds === 'cut,piece' && mx.afterRet === 2 && /matrix/.test(mx.def), JSON.stringify(mx));
+ok('تقرير أصناف التصفية', mx.rep && mx.rep.sq === 1 && mx.rep.n === 1, JSON.stringify(mx.rep));
 let cmErr = errors.length;
-for (const h of ['#/comm', '#/comm?t=plans', '#/comm?t=sellers', '#/comm?t=goals', '#/comm?t=cycles', '#/comm?t=pay', '#/comm?t=mine', '#/reports?r=m-sales', '#/reports?r=m-due', '#/reports?r=m-goals', '#/reports?r=m-newcust', '#/reports?r=m-depts', '#/reports?r=m-rank']) { await page.evaluate(h => { location.hash = h; }, h); await page.waitForTimeout(150); }
+for (const h of ['#/pricing?t=clear', '#/reports?r=q-clearance', '#/comm', '#/comm?t=plans', '#/comm?t=sellers', '#/comm?t=goals', '#/comm?t=cycles', '#/comm?t=pay', '#/comm?t=mine', '#/reports?r=m-sales', '#/reports?r=m-due', '#/reports?r=m-goals', '#/reports?r=m-newcust', '#/reports?r=m-depts', '#/reports?r=m-rank']) { await page.evaluate(h => { location.hash = h; }, h); await page.waitForTimeout(150); }
 await page.evaluate(() => { location.hash = '#/comm?t=cycles'; }); await page.waitForTimeout(150); await page.click('#cm-v tr.click'); await page.waitForSelector('.modal'); await page.screenshot({ path: path.join(OUT, 'erp-comm-cycle.png') }); await page.click('.modal .x');
 await page.evaluate(() => { location.hash = '#/comm?t=plans'; }); await page.waitForTimeout(150); await page.click('#cm-v tr.click'); await page.waitForSelector('.modal'); await page.click('.modal .x');
 await page.evaluate(() => { location.hash = '#/comm?t=goals'; }); await page.waitForTimeout(150); await page.screenshot({ path: path.join(OUT, 'erp-comm-goals.png') }); await page.click('#cm-v tr.click'); await page.waitForSelector('.modal'); await page.click('.modal .x');
@@ -761,12 +801,16 @@ await mp.goto(URL0); await mp.waitForTimeout(400);
 await mp.evaluate(async st => { S = JSON.parse(st); await Store.save(S); }, state);
 await mp.reload(); await mp.waitForSelector('#l-go'); await mp.fill('#l-pin', '1234'); await mp.click('#l-go'); await mp.waitForSelector('#menu-btn');
 let overflow = [];
-for (const h of ['#/comm', '#/comm?t=cycles', '#/comm?t=sellers', '#/comm?t=goals', '#/reports?r=m-goals', '#/reports?r=m-depts', '#/home', '#/journals', '#/reports?r=i-nrv', '#/rolls', '#/count', '#/reports?r=k-abc-plan', '#/reports?r=i-rolls', '#/reports?r=c-close-list', '#/list/inv', '#/pos', '#/reports?r=acc-tb', '#/forms', '#/request/' + reqIds[0], '#/settings?tab=excel', '#/leads', '#/doc/quote/new', '#/settings?tab=users', '#/labels', '#/count', '#/count/' + cinfo.id, '#/pricing?t=bulk', '#/settings?tab=links', '#/reports?r=acc-tb-dim', '#/settings?tab=itemcode', '#/pricing?t=promos', '#/pricing?t=lists', '#/pricing?t=hist', '#/pricing?t=alerts']) {
+for (const h of ['#/comm', '#/comm?t=cycles', '#/comm?t=sellers', '#/comm?t=goals', '#/reports?r=m-goals', '#/reports?r=m-depts', '#/home', '#/journals', '#/reports?r=i-nrv', '#/rolls', '#/count', '#/reports?r=k-abc-plan', '#/reports?r=i-rolls', '#/reports?r=c-close-list', '#/list/inv', '#/pos', '#/reports?r=acc-tb', '#/forms', '#/request/' + reqIds[0], '#/settings?tab=excel', '#/leads', '#/doc/quote/new', '#/settings?tab=users', '#/labels', '#/count', '#/count/' + cinfo.id, '#/pricing?t=bulk', '#/settings?tab=links', '#/reports?r=acc-tb-dim', '#/settings?tab=itemcode', '#/pricing?t=promos', '#/pricing?t=lists', '#/pricing?t=hist', '#/pricing?t=alerts', '#/pricing?t=clear', '#/reports?r=q-clearance']) {
   await mp.evaluate(h => { location.hash = h; }, h); await mp.waitForTimeout(200);
   const w = await mp.evaluate(() => document.documentElement.scrollWidth);
   if (w > 392) overflow.push(h + ':' + w);
 }
 ok('الجوال 390: بدون تمرير أفقي للصفحة', !overflow.length, overflow.join(' '));
+await mp.evaluate(() => { location.hash = '#/comm?t=plans'; }); await mp.waitForTimeout(200); await mp.click('#pl-new'); await mp.waitForSelector('.modal .tbl.mx');
+const mpm = await mp.evaluate(() => ({ w: document.documentElement.scrollWidth, mw: document.querySelector('.modal').scrollWidth, cw: document.querySelector('.modal').clientWidth, cells: document.querySelectorAll('.modal .tbl.mx input').length }));
+await mp.screenshot({ path: path.join(OUT, 'erp-mobile-matrix.png') }); await mp.click('.modal .x');
+ok('الجوال 390: جدول العمولة داخل الخطة بدون تمرير أفقي للصفحة', mpm.w <= 392 && mpm.mw <= mpm.cw + 1 && mpm.cells > 0, JSON.stringify(mpm));
 await mp.evaluate(() => { location.hash = '#/items'; itemModal(); }); await mp.waitForSelector('#ib-dept'); await mp.selectOption('#ib-dept', 'قطع سجاد'); await mp.selectOption('#ib-kind', 'piece'); await mp.fill('#ib-grp', '123'); await mp.fill('#ib-w', '200'); await mp.fill('#ib-l', '300'); await mp.waitForTimeout(150);
 const mib = await mp.evaluate(() => ({ w: document.documentElement.scrollWidth, mw: document.querySelector('.modal').scrollWidth, cw: document.querySelector('.modal').clientWidth, code: document.querySelector('.modal [name=code]').value }));
 await mp.screenshot({ path: path.join(OUT, 'erp-mobile-item.png') }); await mp.click('.modal .x');
