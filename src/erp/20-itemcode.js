@@ -35,9 +35,19 @@ function parseItemCode(code) {
 
 /** يعبّي حقول الصنف من رقمه. يرجع { p, notes[] }.
     القسم والمقاس من الرقم هما المرجع (تُسجّل ملاحظة عند الاختلاف). اللون واسم المجموعة يُعبّآن إذا كانت فاضية فقط. */
+/** آخر جزء في رقم الرول (3–5 أرقام): عرض بالسنتيمتر، إلا لو الاسم فيه نفس الرقم («رقم 532») فهو رقم اللون/الموديل.
+    والعرض المكتوب في الاسم («عرض 4 متر») يغلب. يرجع { no, width } */
+function rollNoWidth(p, name) {
+  const n = String(name || ''), v = +p.sizeRaw, nums = (n.match(/\d+/g) || []);
+  const isNo = nums.some(x => +x === v || (v >= 100 && x.length > p.sizeRaw.replace(/^0+/, '').length && x.endsWith(String(v))));
+  const wm = n.match(/عرض\s*(\d+(?:[.,]\d+)?)\s*(م|متر)/);
+  const wName = wm ? +wm[1].replace(',', '.') : 0;
+  return { no: isNo ? p.sizeRaw : '', width: wName || (isNo || p.kind === 'odd' ? 0 : p.width) };
+}
 function applyItemCode(o, { unitFromErp } = {}) {
   const p = parseItemCode(o.code), notes = [];
   if (!p) return { p: null, notes };
+  if (p.kind !== 'piece' && o.name) { const rw = rollNoWidth(p, o.name); if (rw.no || (p.kind === 'odd' && rw.width)) { p.kind = 'roll'; p.no = rw.no; p.width = rw.width; p.wCm = Math.round(rw.width * 100); p.unit = 'م طولي'; } else if (rw.width) { p.width = rw.width; p.wCm = Math.round(rw.width * 100); } }
   if (p.kind === 'odd') notes.push('المقاس ' + p.sizeRaw + ' (5 أرقام) غير مفهوم — لازم 3–4 للرول أو 6–7 للقطعة');
   if (p.dept) { if (o.dept && o.dept !== p.dept) notes.push('القسم «' + o.dept + '» ← «' + p.dept + '» حسب رمز القسم ' + p.deptCode); o.dept = p.dept; }
   else if (!o.dept) notes.push('رمز القسم ' + p.deptCode + ' غير معرّف — عرّفه في الإعدادات ← ترميز الأصناف');
@@ -47,8 +57,9 @@ function applyItemCode(o, { unitFromErp } = {}) {
     if (o.size && normSize(o.size) !== p.size) notes.push('المقاس «' + o.size + '» ← ' + p.size + ' من رقم الصنف');
     o.size = p.size; o.area = p.area; o.lengthCm = p.lCm; o.widthCm = p.wCm;
   } else if (p.kind === 'roll') {
-    if (num(o.width) && Math.abs(num(o.width) - p.width) > 0.001) notes.push('العرض ' + o.width + ' م ← ' + p.width + ' م من رقم الصنف');
-    o.width = p.width; o.area = 0; o.size = '';
+    if (p.width) { if (num(o.width) && Math.abs(num(o.width) - p.width) > 0.001) notes.push('العرض ' + o.width + ' م ← ' + p.width + ' م من رقم الصنف'); o.width = p.width; }
+    if (p.no) o.colorNo = p.no;
+    o.area = 0; o.size = '';
   }
   if (!o.color && p.color) o.color = p.colorName || p.color;
   const u = erpUnit(unitFromErp ?? o.unit);
@@ -85,7 +96,7 @@ function itemCodeTab(B) {
     ${boss ? `<button class="btn primary" id="ic-save">حفظ</button> <button class="btn" id="ic-apply">تطبيق على الأصناف الحالية…</button>` : '<p class="muted small">التعديل للمالك والمدير العام.</p>'}`;
   const show = () => {
     const o = { code: $('#ic-try').value.trim() }, r = applyItemCode(o, { unitFromErp: $('#ic-unit').value.trim() || undefined });
-    $('#ic-out').innerHTML = !o.code ? '' : !r.p ? badge('ما يطابق الصيغة', 'bad') : `<table class="tbl"><tbody>${[['القسم', (r.p.dept || '—') + ' (' + r.p.deptCode + ')'], ['المجموعة', r.p.group + (groupName(r.p.group) ? ' — ' + groupName(r.p.group) : '')], ['الموديل', r.p.model || '—'], ['النوع', r.p.kind === 'piece' ? 'قطعة' : r.p.kind === 'roll' ? 'رول (متر طولي)' : '؟'], ['المقاس', r.p.kind === 'piece' ? szT(r.p.size) + ' سم' : r.p.kind === 'roll' ? 'عرض ' + r.p.width + ' م' : r.p.sizeRaw], ['المساحة', r.p.area ? r.p.area + ' م²' : '—'], ['اللون', r.p.color ? r.p.color + (r.p.colorName ? ' — ' + r.p.colorName : '') : '—'], ['الوحدة', o.unit || '—']].map(([a, b]) => `<tr><td>${a}</td><td>${esc(String(b))}</td></tr>`).join('')}</tbody></table>${r.notes.map(n => `<p>${badge(n, 'warn')}</p>`).join('')}`;
+    $('#ic-out').innerHTML = !o.code ? '' : !r.p ? badge('ما يطابق الصيغة', 'bad') : `<table class="tbl"><tbody>${[['القسم', (r.p.dept || '—') + ' (' + r.p.deptCode + ')'], ['المجموعة', r.p.group + (groupName(r.p.group) ? ' — ' + groupName(r.p.group) : '')], ['الموديل', r.p.model || '—'], ['النوع', r.p.kind === 'piece' ? 'قطعة' : r.p.kind === 'roll' ? 'رول (متر طولي)' : '؟'], ['المقاس', r.p.kind === 'piece' ? szT(r.p.size) + ' سم' : r.p.kind === 'roll' ? (r.p.width ? 'عرض ' + r.p.width + ' م' : 'العرض يُدخل يدوياً') + (r.p.no ? ' · رقم ' + r.p.no : '') : r.p.sizeRaw], ['المساحة', r.p.area ? r.p.area + ' م²' : '—'], ['اللون', r.p.color ? r.p.color + (r.p.colorName ? ' — ' + r.p.colorName : '') : '—'], ['الوحدة', o.unit || '—']].map(([a, b]) => `<tr><td>${a}</td><td>${esc(String(b))}</td></tr>`).join('')}</tbody></table>${r.notes.map(n => `<p>${badge(n, 'warn')}</p>`).join('')}`;
   };
   $('#ic-try').oninput = show; $('#ic-unit').oninput = show;
   if (!boss) return;
@@ -147,14 +158,15 @@ function bindCodeBuilder(ov, { isNew, hasMv }) {
     const lock = !!p;
     for (const n of ['width', 'size']) if (F(n)) F(n).readOnly = lock;
     if (!p) { dept.disabled = false; B('ib-sum').innerHTML = code.value.trim() ? badge(isNew ? 'الرقم ما يطابق صيغة الترميز — بيُسأل عند الحفظ' : 'رقم بدون ترميز', 'warn') : ''; return; }
-    const o = { code: code.value, dept: dept.value, color: F('color').value, width: F('width').value, size: F('size').value, unit: hasMv ? unit.value : '', groupName: '' };
+    const o = { code: code.value, name: F('name') ? F('name').value : '', dept: dept.value, color: F('color').value, width: F('width').value, size: F('size').value, unit: hasMv ? unit.value : '', groupName: '' };
     const r = applyItemCode(o);
+    if (p.kind !== 'piece' && F('width')) F('width').readOnly = !!r.p.width; // رقم لون: العرض يُدخل يدوياً
     if (p.dept) { dept.value = p.dept; dept.disabled = true; } else dept.disabled = false;
-    F('width').value = o.width ?? ''; F('size').value = o.size || ''; if (!F('color').value && o.color) F('color').value = o.color;
+    if (F('width').readOnly) F('width').value = o.width ?? ''; F('size').value = o.size || ''; if (!F('color').value && o.color) F('color').value = o.color;
     if (!hasMv && o.unit) unit.value = o.unit;
     if (fromCode) { B('ib-dept').value = p.dept || B('ib-dept').value; B('ib-grp').value = p.groupCode; B('ib-mod').value = p.model; B('ib-kind').value = p.kind === 'roll' ? 'roll' : 'piece'; B('ib-w').value = p.wCm || ''; B('ib-l').value = p.lCm || ''; B('ib-col').value = p.color; kindUi(); }
     const gnm = groupName(p.group);
-    B('ib-sum').innerHTML = `<p>${badge('✔ مرمّز', 'ok')} ${esc([p.dept || 'قسم ' + p.deptCode + ' غير معرّف', 'مجموعة ' + p.groupCode + (gnm ? ' ' + gnm : ''), p.model ? 'موديل ' + p.model : '', p.kind === 'piece' ? szT(p.size) + ' سم · ' + p.area + ' م²' : p.kind === 'roll' ? 'رول عرض ' + p.width + ' م' : '', p.color ? (p.colorName || p.color) : ''].filter(Boolean).join(' · '))}</p>${r.notes.filter(n => !/^القسم|^المقاس|^العرض/.test(n)).map(n => `<p>${badge(n, 'warn')}</p>`).join('')}`;
+    B('ib-sum').innerHTML = `<p>${badge('✔ مرمّز', 'ok')} ${esc([p.dept || 'قسم ' + p.deptCode + ' غير معرّف', 'مجموعة ' + p.groupCode + (gnm ? ' ' + gnm : ''), p.model ? 'موديل ' + p.model : '', p.kind === 'piece' ? szT(p.size) + ' سم · ' + p.area + ' م²' : p.kind === 'roll' ? (p.width ? 'رول عرض ' + p.width + ' م' : 'رول') : '', p.color ? (p.colorName || p.color) : ''].filter(Boolean).join(' · '))}</p>${r.notes.filter(n => !/^القسم|^المقاس|^العرض/.test(n)).map(n => `<p>${badge(n, 'warn')}</p>`).join('')}`;
   };
   const kindUi = () => { const roll = B('ib-kind').value === 'roll'; ov.querySelector('.ib-lw').hidden = roll; };
   const deptUi = () => {

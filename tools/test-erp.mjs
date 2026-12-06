@@ -124,7 +124,7 @@ const xl = await page.evaluate(() => {
   const wb = xlBook(false); const put = (name, rows) => { const ws = wb.Sheets[name]; XLSX.utils.sheet_add_aoa(ws, rows, { origin: 'A2' }); };
   const b = S.branches[0].name;
   put('الموردون', [['مورد إكسل', '0500009999', '', 'الصين', 45, '']]);
-  put('الأصناف', [['X100', 'موكيت إكسل', 'موكيت سادة', 'أزرق', 'السعودية', 'مورد إكسل', 4, 'م طولي', 70, 20, 'لا', 'نعم', ''], ['1001', 'موكيت سادة بيج فاخر', '', '', '', '', '', '', 90, '', '', '', ''], ['06-777-160230RED', 'سجاد ترميز', 'موكيت سادة', '', '', '', '', 'قطعة', 300, '', '', '', '', '120×170'], ['X200', 'خطأ', 'قسم غلط', '', '', '', '', '', 1, '', '', '', '']]);
+  put('الأصناف', [['X100', 'موكيت إكسل', 'موكيت سادة', 'أزرق', 'السعودية', 'مورد إكسل', 4, 'م طولي', 70, 85, 20, 'لا', 'نعم', ''], ['1001', 'موكيت سادة بيج فاخر', '', '', '', '', '', '', 90, '', '', '', '', ''], ['06-777-160230RED', 'سجاد ترميز', 'موكيت سادة', '', '', '', '', 'قطعة', 300, '', '', '', '', '', '120×170'], ['X200', 'خطأ', 'قسم غلط', '', '', '', '', '', 1, '', '', '', '', '']]);
   put('العملاء', [['عميل إكسل', '0500008888', '', 30, 10000, 'الطائف', 'الطائف']]);
   put('الموظفون', [['موظف إكسل', 'بائع', b, '', '2025-01-01', '2027-01-01', 4000, 1000, 400, 0, 21, 5]]);
   put('رصيد المخزون الافتتاحي', [[b, 'X100', 55, 33, '30,25'], [b, 'X100', 10, 33, '4,4']]);
@@ -133,12 +133,12 @@ const xl = await page.evaluate(() => {
   const plan = xlPlan(XLSX.read(out, { type: 'array', cellDates: true }));
   const res = xlApply(plan);
   const it = itemByCode('X100'), c = S.customers.find(x => x.name === 'عميل إكسل');
-  return { errors: plan.errors.length, price1001: itemByCode('1001').price, stock: it ? stockQty(it.id) : 0, rolls: it ? rollsOf(it.id).length : 0, cust: c ? custBalance(c.id) : null, supp: suppBalance(S.suppliers.find(x => x.name === 'مورد إكسل').id), emp: !!S.employees.find(e => e.name === 'موظف إكسل'), je: res.je, docs: res.docs.length };
+  return { old: it ? it.oldPrice : null, errors: plan.errors.length, price1001: itemByCode('1001').price, stock: it ? stockQty(it.id) : 0, rolls: it ? rollsOf(it.id).length : 0, cust: c ? custBalance(c.id) : null, supp: suppBalance(S.suppliers.find(x => x.name === 'مورد إكسل').id), emp: !!S.employees.find(e => e.name === 'موظف إكسل'), je: res.je, docs: res.docs.length };
 });
 const xic = await page.evaluate(() => { const it = itemByCode('06-777-160230RED'); return it && { dept: it.dept, size: it.size, area: it.area, color: it.color, unit: it.unit, group: it.group, inGrp: inScope({ groups: ['06-777'] }, it), pre: codeIn(it.code, '06-777*') }; });
 ok('استيراد Excel برقم صنف مرمّز: القسم والمقاس والمساحة واللون من الرقم', xic && xic.dept === 'قطع سجاد' && xic.size === '160×230' && xic.area === 3.68 && xic.color === 'أحمر' && xic.unit === 'قطعة' && xic.inGrp && xic.pre, JSON.stringify(xic));
 ok('استيراد Excel: أصناف/عملاء/موردون/موظفون', xl.price1001 === 90 && xl.emp && xl.errors === 2, JSON.stringify(xl));
-ok('استيراد Excel: رصيد مخزون بالرولات (ورفض سطر أطواله لا تساوي الكمية)', xl.stock === 55 && xl.rolls === 2);
+ok('استيراد Excel: رصيد مخزون بالرولات (ورفض سطر أطواله لا تساوي الكمية) + السعر قبل العرض', xl.stock === 55 && xl.rolls === 2 && xl.old === 85, JSON.stringify(xl));
 ok('استيراد Excel: أرصدة الحسابات الافتتاحية', xl.cust === 2500 && xl.supp === 4000 && !!xl.je);
 await bal('بعد استيراد Excel');
 const integ = await page.evaluate(() => REPORTS.find(x => x.id === 'acc-integrity').run({ from: '', to: today(), b: '' }).rows.filter(r => !r.s.startsWith('✔')).map(r => r.k + ' ' + r.d));
@@ -778,6 +778,8 @@ const mx = await page.evaluate(() => {
 ok('ختم البواقي: البيع من رول صار أقل من أقل قص يتعلّم بواقي (مثل حالة الرول)', mx.remnant === 'false,false,true,مستنفد', JSON.stringify(mx));
 ok('التصفية: السعر يتطبق تلقائياً والسطر يتعلّم، والرول التالف مرفوض', mx.clrLine.join() === 'true,40,true' && mx.dmg === 'مُنع', JSON.stringify(mx));
 ok('جدول العمولة: قص بالمتر + قطعة بالريال + بواقي % + تصفية % + المرتجع ينقص', mx.amts.join() === mx.exp.join() && mx.kinds === 'cut,piece' && mx.afterRet === 2 && /matrix/.test(mx.def), JSON.stringify(mx));
+const rw = await page.evaluate(() => ['02-001-0532|مشمع بلجيكي رقم 532', '07-005-0150|سجاد ممرات مقاس 1.5*25 متر', '09-002-010|لباد اندرلي 1000 عرض 4 متر', '01-613-0736|موكيت سمارت رقم 51736', '01-003-01106|موكيت وطني رقم 1106', '01-888-400|موكيت اختبار'].map(x => { const [code, name] = x.split('|'), o = { code, name, unit: 'متر' }; applyItemCode(o); return (o.width ?? '') + '/' + (o.colorNo || '') + '/' + o.unit; }).join(' '));
+ok('رقم الرول: الرقم اللي في الاسم = رقم لون، والعرض من الاسم أو الرقم', rw === '/0532/م طولي 1.5//م طولي 4//م طولي /0736/م طولي /01106/م طولي 4//م طولي', rw);
 ok('تقرير أصناف التصفية', mx.rep && mx.rep.sq === 1 && mx.rep.n === 1, JSON.stringify(mx.rep));
 let cmErr = errors.length;
 for (const h of ['#/pricing?t=clear', '#/reports?r=q-clearance', '#/comm', '#/comm?t=plans', '#/comm?t=sellers', '#/comm?t=goals', '#/comm?t=cycles', '#/comm?t=pay', '#/comm?t=mine', '#/reports?r=m-sales', '#/reports?r=m-due', '#/reports?r=m-goals', '#/reports?r=m-newcust', '#/reports?r=m-depts', '#/reports?r=m-rank']) { await page.evaluate(h => { location.hash = h; }, h); await page.waitForTimeout(150); }
