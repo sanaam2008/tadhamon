@@ -7,13 +7,14 @@ const NAV = [
   { mod: 'leads', t: 'العملاء المحتملون', ic: '🎯', href: '#/leads' },
   { mod: 'installs', t: 'جدولة التركيب', ic: '🛠', href: '#/installs' },
   { mod: 'purchases', t: 'المشتريات', ic: '📦', items: [['#/list/po', 'أوامر الشراء'], ['#/list/grn', 'سندات الاستلام'], ['#/list/bill', 'فواتير الموردين'], ['#/list/pret', 'مرتجعات المشتريات'], ['#/suppliers', 'الموردون']] },
-  { mod: 'inventory', t: 'المخزون', ic: '🧶', items: [['#/items', 'الأصناف'], ['#/rolls', 'الرولات'], ['#/list/trf', 'التحويل بين الفروع'], ['#/list/ob', 'الأرصدة الافتتاحية'], ['#/list/adj', 'الجرد والتسويات'], ['#/count', 'الجرد (مسح · يدوي · Excel)'], ['#/labels', 'الملصقات وبطاقات السعر']] },
+  { mod: 'inventory', t: 'المخزون', ic: '🧶', items: [['#/products', 'أرقام الأصناف'], ['#/items', 'الأصناف'], ['#/rolls', 'الرولات'], ['#/list/trf', 'التحويل بين الفروع'], ['#/list/ob', 'الأرصدة الافتتاحية'], ['#/list/adj', 'الجرد والتسويات'], ['#/count', 'الجرد (مسح · يدوي · Excel)'], ['#/labels', 'الملصقات وبطاقات السعر']] },
   { mod: 'inventory', t: 'الأسعار والعروض', ic: '🏷', items: [['#/pricing?t=bulk', 'تعديل الأسعار الجماعي'], ['#/pricing?t=promos', 'العروض والتخفيضات'], ['#/pricing?t=lists', 'قوائم الأسعار'], ['#/pricing?t=hist', 'سجل الأسعار'], ['#/pricing?t=batches', 'دفعات التعديل'], ['#/pricing?t=alerts', 'تنبيهات التسعير']] },
   { mod: 'accounting', t: 'المحاسبة', ic: '📒', items: [['#/list/rv', 'سندات القبض'], ['#/list/pv', 'سندات الصرف'], ['#/list/tv', 'سندات التحويل'], ['#/journals', 'القيود اليومية'], ['#/accounts', 'دليل الحسابات'], ['#/cash', 'الصناديق والبنوك'], ['#/assets', 'الأصول والإهلاك'], ['#/budgets', 'الموازنات']] },
   { mod: 'hr', t: 'الموارد البشرية', ic: '👥', items: [['#/employees', 'الموظفون'], ['#/attendance', 'الحضور'], ['#/leaves', 'الإجازات'], ['#/loans', 'السلف والراتب المقدم'], ['#/overtime', 'العمل الإضافي'], ['#/payroll', 'مسير الرواتب']] },
   { mod: 'projects', t: 'المشاريع', ic: '🏨', href: '#/projects' },
   { mod: 'forms', t: 'النماذج والموافقات', ic: '📝', items: [['#/forms', 'رفع نموذج'], ['#/requests', 'سجل النماذج'], ['#/approvals', 'الموافقات المطلوبة مني']] },
   { mod: 'commissions', t: 'العمولات والحوافز', ic: '💰', items: [['#/comm', 'لوحة العمولات'], ['#/comm?t=plans', 'خطط العمولات'], ['#/comm?t=sellers', 'ملفات البائعين'], ['#/comm?t=cycles', 'دورات الاحتساب'], ['#/comm?t=pay', 'الصرف والتسويات'], ['#/comm?t=mine', 'عمولتي']] },
+  { mod: 'reports', t: 'التحليلات', ic: '📈', href: '#/analytics' },
   { mod: 'reports', t: 'التقارير', ic: '📊', href: '#/reports' },
   { mod: 'settings', t: 'الإعدادات', ic: '⚙', href: '#/settings' }
 ];

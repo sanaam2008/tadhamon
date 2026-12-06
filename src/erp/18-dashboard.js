@@ -54,6 +54,9 @@ route('home', () => {
   let h = '';
   if (!bk || bkDays >= 1) h += `<div class="alert warn">⚠️ ${bk ? 'آخر نسخة احتياطية قبل ' + bkDays + ' يوم' : 'ما فيه نسخة احتياطية للحين'} — <a href="#/settings?tab=backup">خذ نسخة الآن</a></div>`;
   if (S.demo) h += `<div class="alert info">أنت على البيانات التجريبية. لما تجهز: الإعدادات ← "بدء الاستخدام الفعلي" يمسحها.</div>`;
+  const hr = +new Date().toLocaleString('en-US', { hour: 'numeric', hour12: false, timeZone: 'Asia/Riyadh' }) || 12;
+  h += `<div class="dash-head"><div><h2>${hr < 12 ? 'صباح الخير' : 'مساء الخير'}، ${esc((u.name || '').split(' ')[0])}</h2><small class="muted">${esc(t)} · ${esc(B ? branchName(B) : bs.length > 1 ? 'كل الفروع' : (bs[0] || {}).name || '')} · ${esc(DASH_P[per] || '')}</small></div>
+    <div class="dash-q">${[['#/pos', '🛒', 'نقطة البيع', 'sales'], ['#/list/inv', '🧾', 'الفواتير', 'sales'], ['#/products', '🔢', 'أرقام الأصناف', 'inventory'], ['#/analytics', '📊', 'التحليلات', 'reports'], ['#/reports', '📑', 'التقارير', 'reports']].filter(x => can(x[3])).map(([hh, ic, tt]) => `<a class="dq" href="${hh}"><i>${ic}</i>${tt}</a>`).join('')}</div></div>`;
   h += `<div class="dash-f"><div class="chips">${Object.entries(DASH_P).map(([k, v]) => `<button class="chip ${k === per ? 'on' : ''}" data-p="${k}">${v}</button>`).join('')}</div>
     <select id="d-b">${bs.length > 1 ? opt('', 'كل الفروع', B) : ''}${bs.map(b => opt(b.id, b.name, B)).join('')}</select>
     <span class="muted small"><span class="nw">${esc(R0.from)} ← ${esc(R0.to)}</span> · المقارنة مع <span class="nw">${esc(R0.pFrom)} ← ${esc(R0.pTo)}</span></span></div>`;
@@ -69,7 +72,8 @@ route('home', () => {
     const stockV = r2(sum(bs.filter(b => !B || b.id === B), b => { const sm = stockMap(b.id); return sum(S.items, i => (sm[i.id] || 0) * num(i.cost)); }));
     ks.push(dkpi('مجمل الربح', money(is.gross), { d: delta(is.gross, ip.gross), s: 'الهامش ' + pct(is.margin) }), dkpi('صافي الربح', money(is.net), { d: delta(is.net, ip.net), cls: is.net >= 0 ? 'ok' : 'bad' }), dkpi('قيمة المخزون (تكلفة)', money(stockV), { href: '#/reports' }));
   }
-  h += `<div class="kpis dash-k">${ks.join('')}</div>`;
+  const ks1 = ks.slice(0, 6), ks2 = ks.slice(6);
+  h += `<section class="dsec"><h4>المبيعات والتحصيل</h4><div class="kpis dash-k">${ks1.join('')}</div></section>${ks2.length ? `<section class="dsec"><h4>الربحية والمخزون</h4><div class="kpis dash-k k3">${ks2.join('')}</div></section>` : ''}`;
   const P6 = dashProfile(u.role);
   try { h += roleCard(u, B, R0); } catch (e) { console.warn(e); }
   // منحنى المبيعات اليومي
@@ -77,15 +81,18 @@ route('home', () => {
   const days = Math.max(14, Math.min(R0.n, 92)), d0 = addDays(t, -(days - 1));
   const daily = (f) => { const m = {}; for (const d of docsOf('inv', d => live(d) && d.date >= f && d.date <= addDays(f, days - 1) && inBr(d))) m[d.date] = (m[d.date] || 0) + docTotals(d).total; for (const d of docsOf('sret', d => live(d) && d.date >= f && d.date <= addDays(f, days - 1) && inBr(d))) m[d.date] = (m[d.date] || 0) - docTotals(d).total; return Array.from({ length: days }, (_, i) => r2(m[addDays(f, i)] || 0)); };
   const sc = daily(d0), sp = daily(addDays(d0, -days));
-  h += `<div class="card"><div class="ch-h"><h3>المبيعات اليومية — آخر ${days} يوم</h3><span class="lg"><i class="cur"></i>الفترة الحالية <i class="prev"></i>الفترة السابقة</span></div>${dashLine(sc, sp, Array.from({ length: days }, (_, i) => addDays(d0, i).slice(5)))}</div>`;
+  var lineCard = `<div class="card"><div class="ch-h"><h3>المبيعات اليومية — آخر ${days} يوم</h3><span class="lg"><i class="cur"></i>الفترة الحالية <i class="prev"></i>الفترة السابقة</span></div>${dashLine(sc, sp, Array.from({ length: days }, (_, i) => addDays(d0, i).slice(5)))}</div>`;
   }
   // الفروع والأقسام
   if (P6.branches) {
   const byBr = bs.map(b => ({ k: b.name, id: b.id, v: r2(sum(docsOf('inv', d => live(d) && d.branch === b.id && d.date >= R0.from && d.date <= R0.to), d => docTotals(d).total)) })).filter(r => r.v).sort(by(r => r.v, true));
   const dm = {}; for (const d of invs) for (const l of d.lines || []) { const it = item(l.itemId); const k = (it && it.dept) || 'أخرى'; dm[k] = (dm[k] || 0) + lineTotal(l); }
   const byDept = Object.entries(dm).map(([k, v]) => ({ k, v: r2(v) })).sort(by(r => r.v, true)).slice(0, 8);
-  h += `<div class="grid2"><div class="card"><h3>المبيعات حسب الفرع</h3>${dashBars(byBr, { link: r => '#/home?p=' + per + '&b=' + r.id })}</div><div class="card"><h3>المبيعات حسب القسم <small class="muted">قبل الضريبة</small></h3>${dashBars(byDept)}</div></div>`;
-  }
+  const pm = {}; for (const d of invs) for (const l of d.lines || []) { const g = typeof prodOf === 'function' ? prodOf(item(l.itemId)) : ''; if (g) pm[g] = (pm[g] || 0) + lineTotal(l); }
+  const byProd = Object.entries(pm).map(([g, v]) => ({ k: g + ' ' + (prodName(g) || ''), g, v: r2(v) })).sort(by(r => r.v, true)).slice(0, 8);
+  h += `<div class="dgrid g21">${typeof lineCard !== 'undefined' ? lineCard : ''}<div class="card"><h3>المبيعات حسب الفرع</h3>${dashBars(byBr, { link: r => '#/home?p=' + per + '&b=' + r.id })}</div></div>
+    <div class="grid2"><div class="card"><h3>المبيعات حسب المجموعة <small class="muted">قبل الضريبة</small></h3>${dashBars(byDept, { link: r => '#/analytics?dept=' + encodeURIComponent(r.k) })}</div><div class="card"><h3>الأكثر مبيعاً حسب رقم الصنف <a class="small" href="#/reports?r=s-prod">الكل</a></h3>${dashBars(byProd, { link: r => '#/product?g=' + r.g })}</div></div>`;
+  } else if (typeof lineCard !== 'undefined') h += lineCard;
   // الأرباح الشهرية + أعمار الذمم
   if (P6.finance) {
   const row2 = [];

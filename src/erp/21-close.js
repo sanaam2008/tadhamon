@@ -30,7 +30,7 @@ R('i-nrv', 'المخزون', 'صافي القيمة القابلة للتحقق 
   const to = F.to || today(), rows = nrvRows(to).filter(r => r.prov > 0).sort(by(r => r.prov, true)).map(r => ({ code: r.it.code, name: r.it.name, dept: r.it.dept, qty: r.qty, cost: r.cost, sale: r.sale, nrv: r.nrv, prov: r.prov }));
   const T = totals(rows, ['prov']), booked = nrvBooked(to);
   return { kpis: [{ t: 'المخصص المطلوب', v: money(T.prov) }, { t: 'المرحّل في ' + L('nrvProv'), v: money(booked) }, { t: 'الفرق', v: money(r2(T.prov - booked)), cls: Math.abs(T.prov - booked) < 1 ? 'ok' : 'warn' }],
-    cols: [C('code', 'الرقم'), C('name', 'الصنف'), C('dept', 'القسم'), C('qty', 'الكمية', 'num'), C('cost', 'التكلفة', 'money'), C('sale', 'سعر البيع قبل الضريبة', 'money'), C('nrv', 'صافي القيمة القابلة للتحقق', 'money'), C('prov', 'المخصص', 'money')], rows, total: T,
+    cols: [C('code', 'الرقم'), C('name', 'الصنف'), C('dept', 'المجموعة'), C('qty', 'الكمية', 'num'), C('cost', 'التكلفة', 'money'), C('sale', 'سعر البيع قبل الضريبة', 'money'), C('nrv', 'صافي القيمة القابلة للتحقق', 'money'), C('prov', 'المخصص', 'money')], rows, total: T,
     note: 'NRV = سعر البيع قبل الضريبة × (1 − ' + nrvSellPct() + '% تكاليف بيع). المخصص = (التكلفة − NRV) × الكمية للأصناف اللي تكلفتها أعلى. الترحيل الشهري من «القيود اليومية ← مخصص انخفاض المخزون».' };
 }, { asOf: 1, cost: 1 });
 

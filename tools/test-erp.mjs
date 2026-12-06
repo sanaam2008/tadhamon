@@ -873,7 +873,7 @@ const scp = await page.evaluate(() => {
   out.sum = scopeSummary({ depts: ['قطع سجاد'], groups: ['06-501'], sizeBand: ['s'] }).join(' | ');
   d.remove(); S.items = S.items.filter(i => !String(i.id).startsWith('sc-')); return out;
 });
-ok('لوحة الاختيار: المجموعات حسب القسم، المقاس للقطع فقط مرتب بالمساحة، العرض للرولات فقط، وفئة الحجم', scp.groups === '06-501,06-502' && scp.hasSizes && !scp.hasWidths && scp.sizeOrder === '80×150|200×300|300×400' && scp.large === '06-502-300400' && scp.rollW && /القسم: قطع سجاد/.test(scp.sum), JSON.stringify(scp));
+ok('لوحة الاختيار: المجموعات حسب القسم، المقاس للقطع فقط مرتب بالمساحة، العرض للرولات فقط، وفئة الحجم', scp.groups === '06-501,06-502' && scp.hasSizes && !scp.hasWidths && scp.sizeOrder === '80×150|200×300|300×400' && scp.large === '06-502-300400' && scp.rollW && /المجموعة: قطع سجاد/.test(scp.sum) && /رقم الصنف: 06-501/.test(scp.sum), JSON.stringify(scp));
 const agn = await page.evaluate(() => {
   const base = S.items[0], mk = (code, name, group) => S.items.push({ ...base, id: 'gn-' + code, code, name, group, barcode: '' });
   mk('03-901-BEIGE', 'سجاد كافيار 8235 بيج - كريم', '03-901'); mk('03-901-WHITE', 'سجاد كافيار 8235 ابيض - كريم', '03-901');
@@ -888,7 +888,7 @@ await page.evaluate(() => { PB.f = { depts: [], widths: [], sizes: [], sizeBand:
 const d0 = await page.$eval('[data-sk=depts]', b => b.dataset.sv); await page.click(`[data-sk=depts][data-sv="${d0}"]`); await page.waitForTimeout(250);
 let gN = -1, gN0 = 0; if (await page.$('.scp-gq')) { gN = await page.$$eval('.scp-gl [data-g]', xs => xs.length); await page.fill('.scp-gq', 'zzzz'); await page.waitForTimeout(250); gN0 = await page.$$eval('.scp-gl [data-g]', xs => xs.length); await page.fill('.scp-gq', ''); await page.waitForTimeout(250); }
 const sumT = await page.textContent('.scp-sum'); await page.click('[data-sa=clear]'); await page.waitForTimeout(250); const sumT2 = await page.textContent('.scp-sum');
-ok('لوحة الاختيار في التعديل الجماعي: ملخص، بحث المجموعات، ومسح الكل', sumT.includes('القسم: ' + d0) && gN0 === 0 && sumT2.includes('كل الأصناف'), JSON.stringify({ gN, gN0, sumT: sumT.slice(0, 80), sumT2: sumT2.slice(0, 40) }));
+ok('لوحة الاختيار في التعديل الجماعي: ملخص، بحث المجموعات، ومسح الكل', sumT.includes('المجموعة: ' + d0) && gN0 === 0 && sumT2.includes('كل الأصناف'), JSON.stringify({ gN, gN0, sumT: sumT.slice(0, 80), sumT2: sumT2.slice(0, 40) }));
 ok('تقرير أصناف التصفية', mx.rep && mx.rep.sq === 1 && mx.rep.n === 1, JSON.stringify(mx.rep));
 let cmErr = errors.length;
 for (const h of ['#/reports?r=i-sizes', '#/pricing?t=clear', '#/reports?r=q-clearance', '#/comm', '#/comm?t=plans', '#/comm?t=sellers', '#/comm?t=goals', '#/comm?t=cycles', '#/comm?t=pay', '#/comm?t=mine', '#/reports?r=m-sales', '#/reports?r=m-due', '#/reports?r=m-goals', '#/reports?r=m-newcust', '#/reports?r=m-depts', '#/reports?r=m-rank']) { await page.evaluate(h => { location.hash = h; }, h); await page.waitForTimeout(150); }
@@ -906,13 +906,61 @@ for (const [h, n] of [['#/home', 'erp-home'], ['#/reports?r=d-gm&from=2000-01-01
 // الجوال 390
 const m = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, isMobile: true, hasTouch: true });
 await m.addInitScript(() => { try { localStorage.setItem('t-cloud-off', '1'); } catch (e) { } });
+// ===== رقم الصنف: الوراثة، سعر خاص، القطع بالمتر المربع، أسعار الشراء، التقارير والتحليلات =====
+const pr = await page.evaluate(() => {
+  const mk = (id, code, name, dept, unit, size) => { const o = { id, code, name, dept, unit, active: true, cost: 0, price: 0 }; if (size) o.size = size; applyItemCode(o); S.items.push(o); return o; };
+  const a = mk('pt-a', '01-777-0101', 'موكيت تجربة 777 رقم 101', 'موكيت سادة', 'م طولي'), b = mk('pt-b', '01-777-0102', 'موكيت تجربة 777 رقم 102', 'موكيت سادة', 'م طولي');
+  const c = mk('pt-c', '06-778-200300', 'سجاد قطع تجربة 778 200*300', 'قطع سجاد', 'قطعة'), d = mk('pt-d', '06-778-160230', 'سجاد قطع تجربة 778 160*230', 'قطع سجاد', 'قطعة');
+  const z = mk('pt-z', '993-55-1', 'متنوع تجربة', 'قطع سجاد', 'قطعة'); prodTouch();
+  const o = { pa: prodOf(a), pz: prodOf(z), misc: isMiscItem(z), v: varOf(a), n: prodItems('01-777').length, basis: prodBasis('06-778') };
+  gpAll()['01-777'] = { price: 50 }; gpAll()['06-778'] = { price: 100 };
+  o.inhA = prodInherit(a); o.inhC = prodInherit(c); o.r600 = roundPrice(100 * costBasis(c).f); o.fC = costBasis(c).f; o.inhD = prodInherit(d);
+  const e = mk('pt-e', '01-777-0103', 'موكيت تجربة 777 رقم 103', 'موكيت سادة', 'م طولي'); prodFillNew(e); o.newE = e.price; prodTouch();
+  b.price = 55; prodPriceOnSave(b, { price: 50 }, false); o.ownB = b.ownPrice;
+  b.ownPrice = false; prodPriceOnSave(b, { price: 55, ownPrice: true }, false); o.backB = b.price;
+  c.price = o.inhC; o.m2C = priceM2(c);
+  // أسعار الشراء: استلامين بسعرين + فرق فاتورة + تحويل لفرع ثاني
+  const br = S.branches[0].id, br2 = (S.branches[1] || S.branches[0]).id;
+  addMove({ date: '2026-01-05', itemId: 'pt-a', branch: br, qty: 100, cost: 20, refType: 'grn', refId: 'x1', refNo: 'GRN-T1' });
+  addMove({ date: '2026-02-05', itemId: 'pt-a', branch: br, qty: 50, cost: 26, refType: 'grn', refId: 'x2', refNo: 'GRN-T2' });
+  addMove({ date: '2026-02-06', itemId: 'pt-a', branch: br, qty: 0, cost: 0, val: 150, refType: 'bill', refId: 'x3', refNo: 'BILL-T' });
+  addMove({ date: '2026-02-07', itemId: 'pt-a', branch: br2, qty: 30, cost: 22, refType: 'trf', refId: 'x4', refNo: 'TRF-T' });
+  const s1 = buyStats('pt-a'), s2 = buyStats('pt-a', { branch: br2 });
+  Object.assign(o, { last: s1.last, avg: s1.avg, qty: s1.qty, ld: s1.lastDate, tq: s2.trfQty, ta: s2.trfAvg, same: br === br2 });
+  const rep = id => REPORTS.find(r => r.id === id);
+  const sp = rep('s-prod'), ip = rep('i-prod').run({ to: today(), prod: '01-777' }), pb = rep('p-buy-avg').run({ to: today(), prod: '01-777' });
+  o.rep = !!sp && ip.rows.length === 3 && pb.rows.some(r => r.code === '01-777-0101' && r.last === 26);
+  o.filt = rep('s-item').f.includes('prod') && rep('i-val') ? rep('i-val').f.includes('prod') : rep('s-item').f.includes('prod');
+  return o;
+});
+ok('رقم الصنف: يُستخرج من الرقم، و993 متنوع بدون رقم صنف، والقطع أساسها المتر المربع', pr.pa === '01-777' && pr.pz === '' && pr.misc && pr.v === '0101' && pr.n === 2 && pr.basis === 'm2', JSON.stringify(pr));
+ok('السعر الموحد يورَث للألوان والجديد، والقطعة = سعر م² × مساحتها', pr.inhA === 50 && pr.newE === 50 && pr.fC === 6 && pr.inhC === pr.r600 && pr.inhC > pr.inhD && Math.abs(pr.m2C - pr.inhC / 6) < 0.01, JSON.stringify(pr));
+ok('تعديل السعر يدوياً يعلّم «سعر خاص»، وإلغاؤه يرجّع السعر الموحد', pr.ownB === true && pr.backB === 50, JSON.stringify(pr));
+ok('سعر الشراء الأساسي (الأخير) والمتوسط المرجّح مع فرق الفاتورة والتحويل للفرع', pr.last === 26 && pr.avg === 23 && pr.qty === 150 && pr.ld === '2026-02-05' && (pr.same || (pr.tq === 30 && pr.ta === 22)), JSON.stringify(pr));
+ok('تقارير رقم الصنف (مبيعات/مخزون بالألوان/أسعار الشراء) وفلتر رقم الصنف بالتقارير', pr.rep && pr.filt, JSON.stringify(pr));
+const pgs = {};
+for (const h of ['#/products', '#/product?g=01-777', '#/product?g=06-778', '#/analytics', '#/analytics?p=y12&prod=01-777', '#/reports?r=s-prod', '#/reports?r=i-prod&prod=01-777', '#/reports?r=p-buy-avg', '#/home']) {
+  await page.evaluate(h => { location.hash = h; }, h); await page.waitForTimeout(250);
+  pgs[h] = await page.evaluate(() => ({ t: document.querySelector('main, #view, .view')?.textContent.length || document.body.textContent.length, err: /خطأ|undefined|NaN/.test(document.querySelector('#view')?.textContent || '') }));
+}
+await page.evaluate(() => { location.hash = '#/product?g=01-777'; }); await page.waitForTimeout(250); await page.screenshot({ path: path.join(OUT, 'erp-product.png'), fullPage: true });
+const pcard = await page.evaluate(() => ({ rows: document.querySelectorAll('.pp-ip').length, crumb: document.querySelector('.pcode')?.textContent || '', kpi: document.querySelector('.kpis')?.textContent || '' }));
+ok('بطاقة رقم الصنف: المجموعة ← رقم الصنف ← الألوان، الكمية الكاملة وكل لون، وتعديل السعر يدوياً', pcard.rows === 3 && /01/.test(pcard.crumb) && /777/.test(pcard.crumb) && /الكمية الكاملة/.test(pcard.kpi), JSON.stringify(pcard));
+await page.evaluate(() => { location.hash = '#/analytics?p=y12'; }); await page.waitForTimeout(300); await page.screenshot({ path: path.join(OUT, 'erp-analytics.png'), fullPage: true });
+const azc = await page.evaluate(() => ({ cards: document.querySelectorAll('.az-c').length, bars: document.querySelectorAll('.azb-r').length, line: !!document.querySelector('.az-line path.cur') }));
+await page.evaluate(() => { const b = document.querySelector('.azb-r[data-f=dept]'); if (b) b.click(); }); await page.waitForTimeout(300);
+azc.cross = await page.evaluate(() => /dept=/.test(location.hash) && !!document.querySelector('.az-chip'));
+ok('التحليلات: شرائح، مؤشرات، اتجاه، أعمدة تفلتر الصفحة كلها، وجدول لكل رسم', azc.cards >= 6 && azc.line && (azc.bars === 0 || azc.cross), JSON.stringify(azc));
+ok('صفحات رقم الصنف والتحليلات تفتح بدون أخطاء', Object.values(pgs).every(x => !x.err), JSON.stringify(pgs));
+await page.evaluate(() => { location.hash = '#/home'; }); await page.waitForTimeout(300); await page.screenshot({ path: path.join(OUT, 'erp-home.png'), fullPage: true });
+await page.evaluate(() => { S.items = S.items.filter(i => !String(i.id).startsWith('pt-')); S.moves = S.moves.filter(m => !/^x\d$/.test(m.refId)); delete gpAll()['01-777']; delete gpAll()['06-778']; prodTouch(); });
 const mp = await m.newPage(); mp.on('pageerror', e => errors.push('mobile: ' + e.message));
 const state = await page.evaluate(() => JSON.stringify(S));
 await mp.goto(URL0); await mp.waitForTimeout(400);
 await mp.evaluate(async st => { S = JSON.parse(st); await Store.save(S); }, state);
 await mp.reload(); await mp.waitForSelector('#l-go'); await mp.fill('#l-pin', '1234'); await mp.click('#l-go'); await mp.waitForSelector('#menu-btn');
 let overflow = [];
-for (const h of ['#/comm', '#/comm?t=cycles', '#/comm?t=sellers', '#/comm?t=goals', '#/reports?r=m-goals', '#/reports?r=m-depts', '#/home', '#/journals', '#/reports?r=i-nrv', '#/rolls', '#/count', '#/reports?r=k-abc-plan', '#/reports?r=i-rolls', '#/reports?r=c-close-list', '#/list/inv', '#/pos', '#/reports?r=acc-tb', '#/forms', '#/request/' + reqIds[0], '#/settings?tab=excel', '#/leads', '#/doc/quote/new', '#/settings?tab=users', '#/labels', '#/count', '#/count/' + cinfo.id, '#/pricing?t=bulk', '#/settings?tab=links', '#/reports?r=acc-tb-dim', '#/settings?tab=itemcode', '#/pricing?t=promos', '#/pricing?t=lists', '#/pricing?t=hist', '#/pricing?t=alerts', '#/pricing?t=clear', '#/reports?r=q-clearance', '#/reports?r=i-sizes', '#/reports?r=i-balance']) {
+for (const h of ['#/products', '#/analytics', '#/analytics?p=y12', '#/comm', '#/comm?t=cycles', '#/comm?t=sellers', '#/comm?t=goals', '#/reports?r=m-goals', '#/reports?r=m-depts', '#/home', '#/journals', '#/reports?r=i-nrv', '#/rolls', '#/count', '#/reports?r=k-abc-plan', '#/reports?r=i-rolls', '#/reports?r=c-close-list', '#/list/inv', '#/pos', '#/reports?r=acc-tb', '#/forms', '#/request/' + reqIds[0], '#/settings?tab=excel', '#/leads', '#/doc/quote/new', '#/settings?tab=users', '#/labels', '#/count', '#/count/' + cinfo.id, '#/pricing?t=bulk', '#/settings?tab=links', '#/reports?r=acc-tb-dim', '#/settings?tab=itemcode', '#/pricing?t=promos', '#/pricing?t=lists', '#/pricing?t=hist', '#/pricing?t=alerts', '#/pricing?t=clear', '#/reports?r=q-clearance', '#/reports?r=i-sizes', '#/reports?r=i-balance']) {
   await mp.evaluate(h => { location.hash = h; }, h); await mp.waitForTimeout(200);
   const w = await mp.evaluate(() => document.documentElement.scrollWidth);
   if (w > 392) overflow.push(h + ':' + w);

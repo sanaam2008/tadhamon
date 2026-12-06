@@ -27,14 +27,14 @@ function incomingMap(F) {
   for (const d of docsOf('trf', d => d.status === 'sent' && (!F.b || d.toBranch === F.b))) for (const l of d.lines) m[l.itemId] = r3((m[l.itemId] || 0) + num(l.qty));
   return m;
 }
-const stockItems = F => S.items.filter(i => isStock(i) && (!F.dept || i.dept === F.dept) && (!F.item || i.id === F.item));
+const stockItems = F => S.items.filter(i => isStock(i) && (!F.dept || i.dept === F.dept) && (!F.item || i.id === F.item) && (!F.prod || prodOf(i) === F.prod));
 const yearAgo = to => addDays(to || today(), -365);
 
 /* ---------- أرصدة المخزون ---------- */
 RU('i-balance', 'المخزون', 'الرصيد في تاريخ (الكمية والقيمة وحساب المخزون)', F => {
   const bm = balMap(F), acc = F.account;
   const rows = stockItems(F).map(i => { const b = bm[i.id] || { q: 0, v: 0 }; return { code: i.code, name: i.name, dept: i.dept, acc: DL(i.dept, 'inv'), unit: i.unit, q: b.q, avg: b.q ? r2(b.v / b.q) : num(i.cost), v: b.v }; }).filter(r => (Math.abs(r.q) > 0.0001 || Math.abs(r.v) > 0.004) && (!acc || r.acc === acc));
-  return { kpis: [{ t: 'أصناف برصيد', v: rows.length }, { t: 'القيمة', v: money(sum(rows, 'v')) }], cols: [C('code', 'الرقم'), C('name', 'الصنف'), C('dept', 'القسم'), C('acc', 'حساب المخزون'), C('unit', 'الوحدة'), C('q', 'الكمية', 'num'), C('avg', 'متوسط التكلفة', 'money'), C('v', 'القيمة', 'money')], rows, total: { q: r3(sum(rows, 'q')), v: r2(sum(rows, 'v')) }, note: 'الرصيد = مجموع الحركات حتى نهاية التاريخ المختار (كما كان في ذاك اليوم). القيمة = Σ(الكمية × تكلفة الحركة) + تعديلات القيمة.' };
+  return { kpis: [{ t: 'أصناف برصيد', v: rows.length }, { t: 'القيمة', v: money(sum(rows, 'v')) }], cols: [C('code', 'الرقم'), C('name', 'الصنف'), C('dept', 'المجموعة'), C('acc', 'حساب المخزون'), C('unit', 'الوحدة'), C('q', 'الكمية', 'num'), C('avg', 'متوسط التكلفة', 'money'), C('v', 'القيمة', 'money')], rows, total: { q: r3(sum(rows, 'q')), v: r2(sum(rows, 'v')) }, note: 'الرصيد = مجموع الحركات حتى نهاية التاريخ المختار (كما كان في ذاك اليوم). القيمة = Σ(الكمية × تكلفة الحركة) + تعديلات القيمة.' };
 }, { f: ['dept', 'account'], asOf: 1, cost: 1 });
 RU('i-reserved', 'المخزون', 'الرصيد المتاح للبيع (الفعلي − المحجوز + الوارد)', F => {
   const res = {}, rres = {}, inc = incomingMap(F);
@@ -53,13 +53,13 @@ RU('i-belowmin', 'المخزون', 'الأصناف تحت نقطة إعادة ا
 R('i-overmax', 'المخزون', 'المخزون الزائد عن الحد الأعلى', F => {
   const bm = balMap(F);
   const rows = stockItems(F).filter(i => num(i.maxQty) > 0 || num(i.minQty) > 0).map(i => { const b = bm[i.id] || { q: 0, v: 0 }, mx = num(i.maxQty) || num(i.minQty) * 3, ex = r3(b.q - mx); return { code: i.code, name: i.name, dept: i.dept, q: b.q, max: mx, ex, val: r2(Math.max(0, ex) * (b.q ? b.v / b.q : num(i.cost))) }; }).filter(r => r.ex > 0.0001).sort(by(r => r.val, true));
-  return { kpis: [{ t: 'أصناف زائدة', v: rows.length }, { t: 'قيمة الزائد', v: money(sum(rows, 'val')) }], cols: [C('code', 'الرقم'), C('name', 'الصنف'), C('dept', 'القسم'), C('q', 'الرصيد', 'num'), C('max', 'الحد الأعلى', 'num'), C('ex', 'الزائد', 'num'), C('val', 'قيمة الزائد', 'money')], rows, total: { val: r2(sum(rows, 'val')) }, note: 'الزائد = (الرصيد − الحد الأعلى) × متوسط التكلفة. رأس مال محجوز يمكن تصريفه بعرض أو تحويله لفرع يحتاجه.' };
+  return { kpis: [{ t: 'أصناف زائدة', v: rows.length }, { t: 'قيمة الزائد', v: money(sum(rows, 'val')) }], cols: [C('code', 'الرقم'), C('name', 'الصنف'), C('dept', 'المجموعة'), C('q', 'الرصيد', 'num'), C('max', 'الحد الأعلى', 'num'), C('ex', 'الزائد', 'num'), C('val', 'قيمة الزائد', 'money')], rows, total: { val: r2(sum(rows, 'val')) }, note: 'الزائد = (الرصيد − الحد الأعلى) × متوسط التكلفة. رأس مال محجوز يمكن تصريفه بعرض أو تحويله لفرع يحتاجه.' };
 }, { f: ['dept'], asOf: 1, cost: 1 });
 RU('i-salevalue', 'المخزون', 'المخزون بسعر البيع والربح المتوقع', F => {
   const vat = 1 + vatRate(), m = {};
   for (const i of stockItems(F)) { const q = stockQty(i.id, F.b || undefined); if (q <= 0.0001) continue; const o = m[i.dept || '—'] || (m[i.dept || '—'] = { dept: i.dept || '—', n: 0, sale: 0, cost: 0 }); o.n++; o.sale = r2(o.sale + q * num(i.price) / vat); o.cost = r2(o.cost + q * num(i.cost)); }
   const rows = Object.values(m).map(o => ({ ...o, pr: r2(o.sale - o.cost), mg: o.sale ? r2((o.sale - o.cost) / o.sale * 100) : 0 })).sort(by(r => r.pr, true));
-  return { kpis: [{ t: 'قيمة البيع قبل الضريبة', v: money(sum(rows, 'sale')) }, { t: 'الربح المتوقع', v: money(sum(rows, 'pr')) }], cols: [C('dept', 'القسم'), C('n', 'أصناف', 'num'), C('sale', 'قيمة البيع (قبل الضريبة)', 'money'), C('cost', 'التكلفة', 'money'), C('pr', 'الربح المتوقع', 'money'), C('mg', 'الهامش %', 'num')], rows, total: { sale: r2(sum(rows, 'sale')), cost: r2(sum(rows, 'cost')), pr: r2(sum(rows, 'pr')) }, note: 'الربح = (السعر ÷ ' + vat + ' − التكلفة) × الكمية، بسعر القطاعي الحالي.' };
+  return { kpis: [{ t: 'قيمة البيع قبل الضريبة', v: money(sum(rows, 'sale')) }, { t: 'الربح المتوقع', v: money(sum(rows, 'pr')) }], cols: [C('dept', 'المجموعة'), C('n', 'أصناف', 'num'), C('sale', 'قيمة البيع (قبل الضريبة)', 'money'), C('cost', 'التكلفة', 'money'), C('pr', 'الربح المتوقع', 'money'), C('mg', 'الهامش %', 'num')], rows, total: { sale: r2(sum(rows, 'sale')), cost: r2(sum(rows, 'cost')), pr: r2(sum(rows, 'pr')) }, note: 'الربح = (السعر ÷ ' + vat + ' − التكلفة) × الكمية، بسعر القطاعي الحالي.' };
 }, { f: ['dept'], cost: 1 });
 R('i-oos-demand', 'المخزون', 'الأصناف النافدة وعليها طلب', F => {
   const om = outMap(F, addDays(F.to || today(), -90), F.to || today());
@@ -79,14 +79,14 @@ RU('i-card', 'المخزون', 'كرت الصنف (دفتر المخزون با�
 R('i-fast', 'المخزون', 'الأصناف الأسرع حركة', F => {
   const om = outMap(F);
   const rows = Object.entries(om).map(([id, o]) => { const it = item(id) || {}; return { code: it.code, name: it.name, dept: it.dept, n: o.n, q: o.q, v: o.v }; }).sort((a, b) => b.n - a.n || b.q - a.q).slice(0, 100).map((r, i) => ({ rk: i + 1, ...r }));
-  return { cols: [C('rk', '#', 'num'), C('code', 'الرقم'), C('name', 'الصنف'), C('dept', 'القسم'), C('n', 'مرات الصرف', 'num'), C('q', 'الكمية', 'num'), ...(canCost() ? [C('v', 'القيمة بالتكلفة', 'money')] : [])], rows, note: 'ترتيب بعدد مرات الصرف بالبيع ثم الكمية (أعلى 100).' };
+  return { cols: [C('rk', '#', 'num'), C('code', 'الرقم'), C('name', 'الصنف'), C('dept', 'المجموعة'), C('n', 'مرات الصرف', 'num'), C('q', 'الكمية', 'num'), ...(canCost() ? [C('v', 'القيمة بالتكلفة', 'money')] : [])], rows, note: 'ترتيب بعدد مرات الصرف بالبيع ثم الكمية (أعلى 100).' };
 }, { f: ['dept'] });
 RU('i-stale', 'المخزون', 'الأصناف بطيئة الحركة (لم تُصرف منذ X يوم)', F => {
   const days = num(F.days) || 90, lim = addDays(F.to || today(), -days), last = {};
   for (const m of S.moves) if (m.qty < 0 && SALE_OUT.includes(m.refType) && inB(m.branch, F) && (!last[m.itemId] || m.date > last[m.itemId])) last[m.itemId] = m.date;
   const bm = balMap(F);
   const rows = stockItems(F).filter(i => (bm[i.id] || {}).q > 0.0001 && (!last[i.id] || last[i.id] < lim)).map(i => ({ code: i.code, name: i.name, dept: i.dept, last: last[i.id] || 'لم يُبع', days: last[i.id] ? daysBetween(last[i.id], F.to || today()) : '', q: bm[i.id].q, v: bm[i.id].v })).sort(by(r => r.v, true));
-  return { kpis: [{ t: 'أصناف راكدة', v: rows.length }, ...(canCost() ? [{ t: 'القيمة', v: money(sum(rows, 'v')) }] : [])], cols: [C('code', 'الرقم'), C('name', 'الصنف'), C('dept', 'القسم'), C('last', 'آخر صرف'), C('days', 'أيام', 'num'), C('q', 'الرصيد', 'num'), ...(canCost() ? [C('v', 'القيمة', 'money')] : [])], rows, total: { v: r2(sum(rows, 'v')) }, note: 'لم يُصرف بالبيع منذ ' + days + ' يوماً والرصيد > 0.' };
+  return { kpis: [{ t: 'أصناف راكدة', v: rows.length }, ...(canCost() ? [{ t: 'القيمة', v: money(sum(rows, 'v')) }] : [])], cols: [C('code', 'الرقم'), C('name', 'الصنف'), C('dept', 'المجموعة'), C('last', 'آخر صرف'), C('days', 'أيام', 'num'), C('q', 'الرصيد', 'num'), ...(canCost() ? [C('v', 'القيمة', 'money')] : [])], rows, total: { v: r2(sum(rows, 'v')) }, note: 'لم يُصرف بالبيع منذ ' + days + ' يوماً والرصيد > 0.' };
 }, { f: ['dept', 'days'], asOf: 1 });
 RU('i-transfers', 'المخزون', 'التحويلات وفروقات الاستلام', F => {
   const rows = docsOf('trf', d => live(d) && inP(d.date, F) && (inB(d.branch, F) || inB(d.toBranch, F))).map(d => { const sent = r3(sum(d.lines, l => num(l.qty))); const recv = d.status === 'received' ? r3(sum(S.moves.filter(m => m.refId === d.id && m.qty > 0), 'qty')) : 0; return { no: d.no, date: d.date, from: branchName(d.branch), to: branchName(d.toBranch), st: d.status === 'received' ? 'مستلم' : 'في الطريق', sent, recv, diff: d.status === 'received' ? r3(sent - recv) : '', val: r2(sum(d.lines, l => num(l.qty) * num(l.cost))), rcvAt: (d.receivedAt || '').slice(0, 10), days: d.status === 'received' ? daysBetween(d.date, (d.receivedAt || d.date).slice(0, 10)) : daysBetween(d.date, today()) }; });
@@ -213,12 +213,12 @@ R('i-costhist', 'المخزون', 'تاريخ تكلفة الصنف (المتو�
   }
   return { kpis: [{ t: 'التكلفة الحالية', v: money((item(F.item) || {}).cost) }, { t: 'آخر شراء', v: money((item(F.item) || {}).lastCost || 0) }], cols: [C('date', 'التاريخ'), C('doc', 'المستند'), C('t', 'النوع'), C('q', 'الكمية', 'num'), C('price', 'السعر', 'money'), C('val', 'تعديل قيمة', 'money'), C('before', 'المتوسط قبل', 'money'), C('after', 'المتوسط بعد', 'money'), C('bal', 'الرصيد', 'num')], rows, note: 'المتوسط الجديد = (ك1×ت1 + ك2×ت2) ÷ (ك1 + ك2). «تعديل قيمة» = فرق سعر فاتورة مورد أو تكاليف إضافية.' };
 }, { f: ['item'], cost: 1 });
-R('i-cogs-dept', 'المخزون', 'تكلفة البضاعة المباعة حسب القسم', F => {
+R('i-cogs-dept', 'المخزون', 'تكلفة البضاعة المباعة حسب المجموعة', F => {
   const m = {};
   for (const l of saleLines(F)) { const k = l.dept || '—'; const o = m[k] || (m[k] = { dept: k, acc: DL(l.dept, 'cogs'), q: 0, cost: 0, net: 0 }); o.q = r3(o.q + l.qty); o.cost = r2(o.cost + l.cost); o.net = r2(o.net + l.net); }
   for (const l of retLines(F)) { const it = item(l.itemId) || {}, k = it.dept || '—'; const o = m[k] || (m[k] = { dept: k, acc: DL(it.dept, 'cogs'), q: 0, cost: 0, net: 0 }); o.q = r3(o.q - l.qty); o.cost = r2(o.cost - l.cost); o.net = r2(o.net - l.net); }
   const rows = Object.values(m).map(o => ({ ...o, gl: F.b ? '' : r2(accBalance(o.acc, { from: F.from, to: F.to })), mg: o.net ? r2((o.net - o.cost) / o.net * 100) : 0 })).sort(by(r => r.cost, true));
-  return { kpis: [{ t: 'التكلفة', v: money(sum(rows, 'cost')) }, { t: 'المبيعات الصافية', v: money(sum(rows, 'net')) }], cols: [C('dept', 'القسم'), C('acc', 'حساب التكلفة'), C('q', 'الكمية', 'num'), C('net', 'المبيعات الصافية', 'money'), C('cost', 'التكلفة', 'money'), C('gl', 'رصيد الحساب', 'money'), C('mg', 'الهامش %', 'num')], rows, total: { cost: r2(sum(rows, 'cost')), net: r2(sum(rows, 'net')) }, note: 'Σ تكلفة الصادر بالبيع لكل قسم ناقص المرتجع، ومقارنتها برصيد حسابات 511x للفترة.' };
+  return { kpis: [{ t: 'التكلفة', v: money(sum(rows, 'cost')) }, { t: 'المبيعات الصافية', v: money(sum(rows, 'net')) }], cols: [C('dept', 'المجموعة'), C('acc', 'حساب التكلفة'), C('q', 'الكمية', 'num'), C('net', 'المبيعات الصافية', 'money'), C('cost', 'التكلفة', 'money'), C('gl', 'رصيد الحساب', 'money'), C('mg', 'الهامش %', 'num')], rows, total: { cost: r2(sum(rows, 'cost')), net: r2(sum(rows, 'net')) }, note: 'Σ تكلفة الصادر بالبيع لكل قسم ناقص المرتجع، ومقارنتها برصيد حسابات 511x للفترة.' };
 }, { cost: 1 });
 RU('i-rollage', 'المخزون', 'أعمار المخزون بالقيمة', F => {
   const to = F.to || today(), B = ['0-90', '91-180', '181-365', '+365'], bk = a => a <= 90 ? 0 : a <= 180 ? 1 : a <= 365 ? 2 : 3, m = {};
@@ -231,19 +231,19 @@ RU('i-rollage', 'المخزون', 'أعمار المخزون بالقيمة', F 
     if (q > 0) { o.q[3] += q; o.v[3] += q * num(it.cost); }
   }
   const rows = Object.values(m).map(o => ({ dept: o.dept, ...Object.fromEntries(B.map((b, i) => ['v' + i, r2(o.v[i])])), t: r2(sum(o.v)), old: sum(o.v) ? r2((o.v[2] + o.v[3]) / sum(o.v) * 100) : 0 })).filter(r => r.t).sort(by(r => r.t, true));
-  return { kpis: B.map((b, i) => ({ t: b + ' يوم', v: money(sum(rows, 'v' + i)) })), cols: [C('dept', 'القسم'), ...B.map((b, i) => C('v' + i, b + ' يوم', 'money')), C('t', 'الإجمالي', 'money'), C('old', '% أكبر من 180 يوم', 'num')], rows, total: Object.fromEntries([...B.map((b, i) => ['v' + i, r2(sum(rows, 'v' + i))]), ['t', r2(sum(rows, 't'))]]), note: 'العمر للرول من تاريخ دخوله، وللقطعة من تواريخ الاستلام (الوارد أولاً يصرف أولاً). القيمة بمتوسط التكلفة الحالي.' };
+  return { kpis: B.map((b, i) => ({ t: b + ' يوم', v: money(sum(rows, 'v' + i)) })), cols: [C('dept', 'المجموعة'), ...B.map((b, i) => C('v' + i, b + ' يوم', 'money')), C('t', 'الإجمالي', 'money'), C('old', '% أكبر من 180 يوم', 'num')], rows, total: Object.fromEntries([...B.map((b, i) => ['v' + i, r2(sum(rows, 'v' + i))]), ['t', r2(sum(rows, 't'))]]), note: 'العمر للرول من تاريخ دخوله، وللقطعة من تواريخ الاستلام (الوارد أولاً يصرف أولاً). القيمة بمتوسط التكلفة الحالي.' };
 }, { f: ['dept'], asOf: 1, cost: 1 });
 R('i-reval-sim', 'المخزون', 'محاكاة إعادة التقييم', F => {
   if (!F.item) return { cols: [C('x', 'اختر الصنف واكتب السعر الجديد')], rows: [], note: '' };
   const it = item(F.item), np = num(F.n), rows = S.branches.map(b => { const q = stockQty(it.id, b.id); return { b: b.name, q, old: r2(q * num(it.cost)), nw: r2(q * np), diff: r2(q * (np - num(it.cost))) }; }).filter(r => Math.abs(r.q) > 0.0001);
   return { kpis: [{ t: 'المتوسط الحالي', v: money(it.cost) }, { t: 'السعر الجديد', v: money(np) }, { t: 'أثر إعادة التقييم', v: money(sum(rows, 'diff')), cls: sum(rows, 'diff') < 0 ? 'bad' : '' }], cols: [C('b', 'الفرع'), C('q', 'الكمية', 'num'), C('old', 'القيمة الحالية', 'money'), C('nw', 'القيمة بعد', 'money'), C('diff', 'الفرق', 'money')], rows, total: { old: r2(sum(rows, 'old')), nw: r2(sum(rows, 'nw')), diff: r2(sum(rows, 'diff')) }, note: 'محاكاة فقط — ما ينرحّل شي. الفرق = الرصيد × (السعر الجديد − المتوسط).' };
 }, { f: ['item', 'n'], fn: 'السعر الجديد', cost: 1 });
-R('i-gmroi', 'المخزون', 'العائد على المخزون GMROI حسب القسم', F => {
+R('i-gmroi', 'المخزون', 'العائد على المخزون GMROI حسب المجموعة', F => {
   const from = F.from || monthOf(today()) + '-01', to = F.to || today(), gp = {}, op = balMap(F, addDays(from, -1)), cl = balMap(F, to), inv = {};
   for (const l of saleLines({ ...F, from, to })) gp[l.dept || '—'] = (gp[l.dept || '—'] || 0) + l.net - l.cost;
   for (const it of S.items.filter(isStock)) { const k = it.dept || '—'; inv[k] = (inv[k] || 0) + (((op[it.id] || {}).v || 0) + ((cl[it.id] || {}).v || 0)) / 2; }
   const rows = [...new Set([...Object.keys(gp), ...Object.keys(inv)])].map(k => ({ dept: k, gp: r2(gp[k] || 0), avg: r2(inv[k] || 0), roi: inv[k] > 0 ? r2((gp[k] || 0) / inv[k]) : 0 })).filter(r => r.gp || r.avg).sort(by(r => r.roi, true));
-  return { kpis: [{ t: 'GMROI الإجمالي', v: fmt(sum(rows, 'avg') ? sum(rows, 'gp') / sum(rows, 'avg') : 0, 2) }], cols: [C('dept', 'القسم'), C('gp', 'مجمل الربح', 'money'), C('avg', 'متوسط تكلفة المخزون', 'money'), C('roi', 'العائد (ريال لكل ريال مخزون)', 'num')], rows, total: { gp: r2(sum(rows, 'gp')), avg: r2(sum(rows, 'avg')) }, note: 'GMROI = مجمل الربح ÷ متوسط تكلفة المخزون (أول المدة + آخرها ÷ 2). أقل من 1 للفترة السنوية يعني مخزون ثقيل.' };
+  return { kpis: [{ t: 'GMROI الإجمالي', v: fmt(sum(rows, 'avg') ? sum(rows, 'gp') / sum(rows, 'avg') : 0, 2) }], cols: [C('dept', 'المجموعة'), C('gp', 'مجمل الربح', 'money'), C('avg', 'متوسط تكلفة المخزون', 'money'), C('roi', 'العائد (ريال لكل ريال مخزون)', 'num')], rows, total: { gp: r2(sum(rows, 'gp')), avg: r2(sum(rows, 'avg')) }, note: 'GMROI = مجمل الربح ÷ متوسط تكلفة المخزون (أول المدة + آخرها ÷ 2). أقل من 1 للفترة السنوية يعني مخزون ثقيل.' };
 }, { f: ['dept'], cost: 1 });
 
 /* ---------- المشتريات والموردين ---------- */

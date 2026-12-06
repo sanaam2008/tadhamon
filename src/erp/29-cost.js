@@ -2,9 +2,9 @@
    التكلفة والأسعار (للمالك والمدير العام والمحاسب فقط)
    - التكلفة دائماً بدون ضريبة، وسعر البيع دائماً شامل الضريبة
    - لكل مجموعة: تكلفة وسعر للمتر المربع (القطع) أو للمتر الطولي (الرولات) أو للحبة
-     والصنف = سعر المجموعة × مساحته (أو × 1)، مع استثناء صنف بسعر/تكلفة خاصة
+     والصنف = سعر رقم الصنف × مساحته (أو × 1)، مع استثناء صنف بسعر/تكلفة خاصة
    - تعديل مباشر لكل صنف مع الهامش، وكل تغيير يُسجَّل في «سجل الأسعار»
-   - تغيير تكلفة صنف عليه رصيد = قيد إعادة تقييم تلقائي (مدين/دائن مخزون القسم ↔ الحساب المختار)
+   - تغيير تكلفة صنف عليه رصيد = قيد إعادة تقييم تلقائي (مدين/دائن مخزون المجموعة ↔ الحساب المختار)
    - كل سعر تغيّر يُعلَّم «تحتاج طباعة» حتى تُطبع بطاقته
    ===================================================================== */
 const gpAll = () => S.settings.groupPricing || (S.settings.groupPricing = {});
@@ -87,15 +87,15 @@ async function costPreview(changes, after) {
 function pCost(box) {
   if (!canCost()) { box.innerHTML = '<div class="card"><p class="muted">هذه الشاشة للمالك والمدير العام والمحاسب فقط.</p></div>'; return; }
   const v = CUR.q.get('v') || 'g', np = S.items.filter(i => i.needPrint).length;
-  box.innerHTML = `<div class="card"><div class="toolbar">${[['g', 'حسب المجموعة'], ['i', 'حسب الصنف'], ['p', `تحتاج طباعة (${np})`]].map(([k, t]) => `<a class="btn ${k === v ? 'primary' : ''}" href="#/pricing?t=cost&v=${k}">${t}</a>`).join('')}</div>
+  box.innerHTML = `<div class="card"><div class="toolbar">${[['g', 'حسب رقم الصنف'], ['i', 'حسب الصنف'], ['p', `تحتاج طباعة (${np})`]].map(([k, t]) => `<a class="btn ${k === v ? 'primary' : ''}" href="#/pricing?t=cost&v=${k}">${t}</a>`).join('')}</div>
     <p class="muted small">التكلفة <b>بدون ضريبة</b> • سعر البيع <b>شامل الضريبة ${r2(vatRate() * 100)}%</b> • تغيير تكلفة صنف عليه رصيد يسوي قيد إعادة تقييم تلقائي.</p></div><div id="cv"></div>`;
   ({ g: costGroups, i: costItems, p: costPrint }[v] || costGroups)($('#cv'));
 }
 function costFilters(withGroup) {
   const depts = [...new Set(S.items.map(i => i.dept).filter(Boolean))].sort();
   return `<div class="toolbar"><input type="search" id="cf-q" placeholder="بحث ذكي: رقم، اسم، لون، مقاس…" value="${esc(CV.q)}" style="max-width:280px">
-    <select id="cf-d">${opt('', 'كل الأقسام', CV.dept)}${depts.map(d => opt(d, d, CV.dept)).join('')}</select>
-    ${withGroup ? `<select id="cf-g">${opt('', 'كل المجموعات', CV.group)}${[...new Set(S.items.filter(i => i.group && (!CV.dept || i.dept === CV.dept)).map(i => i.group))].sort().map(g => opt(g, g + ' ' + (groupName(g) || ''), CV.group)).join('')}</select>` : ''}
+    <select id="cf-d">${opt('', 'كل المجموعات', CV.dept)}${depts.map(d => opt(d, d, CV.dept)).join('')}</select>
+    ${withGroup ? `<select id="cf-g">${opt('', 'كل أرقام الأصناف', CV.group)}${[...new Set(S.items.filter(i => i.group && (!CV.dept || i.dept === CV.dept)).map(i => i.group))].sort().map(g => opt(g, g + ' ' + (groupName(g) || ''), CV.group)).join('')}</select>` : ''}
     <select id="cf-s">${[['', 'الكل'], ['nocost', 'بدون تكلفة'], ['noprice', 'بدون سعر'], ['stock', 'عليها رصيد'], ['low', 'تحت الحد الأدنى للهامش'], ['own', 'سعر/تكلفة خاصة']].map(([k, t]) => opt(k, t, CV.st)).join('')}</select></div>`;
 }
 function bindCostFilters(redraw) {
@@ -106,7 +106,7 @@ function bindCostFilters(redraw) {
 }
 const costStMatch = (it, st) => !st || (st === 'nocost' ? !(num(it.cost) > 0) : st === 'noprice' ? !(num(it.price) > 0) : st === 'stock' ? isStock(it) && stockQty(it.id) > 0 : st === 'low' ? num(it.price) > 0 && num(it.cost) > 0 && marginOf(it.price, it.cost) < minMargin() : st === 'own' ? !!(it.ownCost || it.ownPrice) : true);
 
-/* ===== حسب المجموعة ===== */
+/* ===== حسب رقم الصنف ===== */
 function costGroups(box) {
   const draw = full => {
     if (full) return costGroups(box);
@@ -118,13 +118,13 @@ function costGroups(box) {
       const rate = gpAll()[g] || {}, d = CV.draftG[g] || {};
       return { g, name: groupName(g) || xs[0].groupName || '', dept: xs[0].dept, k, n: xs.length, noc: xs.filter(i => !(num(i.cost) > 0)).length, val: r2(sum(xs, i => Math.max(0, sm[i.id] || 0) * num(i.cost))), cNow: cs.length ? r2(sum(cs) / cs.length) : 0, pNow: ps.length ? r2(sum(ps) / ps.length) : 0, cost: d.cost ?? rate.cost ?? '', price: d.price ?? rate.price ?? '' };
     }).sort(by(r => r.g));
-    $('#cg-t').innerHTML = rows.length ? `<div class="tbl-wrap"><table class="tbl"><thead><tr><th>المجموعة</th><th>القسم</th><th>الأساس</th><th>الأصناف</th><th>بدون تكلفة</th><th>قيمة المخزون</th><th>متوسط التكلفة الحالي</th><th>التكلفة بدون ضريبة</th><th>متوسط السعر الحالي</th><th>السعر شامل الضريبة</th><th>الهامش</th></tr></thead><tbody>${rows.map(r => `<tr data-g="${esc(r.g)}"><td><b dir="ltr">${esc(r.g)}</b> ${esc(r.name)}</td><td>${esc(r.dept)}</td><td>${BASIS_T[r.k]}</td><td class="n">${r.n}</td><td class="n">${r.noc ? `<span class="badge warn">${r.noc}</span>` : '0'}</td><td class="n">${money(r.val)}</td><td class="n muted">${r.cNow ? money(r.cNow) : '—'}</td><td><input class="cg-c" type="number" step="0.01" min="0" value="${esc(r.cost)}" style="width:100px"></td><td class="n muted">${r.pNow ? money(r.pNow) : '—'}</td><td><input class="cg-p" type="number" step="0.01" min="0" value="${esc(r.price)}" style="width:100px"></td><td class="n cg-m">${r.cost && r.price ? pct(marginOf(r.price, r.cost)) : '—'}</td></tr>`).join('')}</tbody></table></div>` : '<p class="muted">لا توجد مجموعات مطابقة</p>';
+    $('#cg-t').innerHTML = rows.length ? `<div class="tbl-wrap"><table class="tbl"><thead><tr><th>رقم الصنف</th><th>المجموعة</th><th>الأساس</th><th>الأصناف</th><th>بدون تكلفة</th><th>قيمة المخزون</th><th>متوسط التكلفة الحالي</th><th>التكلفة بدون ضريبة</th><th>متوسط السعر الحالي</th><th>السعر شامل الضريبة</th><th>الهامش</th></tr></thead><tbody>${rows.map(r => `<tr data-g="${esc(r.g)}"><td><b dir="ltr">${esc(r.g)}</b> ${esc(r.name)}</td><td>${esc(r.dept)}</td><td>${BASIS_T[r.k]}</td><td class="n">${r.n}</td><td class="n">${r.noc ? `<span class="badge warn">${r.noc}</span>` : '0'}</td><td class="n">${money(r.val)}</td><td class="n muted">${r.cNow ? money(r.cNow) : '—'}</td><td><input class="cg-c" type="number" step="0.01" min="0" value="${esc(r.cost)}" style="width:100px"></td><td class="n muted">${r.pNow ? money(r.pNow) : '—'}</td><td><input class="cg-p" type="number" step="0.01" min="0" value="${esc(r.price)}" style="width:100px"></td><td class="n cg-m">${r.cost && r.price ? pct(marginOf(r.price, r.cost)) : '—'}</td></tr>`).join('')}</tbody></table></div>` : '<p class="muted">لا توجد مجموعات مطابقة</p>';
     $$('#cg-t tr[data-g]').forEach(tr => {
       const g = tr.dataset.g, upd = () => { const c = $('.cg-c', tr).value, p = $('.cg-p', tr).value; CV.draftG[g] = { cost: c === '' ? '' : num(c), price: p === '' ? '' : num(p) }; $('.cg-m', tr).textContent = c && p ? pct(marginOf(p, c)) : '—'; $('#cg-n').textContent = Object.keys(CV.draftG).length; };
       $('.cg-c', tr).oninput = upd; $('.cg-p', tr).oninput = upd;
     });
   };
-  box.innerHTML = `<div class="card">${costFilters(false)}<p class="muted small">اكتب تكلفة و/أو سعر المجموعة ${'(للمتر المربع لقطع السجاد، وللمتر الطولي للرولات)'} — يتطبق على كل أصنافها × مساحة الصنف، ما عدا الأصناف المعلّمة «سعر/تكلفة خاصة». اترك الخانة فاضية إذا ما تبي تغيّرها.</p>
+  box.innerHTML = `<div class="card">${costFilters(false)}<p class="muted small">اكتب تكلفة و/أو سعر رقم الصنف ${'(للمتر المربع لقطع السجاد، وللمتر الطولي للرولات)'} — يتطبق على كل أصنافها × مساحة الصنف، ما عدا الأصناف المعلّمة «سعر/تكلفة خاصة». اترك الخانة فاضية إذا ما تبي تغيّرها.</p>
     <div id="cg-t"></div><div class="toolbar"><button class="btn primary" id="cg-go">معاينة وتطبيق (<span id="cg-n">${Object.keys(CV.draftG).length}</span> مجموعة)</button><button class="btn" id="cg-clr">إلغاء التعديلات</button></div></div>`;
   bindCostFilters(draw); draw();
   $('#cg-clr').onclick = () => { CV.draftG = {}; draw(); $('#cg-n').textContent = 0; };
@@ -149,7 +149,7 @@ function costItems(box) {
     if (full) return costItems(box);
     const base = S.items.filter(i => i.active !== false && (!CV.dept || i.dept === CV.dept) && (!CV.group || i.group === CV.group) && costStMatch(i, CV.st));
     const all = CV.q ? searchItems(CV.q, { list: base }) : base.slice().sort(by(i => String(i.code))), xs = all.slice(0, 300), sm = stockMap();
-    $('#ci-t').innerHTML = `<p class="muted small">${all.length} صنف${all.length > 300 ? ' — يعرض أول 300، ضيّق البحث' : ''}</p>` + (xs.length ? `<div class="tbl-wrap"><table class="tbl"><thead><tr><th>الرقم</th><th>الصنف</th><th>الأساس</th><th>الرصيد</th><th>التكلفة بدون ضريبة</th><th>السعر شامل الضريبة</th><th>الهامش</th><th>للمتر</th><th title="ما يتغير مع تطبيق سعر المجموعة">خاص</th></tr></thead><tbody>${xs.map(it => {
+    $('#ci-t').innerHTML = `<p class="muted small">${all.length} صنف${all.length > 300 ? ' — يعرض أول 300، ضيّق البحث' : ''}</p>` + (xs.length ? `<div class="tbl-wrap"><table class="tbl"><thead><tr><th>الرقم</th><th>الصنف</th><th>الأساس</th><th>الرصيد</th><th>التكلفة بدون ضريبة</th><th>السعر شامل الضريبة</th><th>الهامش</th><th>للمتر</th><th title="ما يتغير مع تطبيق سعر رقم الصنف">خاص</th></tr></thead><tbody>${xs.map(it => {
       const d = CV.draftI[it.id] || {}, b = costBasis(it), c = d.cost ?? num(it.cost), p = d.price ?? num(it.price), m = c > 0 && p > 0 ? marginOf(p, c) : null;
       return `<tr data-id="${it.id}"${d.cost != null || d.price != null ? ' class="hl"' : ''}><td><bdi dir="ltr">${hl(it.code, CV.q)}</bdi></td><td>${hl(it.name, CV.q)}${it.needPrint ? ' <span class="badge warn">تحتاج طباعة</span>' : ''}</td><td>${b.k === 'm2' ? r3(b.f) + ' م²' : esc(b.t)}</td><td class="n">${isStock(it) ? fmtQ(sm[it.id] || 0) : '—'}</td>
         <td><input class="ci-c" type="number" step="0.01" min="0" value="${c || ''}" style="width:100px"></td><td><input class="ci-p" type="number" step="0.01" min="0" value="${p || ''}" style="width:100px"></td>
@@ -167,7 +167,7 @@ function costItems(box) {
         tr.classList.toggle('hl', !!CV.draftI[it.id]); $('#ci-n').textContent = Object.keys(CV.draftI).length;
       };
       $('.ci-c', tr).oninput = upd; $('.ci-p', tr).oninput = upd;
-      $('.ci-o', tr).onchange = e => { it.ownCost = it.ownPrice = e.target.checked; commit(); toast(e.target.checked ? 'الصنف صار بسعر/تكلفة خاصة — ما يتغير مع المجموعة' : 'الصنف يتبع سعر المجموعة', 'ok'); };
+      $('.ci-o', tr).onchange = e => { it.ownCost = it.ownPrice = e.target.checked; commit(); toast(e.target.checked ? 'الصنف صار بسعر/تكلفة خاصة — ما يتغير مع رقم الصنف' : 'الصنف يتبع سعر رقم الصنف', 'ok'); };
     });
   };
   box.innerHTML = `<div class="card">${costFilters(true)}<div id="ci-t"></div><div class="toolbar"><button class="btn primary" id="ci-go">معاينة وحفظ (<span id="ci-n">${Object.keys(CV.draftI).length}</span> صنف)</button><button class="btn" id="ci-clr">إلغاء التعديلات</button></div></div>`;

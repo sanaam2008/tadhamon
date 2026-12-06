@@ -68,7 +68,7 @@ function saveClear(f, c0) {
     if (!o.rolls.length) throw new Error('اكتب أرقام الرولات');
   } else {
     o.scope = f._scope ? { ...f._scope, codes: String(f.codes || '').trim() } : { depts: f.dept ? [f.dept] : [], codes: String(f.codes || '').trim(), groups: splitList(f.groups || ''), models: splitList(f.models || '') };
-    if (clrScopeEmpty(o.scope)) throw new Error('حدد القسم أو الأرقام أو المجموعة أو الموديل');
+    if (clrScopeEmpty(o.scope)) throw new Error('حدد المجموعة أو الأرقام أو رقم الصنف أو الموديل');
   }
   let c = c0;
   if (c) Object.assign(c, o, { editedBy: me().name, editedAt: new Date().toISOString() });
@@ -84,11 +84,11 @@ async function clrModal(c) {
   const body = `<div class="form-grid">${fld('اسم التصفية', `<input name="name" value="${esc(x.name || '')}" ${dis}>`)}${fld('التصفية على', `<select name="target" ${dis}>${Object.entries(CLR_TARGET).map(([k, v]) => opt(k, v, x.target)).join('')}</select>`)}${fld('السبب', `<select name="reason" ${dis}>${CLR_REASONS.map(r => opt(r, r, x.reason)).join('')}</select>`)}
       ${fld('أرقام الأصناف أو الرولات (افصل بفاصلة)', `<textarea name="list" rows="2" dir="ltr" ${dis}>${esc(list)}</textarea>`, 'wide')}
       ${fld('أرقام (مثل 06-123* أو 06-123-200300)', `<input name="codes" dir="ltr" value="${esc(sc.codes || '')}" ${dis}>`)}</div>
-      <div id="cl-scp" class="${x.target === 'scope' ? '' : 'muted'}"><h4>النطاق <small class="muted">(لـ«مجموعة»: القسم والمجموعة والمقاس والعرض والموديل)</small></h4>${scopePanel(scp0)}</div><div class="form-grid">
+      <div id="cl-scp" class="${x.target === 'scope' ? '' : 'muted'}"><h4>النطاق <small class="muted">(لـ«مجموعة»: المجموعة ورقم الصنف والمقاس والعرض والموديل)</small></h4>${scopePanel(scp0)}</div><div class="form-grid">
       ${fld('سعر التصفية (شامل الضريبة)', `<input type="number" step="0.01" name="price" value="${esc(x.price || '')}" ${dis}>`)}${fld('أو نسبة الخصم %', `<input type="number" step="0.1" name="disc" value="${esc(x.disc || '')}" ${dis}>`)}${fld('من', `<input type="date" name="from" value="${esc(x.from || '')}" ${dis}>`)}${fld('إلى (فاضي = حتى ينفد)', `<input type="date" name="to" value="${esc(x.to || '')}" ${dis}>`)}
       ${fld('الفرع', `<select name="branch" ${dis}>${branchOptions((x.branches || [])[0] || '', true)}</select>`)}${fld('سارية', `<select name="active" ${dis}>${opt('1', 'نعم', x.active === false ? '' : '1')}${opt('', 'موقوفة', x.active === false ? '' : '1')}</select>`)}${fld('ملاحظات', `<input name="note" value="${esc(x.note || '')}" ${dis}>`, 'wide')}</div>
     ${c ? metaGrid([['الأصناف', clrItems(c).length], ['المتبقي', fmtQ(clrRemaining(c))], ['المباع', fmtQ(clrSales(c).qty) + ' · ' + money(clrSales(c).net)], ['حددها', (c.by || '—') + ' ' + String(c.at || '').slice(0, 10)]]) : ''}
-    <p class="muted small">الأصناف المحددة: «أرقام الأصناف». الرولات المحددة: «أرقام الرولات» (الرول التالف ما يدخل). المجموعة: القسم أو الأرقام بنجمة أو المجموعة أو الموديل.</p>`;
+    <p class="muted small">الأصناف المحددة: «أرقام الأصناف». الرولات المحددة: «أرقام الرولات» (الرول التالف ما يدخل). رقم الصنف: المجموعة أو الأرقام بنجمة أو رقم الصنف أو الموديل.</p>`;
   const acts = can ? [{ label: 'حفظ', cls: 'primary', onClick: ov => { const f = readForm(ov); f.active = f.active === '1'; f._scope = scp0; return saveClear(f, c); } }] : [];
   acts.push({ label: 'إغلاق', value: null });
   const r = await modal(c ? c.no + ' — ' + c.name : 'تصفية جديدة', body, { wide: true, actions: acts, onOpen: ov => { const b = () => bindScopePanel($('#cl-scp', ov), scp0, () => { $('#cl-scp [data-scp]', ov).outerHTML = scopePanel(scp0); b(); }); if (can) b(); } });

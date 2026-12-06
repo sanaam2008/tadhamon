@@ -1,16 +1,16 @@
 /* ===================== ترميز الأصناف: تفكيك رقم الصنف =====================
-   الصيغة: القسم-المجموعة[-الموديل]-المقاس[اللون]   مثال: 06-123-200300NAV
-   • القسم رقمان، المجموعة 3 أرقام، الموديل اختياري (أرقام/حروف)
+   الصيغة: المجموعة-رقم الصنف[-الموديل]-المقاس[اللون]   مثال: 06-123-200300NAV
+   • المجموعة رقمان، رقم الصنف 3 أرقام، الموديل اختياري (أرقام/حروف)
    • المقاس بالسنتيمتر: 6–7 أرقام = قطعة (أول 3 العرض والباقي الطول)، 3–4 أرقام = عرض رول يباع بالمتر الطولي
    • الحروف بعد المقاس = رمز اللون (اختياري)
-   • المقاس في الرقم هو المرجع، واسم المجموعة من جدول الربط أو من اسم الصنف — لا يُستخرج من الرقم
-   • أصناف الرولات (موكيت، مشمع، موكيت سجاد، مساجد، الإنجيلة): القسم-المجموعة-اللون
+   • المقاس في الرقم هو المرجع، واسم رقم الصنف من جدول الربط أو من اسم الصنف — لا يُستخرج من الرقم
+   • أصناف الرولات (موكيت، مشمع، موكيت سجاد، مساجد، الإنجيلة): المجموعة-رقم الصنف-اللون
      اللون رقم (01-571-12) أو اسم (03-140-BEIGE-CREAM)، وفي الإنجيلة السماكة ثم اللون (05-010-30-GREEN = 30 مل أخضر).
      العرض ما يُؤخذ من هذي الصيغة — يُكتب في الاسم أو بطاقة الصنف */
 /** عرض المقاس داخل نص عربي بدون انقلاب (200×300 تظهر 300×200 بدون عزل) */
 const szT = s => s ? '\u2066' + s + '\u2069' : '';
 const ITEM_CODE_RE = /^(\d{2})-(\d{3})(?:-([A-Za-z0-9]+))?-(\d{3,7})([A-Za-z.\-]*)$/;
-/** رموز الأقسام من النظام السابق (تتعدّل من الإعدادات ← ترميز الأصناف) */
+/** رموز المجموعات من النظام السابق (تتعدّل من الإعدادات ← ترميز الأصناف) */
 const DEPT_CODE_DEF = { '01': 'موكيت سادة', '02': 'فينيل (مشمع)', '03': 'موكيت سجاد', '04': 'سجاد المساجد', '05': 'الإنجيلة الصناعية', '06': 'قطع سجاد', '07': 'مصليات', '08': 'بلاطات الموكيت', '09': 'لباد وبراويز' };
 const ROLL_CODE_RE = /^(\d{2})-(\d{3})-(.+)$/;
 /** أسماء الألوان بكل طرق كتابتها (إنجليزي ومختصرات وتركي) ← اسم موحّد للتقارير */
@@ -32,13 +32,13 @@ function colorNameOf(tok) {
   return [...new Set(out)].join(' / ');
 }
 const COLOR_CODES = { NAV: 'كحلي', RED: 'أحمر', BLU: 'أزرق', BLK: 'أسود', WHT: 'أبيض', BEG: 'بيج', BEI: 'بيج', BRN: 'بني', BRO: 'بني', GRY: 'رمادي', GRA: 'رمادي', GRN: 'أخضر', YEL: 'أصفر', ORG: 'برتقالي', PNK: 'وردي', PUR: 'بنفسجي', CRM: 'كريمي', GLD: 'ذهبي', SLV: 'فضي', MUL: 'متعدد الألوان' };
-/** رموز الأقسام الفعّالة: الافتراضي + ما عُرّف في الإعدادات (فاضي = محذوف) */
+/** رموز المجموعات الفعّالة: الافتراضي + ما عُرّف في الإعدادات (فاضي = محذوف) */
 function deptCodes() { const m = { ...DEPT_CODE_DEF, ...(S.settings.deptCodes || {}) }; for (const k in m) if (!m[k]) delete m[k]; return m; }
 const deptCodeOf = dept => Object.entries(deptCodes()).find(([, d]) => d === dept)?.[0] || '';
 const groupNames = () => S.settings.groupNames || {};
 const savedGroupName = g => groupNames()[g] || '';
-/** اسم تلقائي للمجموعة من أصنافها: الكلمات المشتركة في بداية أسمائها (بدون «رقم» واللون في الآخر).
-    يُستخدم فقط لما المجموعة ما لها اسم محفوظ. */
+/** اسم تلقائي للرقم الصنف من أصنافها: الكلمات المشتركة في بداية أسمائها (بدون «رقم» واللون في الآخر).
+    يُستخدم فقط لما رقم الصنف ما لها اسم محفوظ. */
 const GN_TAIL = /^(رقم|لون|مقاس|عرض|-|\/|\(|\)|[-–\/()]+|بيج|كريم|كريمي|رصاصي|رمادي|سماوي|ازرق|أزرق|كحلي|نافي|ابيض|أبيض|احمر|أحمر|اخضر|أخضر|بني|ذهبي|فضي|فيزون|موف|اسود|أسود|وردي|عنابي|زيتي|فاتح|غامق|اوف|وايت|بلاك|تركواز|برتقالي|بنفسجي|فيلوت)$/;
 let GN_AUTO = { key: '', m: {} };
 function autoGroupNames() {
@@ -79,7 +79,7 @@ function parseItemCode(code) {
   return o;
 }
 
-/** صيغة الرولات: القسم-المجموعة-اللون (رقم لون من خانة أو خانتين، أو اسم لون، أو سماكة-لون للإنجيلة) */
+/** صيغة الرولات: المجموعة-رقم الصنف-اللون (رقم لون من خانة أو خانتين، أو اسم لون، أو سماكة-لون للإنجيلة) */
 function parseRollCode(C) {
   const m = ROLL_CODE_RE.exec(C);
   if (!m) return null;
@@ -95,7 +95,7 @@ function parseRollCode(C) {
   return o;
 }
 /** يعبّي حقول الصنف من رقمه. يرجع { p, notes[] }.
-    القسم والمقاس من الرقم هما المرجع (تُسجّل ملاحظة عند الاختلاف). اللون واسم المجموعة يُعبّآن إذا كانت فاضية فقط. */
+    المجموعة والمقاس من الرقم هما المرجع (تُسجّل ملاحظة عند الاختلاف). اللون واسم رقم الصنف يُعبّآن إذا كانت فاضية فقط. */
 /** آخر جزء في رقم الرول (3–5 أرقام): عرض بالسنتيمتر، إلا لو الاسم فيه نفس الرقم («رقم 532») فهو رقم اللون/الموديل.
     والعرض المكتوب في الاسم («عرض 4 متر») يغلب. يرجع { no, width } */
 /** العرض المكتوب في الاسم: «عرض 4 متر» أو «1م عرض» */
@@ -114,8 +114,8 @@ function applyItemCode(o, { unitFromErp } = {}) {
   if (p.kind === 'piece' && o.name && (o.unit === 'م طولي' || erpUnit(o.unit) === 'م طولي') && (String(o.name).match(/\d+/g) || []).some(x => x === p.sizeRaw || +x === +p.sizeRaw)) Object.assign(p, { kind: 'odd', size: '', area: 0, unit: 'م طولي', wCm: 0, lCm: 0 });
   if (p.kind !== 'piece' && p.fmt !== 'colour' && o.name) { const rw = rollNoWidth(p, o.name); if (rw.no || (p.kind === 'odd' && rw.width)) { p.kind = 'roll'; p.no = rw.no; p.width = rw.width; p.wCm = Math.round(rw.width * 100); p.unit = 'م طولي'; } else { p.width = rw.width; p.wCm = Math.round(rw.width * 100); } }
   if (p.kind === 'odd') notes.push('المقاس ' + p.sizeRaw + ' (5 أرقام) غير مفهوم — لازم 3–4 للرول أو 6–7 للقطعة');
-  if (p.dept) { if (o.dept && o.dept !== p.dept) notes.push('القسم «' + o.dept + '» ← «' + p.dept + '» حسب رمز القسم ' + p.deptCode); o.dept = p.dept; }
-  else if (!o.dept) notes.push('رمز القسم ' + p.deptCode + ' غير معرّف — عرّفه في الإعدادات ← ترميز الأصناف');
+  if (p.dept) { if (o.dept && o.dept !== p.dept) notes.push('المجموعة «' + o.dept + '» ← «' + p.dept + '» حسب رمز المجموعة ' + p.deptCode); o.dept = p.dept; }
+  else if (!o.dept) notes.push('رمز المجموعة ' + p.deptCode + ' غير معرّف — عرّفه في الإعدادات ← ترميز الأصناف');
   o.group = p.group; o.model = p.model; o.colorCode = p.color;
   if (!o.groupName && groupName(p.group)) o.groupName = groupName(p.group);
   if (p.kind === 'piece') {
@@ -148,28 +148,28 @@ function itemCodeTab(B) {
   const parsed = S.items.map(it => ({ it, p: parseItemCode(it.code) }));
   const ok = parsed.filter(x => x.p), unknownDept = [...new Set(ok.filter(x => !x.p.dept).map(x => x.p.deptCode))];
   const groups = [...new Set(ok.map(x => x.p.group))].sort();
-  B.innerHTML = `<p class="muted small">الصيغة: <b>القسم-المجموعة[-الموديل]-المقاس[اللون]</b> مثل <code dir="ltr">06-123-200300NAV</code>. المقاس 6–7 أرقام = قطعة (العرض×الطول بالسم)، 3–4 أرقام = عرض رول بالمتر الطولي. القسم والمقاس من الرقم هما المرجع.<br>والرولات: <b>القسم-المجموعة-اللون</b> مثل <code dir="ltr">01-571-12</code> (رقم لون) أو <code dir="ltr">03-140-BEIGE-CREAM</code> (اسم لون)، والإنجيلة <code dir="ltr">05-010-30-GREEN</code> (سماكة 30 مل أخضر).</p>
+  B.innerHTML = `<p class="muted small">الصيغة: <b>المجموعة-رقم الصنف[-الموديل]-المقاس[اللون]</b> مثل <code dir="ltr">06-123-200300NAV</code>. المقاس 6–7 أرقام = قطعة (العرض×الطول بالسم)، 3–4 أرقام = عرض رول بالمتر الطولي. المجموعة والمقاس من الرقم هما المرجع.<br>والرولات: <b>المجموعة-رقم الصنف-اللون</b> مثل <code dir="ltr">01-571-12</code> (رقم لون) أو <code dir="ltr">03-140-BEIGE-CREAM</code> (اسم لون)، والإنجيلة <code dir="ltr">05-010-30-GREEN</code> (سماكة 30 مل أخضر).</p>
     <div class="kpis">${[['أصناف مطابقة للصيغة', ok.length + ' / ' + S.items.length], ['مجموعات', groups.length], ['رموز أقسام غير معرّفة', unknownDept.length ? unknownDept.join('، ') : '—']].map(([t, v]) => `<div class="kpi"><span>${t}</span><b>${esc(String(v))}</b></div>`).join('')}</div>
     <details class="lb-sec" open><summary>جرّب رقم صنف</summary>
       <div class="form-grid">${fld('رقم الصنف', `<input id="ic-try" dir="ltr" placeholder="06-123-200300NAV">`)}${fld('الوحدة في النظام السابق (اختياري)', `<input id="ic-unit" placeholder="قطعة / متر">`)}</div><div id="ic-out" class="small"></div></details>
-    <details class="lb-sec" open><summary>رموز الأقسام</summary>
-      <table class="tbl"><thead><tr><th>القسم</th><th>الرمز (رقمان)</th></tr></thead><tbody>
+    <details class="lb-sec" open><summary>رموز المجموعات</summary>
+      <table class="tbl"><thead><tr><th>المجموعة</th><th>الرمز (رقمان)</th></tr></thead><tbody>
       ${DEPTS.map((d, i) => `<tr><td>${esc(d)}</td><td><input name="dc_${i}" dir="ltr" maxlength="2" inputmode="numeric" style="max-width:90px" value="${esc(deptCodeOf(d))}" ${dis}></td></tr>`).join('')}
       </tbody></table></details>
-    <details class="lb-sec" ${groups.length ? 'open' : ''}><summary>أسماء المجموعات (${Object.keys(gn).length})</summary>
+    <details class="lb-sec" ${groups.length ? 'open' : ''}><summary>أسماء أرقام الأصناف (${Object.keys(gn).length})</summary>
       <p class="muted small">سطر لكل مجموعة: <code dir="ltr">06-123</code> ثم الاسم. تقدر تلصقها من Excel (عمودين).</p>
       <textarea id="ic-groups" rows="8" dir="auto" ${dis} placeholder="06-123	سجاد تركي كلاسيك">${esc(Object.entries(gn).sort().map(([k, v]) => k + '\t' + v).join('\n'))}</textarea>
       ${groups.filter(g => !gn[g]).length ? `<p class="small">مجموعات في الأصناف بدون اسم: <span dir="ltr">${esc(groups.filter(g => !gn[g]).join(', '))}</span></p>` : ''}</details>
     ${boss ? `<button class="btn primary" id="ic-save">حفظ</button> <button class="btn" id="ic-apply">تطبيق على الأصناف الحالية…</button>` : '<p class="muted small">التعديل للمالك والمدير العام.</p>'}`;
   const show = () => {
     const o = { code: $('#ic-try').value.trim() }, r = applyItemCode(o, { unitFromErp: $('#ic-unit').value.trim() || undefined });
-    $('#ic-out').innerHTML = !o.code ? '' : !r.p ? badge('ما يطابق الصيغة', 'bad') : `<table class="tbl"><tbody>${[['القسم', (r.p.dept || '—') + ' (' + r.p.deptCode + ')'], ['المجموعة', r.p.group + (groupName(r.p.group) ? ' — ' + groupName(r.p.group) : '')], ['الموديل', r.p.model || '—'], ['النوع', r.p.kind === 'piece' ? 'قطعة' : r.p.kind === 'roll' ? 'رول (متر طولي)' : '؟'], ['المقاس', r.p.kind === 'piece' ? szT(r.p.size) + ' سم' : r.p.kind === 'roll' ? (r.p.width ? 'عرض ' + r.p.width + ' م' : 'العرض يُدخل يدوياً') + (r.p.no ? ' · رقم اللون ' + r.p.no : '') + (r.p.pile ? ' · سماكة ' + r.p.pile + ' مل' : '') : r.p.sizeRaw], ['المساحة', r.p.area ? r.p.area + ' م²' : '—'], ['اللون', r.p.color ? r.p.color + (r.p.colorName ? ' — ' + r.p.colorName : '') : '—'], ['الوحدة', o.unit || '—']].map(([a, b]) => `<tr><td>${a}</td><td>${esc(String(b))}</td></tr>`).join('')}</tbody></table>${r.notes.map(n => `<p>${badge(n, 'warn')}</p>`).join('')}`;
+    $('#ic-out').innerHTML = !o.code ? '' : !r.p ? badge('ما يطابق الصيغة', 'bad') : `<table class="tbl"><tbody>${[['المجموعة', (r.p.dept || '—') + ' (' + r.p.deptCode + ')'], ['رقم الصنف', r.p.group + (groupName(r.p.group) ? ' — ' + groupName(r.p.group) : '')], ['الموديل', r.p.model || '—'], ['النوع', r.p.kind === 'piece' ? 'قطعة' : r.p.kind === 'roll' ? 'رول (متر طولي)' : '؟'], ['المقاس', r.p.kind === 'piece' ? szT(r.p.size) + ' سم' : r.p.kind === 'roll' ? (r.p.width ? 'عرض ' + r.p.width + ' م' : 'العرض يُدخل يدوياً') + (r.p.no ? ' · رقم اللون ' + r.p.no : '') + (r.p.pile ? ' · سماكة ' + r.p.pile + ' مل' : '') : r.p.sizeRaw], ['المساحة', r.p.area ? r.p.area + ' م²' : '—'], ['اللون', r.p.color ? r.p.color + (r.p.colorName ? ' — ' + r.p.colorName : '') : '—'], ['الوحدة', o.unit || '—']].map(([a, b]) => `<tr><td>${a}</td><td>${esc(String(b))}</td></tr>`).join('')}</tbody></table>${r.notes.map(n => `<p>${badge(n, 'warn')}</p>`).join('')}`;
   };
   $('#ic-try').oninput = show; $('#ic-unit').oninput = show;
   if (!boss) return;
   const readCodes = () => {
     const out = {}, seen = {};
-    DEPTS.forEach((d, i) => { const v = ($(`[name="dc_${i}"]`, B).value || '').trim(); if (!v) return; if (!/^\d{2}$/.test(v)) throw new Error('رمز القسم لازم رقمين: ' + d); if (seen[v]) throw new Error('الرمز ' + v + ' مكرر بين «' + seen[v] + '» و«' + d + '»'); seen[v] = d; out[v] = d; });
+    DEPTS.forEach((d, i) => { const v = ($(`[name="dc_${i}"]`, B).value || '').trim(); if (!v) return; if (!/^\d{2}$/.test(v)) throw new Error('رمز المجموعة لازم رقمين: ' + d); if (seen[v]) throw new Error('الرمز ' + v + ' مكرر بين «' + seen[v] + '» و«' + d + '»'); seen[v] = d; out[v] = d; });
     const res = {}; for (const k in DEPT_CODE_DEF) if (!out[k]) res[k] = ''; return Object.assign(res, out);
   };
   const readGroups = () => { const g = {}; for (const line of $('#ic-groups').value.split(/\r?\n/)) { const m = /^\s*(\d{2})\s*-\s*(\d{3})\s*[\t,،;:\s]\s*(.+?)\s*$/.exec(line); if (m) g[m[1] + '-' + m[2]] = m[3]; else if (line.trim()) throw new Error('سطر غير مفهوم: ' + line.trim()); } return g; };
@@ -181,7 +181,7 @@ function itemCodeTab(B) {
     if (!rows.length) return toast('كل الأصناف مطابقة لأرقامها');
     const moved = rows.filter(r => r.ch.includes('dept') && S.moves.some(m => m.itemId === r.it.id));
     const unitCh = rows.filter(r => r.ch.includes('unit') && S.moves.some(m => m.itemId === r.it.id));
-    const html = `<p>${rows.length} صنف بيتعدّل.</p>${moved.length ? `<div class="alert warn">⚠ ${moved.length} صنف عليه حركات وبيتغيّر قسمه: الرصيد الحالي باقٍ في حساب مخزون القسم القديم. بعد التطبيق سوّ قيد تحويل بين حسابات المخزون (تقرير مطابقة المخزون يبيّن الفرق).</div>` : ''}${unitCh.length ? `<div class="alert bad">${unitCh.length} صنف عليه حركات وبتتغيّر وحدته — ما راح تتغيّر الوحدة لهذي الأصناف.</div>` : ''}
+    const html = `<p>${rows.length} صنف بيتعدّل.</p>${moved.length ? `<div class="alert warn">⚠ ${moved.length} صنف عليه حركات وبيتغيّر قسمه: الرصيد الحالي باقٍ في حساب مخزون المجموعة القديم. بعد التطبيق سوّ قيد تحويل بين حسابات المخزون (تقرير مطابقة المخزون يبيّن الفرق).</div>` : ''}${unitCh.length ? `<div class="alert bad">${unitCh.length} صنف عليه حركات وبتتغيّر وحدته — ما راح تتغيّر الوحدة لهذي الأصناف.</div>` : ''}
       <div class="tbl-wrap"><table class="tbl"><thead><tr><th>الرقم</th><th>الاسم</th><th>التغيير</th></tr></thead><tbody>${rows.slice(0, 300).map(r => `<tr><td dir="ltr">${esc(r.it.code)}</td><td>${esc(r.it.name)}</td><td class="small">${r.ch.map(k => esc(k + ': ' + (r.it[k] ?? '—') + ' ← ' + (r.c[k] ?? '—'))).join('<br>')}</td></tr>`).join('')}</tbody></table></div>`;
     const go2 = await modal('تطبيق ترميز الأصناف', html, { wide: true, actions: [{ label: 'تطبيق', cls: 'primary', value: true }, { label: 'إلغاء', value: false }] });
     if (!go2) return;
@@ -192,7 +192,7 @@ function itemCodeTab(B) {
 
 /* ---------- بناء رقم الصنف داخل شاشة الصنف ---------- */
 const isBoss = () => ['owner', 'gm'].includes((me() || {}).role);
-/** اقتراح أول موديل فاضي في المجموعة */
+/** اقتراح أول موديل فاضي في رقم الصنف */
 function nextModel(group) {
   const ms = S.items.map(i => parseItemCode(i.code)).filter(p => p && p.group === group && p.model).map(p => p.model);
   const nums = ms.filter(m => /^\d+$/.test(m)).map(Number);
@@ -206,9 +206,9 @@ function codeBuilderHtml(it, isNew) {
   const kind = p ? p.kind : (it.unit === 'قطعة' ? 'piece' : 'roll');
   return `<details class="lb-sec ib" ${isNew || p ? 'open' : ''}><summary>ترميز الصنف <span class="muted small">— ابنِ الرقم من القوائم أو اكتبه في «رقم الصنف» وتتعبّى الحقول</span></summary>
     <div class="form-grid">
-      ${fld('القسم', `<select id="ib-dept">${DEPTS.map(d => opt(d, (deptCodeOf(d) || '؟؟') + ' — ' + d, p && p.dept ? p.dept : it.dept)).join('')}</select>`)}
+      ${fld('المجموعة', `<select id="ib-dept">${DEPTS.map(d => opt(d, (deptCodeOf(d) || '؟؟') + ' — ' + d, p && p.dept ? p.dept : it.dept)).join('')}</select>`)}
       <div id="ib-dcw"></div>
-      ${fld('المجموعة (3 أرقام)', `<input id="ib-grp" dir="ltr" maxlength="3" inputmode="numeric" list="ib-grps" value="${esc(p ? p.groupCode : '')}"><datalist id="ib-grps"></datalist>`)}
+      ${fld('رقم الصنف (3 أرقام)', `<input id="ib-grp" dir="ltr" maxlength="3" inputmode="numeric" list="ib-grps" value="${esc(p ? p.groupCode : '')}"><datalist id="ib-grps"></datalist>`)}
       ${fld('الموديل (اختياري)', `<div class="row-in"><input id="ib-mod" dir="ltr" maxlength="10" value="${esc(p ? p.model : '')}"><button type="button" class="btn sm" id="ib-sug" hidden></button></div>`)}
       ${fld('النوع', `<select id="ib-kind">${opt('piece', 'قطعة (عرض × طول)', kind)}${opt('roll', 'رول (يباع بالمتر الطولي)', kind)}</select>`)}
       ${fld('العرض (سم)', `<input id="ib-w" type="number" min="1" max="999" value="${esc(p && p.wCm ? p.wCm : '')}">`)}
@@ -233,12 +233,12 @@ function bindCodeBuilder(ov, { isNew, hasMv }) {
     if (!hasMv && o.unit) unit.value = o.unit;
     if (fromCode) { B('ib-dept').value = p.dept || B('ib-dept').value; B('ib-grp').value = p.groupCode; B('ib-mod').value = p.model; B('ib-kind').value = p.kind === 'roll' ? 'roll' : 'piece'; B('ib-w').value = p.wCm || ''; B('ib-l').value = p.lCm || ''; B('ib-col').value = p.color; kindUi(); }
     const gnm = groupName(p.group);
-    B('ib-sum').innerHTML = `<p>${badge('✔ مرمّز', 'ok')} ${esc([p.dept || 'قسم ' + p.deptCode + ' غير معرّف', 'مجموعة ' + p.groupCode + (gnm ? ' ' + gnm : ''), p.model ? 'موديل ' + p.model : '', p.kind === 'piece' ? szT(p.size) + ' سم · ' + p.area + ' م²' : p.kind === 'roll' ? (p.width ? 'رول عرض ' + p.width + ' م' : 'رول') : '', p.color ? (p.colorName || p.color) : ''].filter(Boolean).join(' · '))}</p>${r.notes.filter(n => !/^القسم|^المقاس|^العرض/.test(n)).map(n => `<p>${badge(n, 'warn')}</p>`).join('')}`;
+    B('ib-sum').innerHTML = `<p>${badge('✔ مرمّز', 'ok')} ${esc([p.dept || 'قسم ' + p.deptCode + ' غير معرّف', 'مجموعة ' + p.groupCode + (gnm ? ' ' + gnm : ''), p.model ? 'موديل ' + p.model : '', p.kind === 'piece' ? szT(p.size) + ' سم · ' + p.area + ' م²' : p.kind === 'roll' ? (p.width ? 'رول عرض ' + p.width + ' م' : 'رول') : '', p.color ? (p.colorName || p.color) : ''].filter(Boolean).join(' · '))}</p>${r.notes.filter(n => !/^المجموعة|^المقاس|^العرض/.test(n)).map(n => `<p>${badge(n, 'warn')}</p>`).join('')}`;
   };
   const kindUi = () => { const roll = B('ib-kind').value === 'roll'; ov.querySelector('.ib-lw').hidden = roll; };
   const deptUi = () => {
     const d = B('ib-dept').value, dc = deptCodeOf(d);
-    B('ib-dcw').innerHTML = dc ? '' : isBoss() ? fld('رمز القسم (غير معرّف — رقمين)', `<input id="ib-dc" dir="ltr" maxlength="2" inputmode="numeric">`) : `<p class="small">${badge('رمز «' + d + '» غير معرّف — اطلب من المدير تعريفه (الإعدادات ← ترميز الأصناف)', 'warn')}</p>`;
+    B('ib-dcw').innerHTML = dc ? '' : isBoss() ? fld('رمز المجموعة (غير معرّف — رقمين)', `<input id="ib-dc" dir="ltr" maxlength="2" inputmode="numeric">`) : `<p class="small">${badge('رمز «' + d + '» غير معرّف — اطلب من المدير تعريفه (الإعدادات ← ترميز الأصناف)', 'warn')}</p>`;
     const c = dc || '', gs = new Set(Object.keys(groupNames()).filter(g => c && g.startsWith(c + '-')));
     for (const i of S.items) { const p = parseItemCode(i.code); if (p && p.deptCode === c) gs.add(p.group); }
     B('ib-grps').innerHTML = [...gs].sort().map(g => `<option value="${g.slice(3)}">${esc(groupName(g))}</option>`).join('');
@@ -268,10 +268,10 @@ function bindCodeBuilder(ov, { isNew, hasMv }) {
     const p = parseItemCode(o.code);
     if (p && !p.dept) {
       const dci = B('ib-dc'), v = dci ? dci.value.trim() : '';
-      if (v === p.deptCode && isBoss()) { const d = B('ib-dept').value; if (deptCodes()[v]) throw new Error('الرمز ' + v + ' مستخدم لقسم آخر'); S.settings.deptCodes = { ...(S.settings.deptCodes || {}), [v]: d }; o.dept = d; applyItemCode(o); logAct('تعريف رمز قسم', v + ' = ' + d); }
-      else throw new Error('رمز القسم ' + p.deptCode + ' غير معرّف — عرّفه من الإعدادات ← ترميز الأصناف');
+      if (v === p.deptCode && isBoss()) { const d = B('ib-dept').value; if (deptCodes()[v]) throw new Error('الرمز ' + v + ' مستخدم لمجموعة آخر'); S.settings.deptCodes = { ...(S.settings.deptCodes || {}), [v]: d }; o.dept = d; applyItemCode(o); logAct('تعريف رمز قسم', v + ' = ' + d); }
+      else throw new Error('رمز المجموعة ' + p.deptCode + ' غير معرّف — عرّفه من الإعدادات ← ترميز الأصناف');
     }
-    if (!p && isNew && !(await confirmBox('رقم الصنف «' + o.code + '» ما يطابق صيغة الترميز (القسم-المجموعة-المقاس). تحفظه بدون ترميز؟', 'حفظ بدون ترميز'))) throw new Error('أُلغي الحفظ — عدّل رقم الصنف');
+    if (!p && isNew && !(await confirmBox('رقم الصنف «' + o.code + '» ما يطابق صيغة الترميز (المجموعة-رقم الصنف-المقاس). تحفظه بدون ترميز؟', 'حفظ بدون ترميز'))) throw new Error('أُلغي الحفظ — عدّل رقم الصنف');
   };
 }
 

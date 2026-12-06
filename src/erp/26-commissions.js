@@ -923,9 +923,9 @@ R('m-items', 'العمولات والحوافز', 'مبيعات البائع ح�
     o.qty += r.qty * share; o.net += r.net * share; o.inv += share; o.k = k;
   } }
   const rows = withPriceRange(Object.values(m).map(o => ({ ...o, qty: r3(o.qty), net: r2(o.net), inv: r2(o.inv) })).sort(by(o => o.e + String(1e12 - o.net).padStart(14, '0'))), pr, o => o.k, o => o.qty ? o.net * (1 + vatRate()) / o.qty : 0);
-  return { cols: [C('e', 'البائع'), C('code', 'رقم الصنف'), C('name', 'الصنف'), C('dept', 'القسم'), C('inv', 'الفواتير', 'num'), C('qty', 'الكمية', 'num'), C('net', 'الصافي بدون ضريبة', 'money'), ...PR_COLS()], rows, total: totals(rows, ['qty', 'net']), note: 'بعد مرتجعات الفواتير نفسها حتى نهاية الفترة.' + PR_NOTE };
+  return { cols: [C('e', 'البائع'), C('code', 'رقم الصنف'), C('name', 'الصنف'), C('dept', 'المجموعة'), C('inv', 'الفواتير', 'num'), C('qty', 'الكمية', 'num'), C('net', 'الصافي بدون ضريبة', 'money'), ...PR_COLS()], rows, total: totals(rows, ['qty', 'net']), note: 'بعد مرتجعات الفواتير نفسها حتى نهاية الفترة.' + PR_NOTE };
 }, { f: ['emp', 'item'] });
-R('m-depts', 'العمولات والحوافز', 'مبيعات البائعين حسب القسم', F => {
+R('m-depts', 'العمولات والحوافز', 'مبيعات البائعين حسب المجموعة', F => {
   const ctx = commCtx(), m = {}, ds = new Set();
   for (const { d, e, share, to } of sellerInvs(F)) for (const r of invRows(d, to, ctx)) { const o = m[e.id] || (m[e.id] = { e: e.name }); const k = r.dept || 'بدون قسم'; ds.add(k); o[k] = r2((o[k] || 0) + r.net * share); }
   const keys = [...DEPTS.filter(d => ds.has(d)), ...[...ds].filter(d => !DEPTS.includes(d))];
