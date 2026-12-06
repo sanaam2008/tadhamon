@@ -36,7 +36,29 @@ const COLOR_CODES = { NAV: 'كحلي', RED: 'أحمر', BLU: 'أزرق', BLK: '�
 function deptCodes() { const m = { ...DEPT_CODE_DEF, ...(S.settings.deptCodes || {}) }; for (const k in m) if (!m[k]) delete m[k]; return m; }
 const deptCodeOf = dept => Object.entries(deptCodes()).find(([, d]) => d === dept)?.[0] || '';
 const groupNames = () => S.settings.groupNames || {};
-const groupName = g => groupNames()[g] || '';
+const savedGroupName = g => groupNames()[g] || '';
+/** اسم تلقائي للمجموعة من أصنافها: الكلمات المشتركة في بداية أسمائها (بدون «رقم» واللون في الآخر).
+    يُستخدم فقط لما المجموعة ما لها اسم محفوظ. */
+const GN_TAIL = /^(رقم|لون|مقاس|عرض|-|\/|\(|\)|[-–\/()]+|بيج|كريم|كريمي|رصاصي|رمادي|سماوي|ازرق|أزرق|كحلي|نافي|ابيض|أبيض|احمر|أحمر|اخضر|أخضر|بني|ذهبي|فضي|فيزون|موف|اسود|أسود|وردي|عنابي|زيتي|فاتح|غامق|اوف|وايت|بلاك|تركواز|برتقالي|بنفسجي|فيلوت)$/;
+let GN_AUTO = { key: '', m: {} };
+function autoGroupNames() {
+  const key = S.items.length + ':' + (S.items[0] || {}).id + ':' + (S.items[S.items.length - 1] || {}).id;
+  if (GN_AUTO.key === key) return GN_AUTO.m;
+  const by = {};
+  for (const it of S.items) if (it.group && it.name) (by[it.group] || (by[it.group] = [])).push(String(it.name).trim().split(/\s+/));
+  const m = {};
+  for (const [g, ns] of Object.entries(by)) {
+    let p = ns[0].slice();
+    for (const w of ns.slice(1)) { let i = 0; while (i < p.length && i < w.length && p[i] === w[i]) i++; p = p.slice(0, i); }
+    if (ns.length === 1) { const k = p.indexOf('رقم'); if (k > 0) p = p.slice(0, k); }
+    while (p.length > 1 && GN_TAIL.test(p[p.length - 1])) p.pop();
+    const oi = p.lastIndexOf('('); if (oi >= 0 && !p.slice(oi).includes(')')) p = p.slice(0, oi);
+    while (p.length > 1 && GN_TAIL.test(p[p.length - 1])) p.pop();
+    if (p.length >= 2 || (p.length === 1 && ns.length > 1 && p[0].length > 3)) m[g] = p.join(' ');
+  }
+  return (GN_AUTO = { key, m }).m;
+}
+const groupName = g => savedGroupName(g) || autoGroupNames()[g] || '';
 /** وحدة نظام ERP السابق ← وحدة النظام */
 function erpUnit(u) { const v = String(u || '').trim(); if (!v) return ''; if (UNITS.includes(v)) return v; if (/^قطع[ةه]?$|^حب[ةه]$|^pcs?$/i.test(v)) return 'قطعة'; if (/^(متر|م|م\.ط|متر طولي|m)$/i.test(v)) return 'م طولي'; if (/^(م2|م²|متر مربع|m2)$/i.test(v)) return 'م²'; return v; }
 

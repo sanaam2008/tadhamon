@@ -5917,7 +5917,29 @@ const COLOR_CODES = { NAV: 'كحلي', RED: 'أحمر', BLU: 'أزرق', BLK: '�
 function deptCodes() { const m = { ...DEPT_CODE_DEF, ...(S.settings.deptCodes || {}) }; for (const k in m) if (!m[k]) delete m[k]; return m; }
 const deptCodeOf = dept => Object.entries(deptCodes()).find(([, d]) => d === dept)?.[0] || '';
 const groupNames = () => S.settings.groupNames || {};
-const groupName = g => groupNames()[g] || '';
+const savedGroupName = g => groupNames()[g] || '';
+/** اسم تلقائي للمجموعة من أصنافها: الكلمات المشتركة في بداية أسمائها (بدون «رقم» واللون في الآخر).
+    يُستخدم فقط لما المجموعة ما لها اسم محفوظ. */
+const GN_TAIL = /^(رقم|لون|مقاس|عرض|-|\/|\(|\)|[-–\/()]+|بيج|كريم|كريمي|رصاصي|رمادي|سماوي|ازرق|أزرق|كحلي|نافي|ابيض|أبيض|احمر|أحمر|اخضر|أخضر|بني|ذهبي|فضي|فيزون|موف|اسود|أسود|وردي|عنابي|زيتي|فاتح|غامق|اوف|وايت|بلاك|تركواز|برتقالي|بنفسجي|فيلوت)$/;
+let GN_AUTO = { key: '', m: {} };
+function autoGroupNames() {
+  const key = S.items.length + ':' + (S.items[0] || {}).id + ':' + (S.items[S.items.length - 1] || {}).id;
+  if (GN_AUTO.key === key) return GN_AUTO.m;
+  const by = {};
+  for (const it of S.items) if (it.group && it.name) (by[it.group] || (by[it.group] = [])).push(String(it.name).trim().split(/\s+/));
+  const m = {};
+  for (const [g, ns] of Object.entries(by)) {
+    let p = ns[0].slice();
+    for (const w of ns.slice(1)) { let i = 0; while (i < p.length && i < w.length && p[i] === w[i]) i++; p = p.slice(0, i); }
+    if (ns.length === 1) { const k = p.indexOf('رقم'); if (k > 0) p = p.slice(0, k); }
+    while (p.length > 1 && GN_TAIL.test(p[p.length - 1])) p.pop();
+    const oi = p.lastIndexOf('('); if (oi >= 0 && !p.slice(oi).includes(')')) p = p.slice(0, oi);
+    while (p.length > 1 && GN_TAIL.test(p[p.length - 1])) p.pop();
+    if (p.length >= 2 || (p.length === 1 && ns.length > 1 && p[0].length > 3)) m[g] = p.join(' ');
+  }
+  return (GN_AUTO = { key, m }).m;
+}
+const groupName = g => savedGroupName(g) || autoGroupNames()[g] || '';
 /** وحدة نظام ERP السابق ← وحدة النظام */
 function erpUnit(u) { const v = String(u || '').trim(); if (!v) return ''; if (UNITS.includes(v)) return v; if (/^قطع[ةه]?$|^حب[ةه]$|^pcs?$/i.test(v)) return 'قطعة'; if (/^(متر|م|م\.ط|متر طولي|m)$/i.test(v)) return 'م طولي'; if (/^(م2|م²|متر مربع|m2)$/i.test(v)) return 'م²'; return v; }
 
@@ -8597,8 +8619,8 @@ function scopePanel(sc, o = {}) {
   const deptsHtml = `<div class="chips">${DEPTS.filter(d => dc[d] || sc.depts.includes(d)).map(d => chip('depts', d, esc(d), dc[d] || 0)).join('')}</div>`;
   // المجموعات (حسب القسم المختار)
   const gc = cnt('groups', i => i.group), gs = Object.keys(gc).concat(sc.groups.filter(g => !gc[g])).sort((a, b) => a.localeCompare(b, 'en', { numeric: true }));
-  const unnamed = gs.filter(g => !groupName(g));
-  const groupsHtml = `<div class="toolbar scp-gt"><input type="search" class="scp-gq" placeholder="ابحث برقم أو اسم المجموعة" value="${esc(st.gq)}"><button type="button" class="btn sm" data-sa="gall">تحديد الظاهر</button><button type="button" class="btn sm" data-sa="gnone">إلغاء التحديد</button>${unnamed.length ? `<button type="button" class="btn sm" data-sa="unnamed">بدون اسم (${unnamed.length})</button>` : ''}</div><div class="scp-gl"></div>`;
+  const unnamed = gs.filter(g => !savedGroupName(g));
+  const groupsHtml = `<div class="toolbar scp-gt"><input type="search" class="scp-gq" placeholder="ابحث برقم أو اسم المجموعة" value="${esc(st.gq)}"><button type="button" class="btn sm" data-sa="gall">تحديد الظاهر</button><button type="button" class="btn sm" data-sa="gnone">إلغاء التحديد</button>${unnamed.length ? `<button type="button" class="btn sm" data-sa="unnamed" title="مجموعات اسمها مأخوذ تلقائياً من أصنافها أو بدون اسم — راجعها واحفظها">تأكيد الأسماء (${unnamed.length})</button>` : ''}</div><div class="scp-gl"></div>`;
   // المقاس: لقطع السجاد فقط
   const pieces = pool.filter(i => isPieceItem(i) && scopeHit(sc, i, 'sizes')), sc2 = {}; for (const it of pieces) { const s = itemSizeKey(it); if (s) sc2[s] = (sc2[s] || 0) + 1; }
   const sizes = Object.keys(sc2).sort((a, b) => sizeArea(a) - sizeArea(b) || a.localeCompare(b)), bc = {}; for (const s of sizes) { const b = bandOf(s); bc[b] = (bc[b] || 0) + sc2[s]; }
@@ -8624,7 +8646,7 @@ function bindScopePanel(root, sc, onChange, o = {}) {
   const visGroups = () => { const m = {}; for (const it of pool()) if (scopeHit(sc, it, 'groups') && it.group) m[it.group] = (m[it.group] || 0) + 1; for (const g of sc.groups) if (!(g in m)) m[g] = 0; return Object.entries(m).filter(([g]) => !st.gq || smartMatch(g + ' ' + groupName(g), st.gq)).sort((a, b) => a[0].localeCompare(b[0], 'en', { numeric: true })); };
   const drawG = () => {
     const gl = $('.scp-gl', box); if (!gl) return; const xs = visGroups();
-    gl.innerHTML = xs.length ? xs.slice(0, 400).map(([g, n]) => `<label class="scp-g ${sc.groups.includes(g) ? 'on' : ''}"><input type="checkbox" data-g="${esc(g)}" ${sc.groups.includes(g) ? 'checked' : ''}><bdi dir="ltr">${hl(g, st.gq)}</bdi> <span>${groupName(g) ? hl(groupName(g), st.gq) : '<i class="muted">بدون اسم</i>'}</span> <small class="muted">${n}</small></label>`).join('') + (xs.length > 400 ? `<p class="muted small">+${xs.length - 400} — ضيّق البحث</p>` : '') : '<p class="muted small">لا توجد مجموعات مطابقة</p>';
+    gl.innerHTML = xs.length ? xs.slice(0, 400).map(([g, n]) => `<label class="scp-g ${sc.groups.includes(g) ? 'on' : ''}"><input type="checkbox" data-g="${esc(g)}" ${sc.groups.includes(g) ? 'checked' : ''}><bdi dir="ltr">${hl(g, st.gq)}</bdi> <span${savedGroupName(g) || !groupName(g) ? '' : ' title="اسم تلقائي من أصناف المجموعة"'}>${groupName(g) ? hl(groupName(g), st.gq) : '<i class="muted">بدون اسم</i>'}</span> <small class="muted">${n}</small></label>`).join('') + (xs.length > 400 ? `<p class="muted small">+${xs.length - 400} — ضيّق البحث</p>` : '') : '<p class="muted small">لا توجد مجموعات مطابقة</p>';
     $$('[data-g]', gl).forEach(c => c.onchange = () => { const g = c.dataset.g, i = sc.groups.indexOf(g); if (c.checked && i < 0) sc.groups.push(g); if (!c.checked && i >= 0) sc.groups.splice(i, 1); onChange(); });
   };
   $$('details[data-sec]', box).forEach(d => d.addEventListener('toggle', () => { st.open[d.dataset.sec] = d.open; }));
@@ -8640,7 +8662,7 @@ function bindScopePanel(root, sc, onChange, o = {}) {
     if (a === 'clear') { for (const k of ['depts', 'groups', 'sizes', 'sizeBand', 'widths', 'models']) sc[k] = []; st.gq = ''; return onChange(); }
     if (a === 'gall') { for (const [g] of visGroups()) if (!sc.groups.includes(g)) sc.groups.push(g); return onChange(); }
     if (a === 'gnone') { sc.groups = []; return onChange(); }
-    if (a === 'unnamed') { if (await nameGroupsModal(visGroups().map(x => x[0]).filter(g => !groupName(g)))) onChange(); }
+    if (a === 'unnamed') { if (await nameGroupsModal(visGroups().map(x => x[0]).filter(g => !savedGroupName(g)))) onChange(); }
   });
   drawG();
 }
@@ -8648,7 +8670,7 @@ function bindScopePanel(root, sc, onChange, o = {}) {
 async function nameGroupsModal(gs) {
   if (!gs.length) return toast('كل المجموعات لها أسماء', 'ok');
   const ex = g => S.items.find(i => i.group === g) || {};
-  const r = await modal('مجموعات بدون اسم (' + gs.length + ')', `<p class="muted small">اكتب اسم المجموعة (مثال: «فلاش»، «إيزابيلا»). الفاضي يبقى بدون اسم. يظهر مثال من أصنافها للمساعدة.</p><div class="tbl-wrap" style="max-height:55vh"><table class="tbl"><thead><tr><th>المجموعة</th><th>مثال من أصنافها</th><th>الاسم</th></tr></thead><tbody>${gs.slice(0, 300).map(g => `<tr><td><bdi dir="ltr">${esc(g)}</bdi></td><td class="small">${esc(ex(g).name || '')}</td><td><input class="ng" data-g="${esc(g)}" style="min-width:160px"></td></tr>`).join('')}</tbody></table></div>`,
+  const r = await modal('تأكيد أسماء المجموعات (' + gs.length + ')', `<p class="muted small">الاسم المقترح مأخوذ من أسماء أصناف المجموعة — عدّله إذا تبي ثم احفظ. الفاضي يبقى بدون اسم.</p><div class="tbl-wrap" style="max-height:55vh"><table class="tbl"><thead><tr><th>المجموعة</th><th>مثال من أصنافها</th><th>الاسم</th></tr></thead><tbody>${gs.slice(0, 300).map(g => `<tr><td><bdi dir="ltr">${esc(g)}</bdi></td><td class="small">${esc(ex(g).name || '')}</td><td><input class="ng" data-g="${esc(g)}" value="${esc(groupName(g))}" style="min-width:160px"></td></tr>`).join('')}</tbody></table></div>`,
     { wide: true, actions: [{ label: 'حفظ الأسماء', cls: 'primary', onClick: ov => { const m = {}; $$('.ng', ov).forEach(i => { if (i.value.trim()) m[i.dataset.g] = i.value.trim(); }); return m; } }, { label: 'إلغاء', value: null }] });
   if (!r || !Object.keys(r).length) return false;
   S.settings.groupNames = { ...(S.settings.groupNames || {}), ...r };

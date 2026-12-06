@@ -874,6 +874,16 @@ const scp = await page.evaluate(() => {
   d.remove(); S.items = S.items.filter(i => !String(i.id).startsWith('sc-')); return out;
 });
 ok('لوحة الاختيار: المجموعات حسب القسم، المقاس للقطع فقط مرتب بالمساحة، العرض للرولات فقط، وفئة الحجم', scp.groups === '06-501,06-502' && scp.hasSizes && !scp.hasWidths && scp.sizeOrder === '80×150|200×300|300×400' && scp.large === '06-502-300400' && scp.rollW && /القسم: قطع سجاد/.test(scp.sum), JSON.stringify(scp));
+const agn = await page.evaluate(() => {
+  const base = S.items[0], mk = (code, name, group) => S.items.push({ ...base, id: 'gn-' + code, code, name, group, barcode: '' });
+  mk('03-901-BEIGE', 'سجاد كافيار 8235 بيج - كريم', '03-901'); mk('03-901-WHITE', 'سجاد كافيار 8235 ابيض - كريم', '03-901');
+  mk('01-902-0701', 'موكيت كاتلوب لين 7473 رقم 701', '01-902'); mk('06-903-1', 'سجاد قطع BRITA بريتا ( 411 )', '06-903'); mk('06-903-2', 'سجاد قطع BRITA بريتا ( 412 )', '06-903');
+  const saved = S.settings.groupNames; S.settings.groupNames = { ...(saved || {}), '03-901': 'كافيار' };
+  const o = { saved: groupName('03-901'), a1: groupName('01-902'), a2: groupName('06-903'), un: savedGroupName('01-902') };
+  S.settings.groupNames = { ...(saved || {}) }; delete S.settings.groupNames['03-901']; o.auto = groupName('03-901');
+  if (!saved) delete S.settings.groupNames; S.items = S.items.filter(i => !String(i.id).startsWith('gn-')); return o;
+});
+ok('اسم المجموعة التلقائي من أسماء أصنافها (المحفوظ يغلب)', agn.saved === 'كافيار' && agn.auto === 'سجاد كافيار 8235' && agn.a1 === 'موكيت كاتلوب لين 7473' && agn.a2 === 'سجاد قطع BRITA بريتا' && agn.un === '', JSON.stringify(agn));
 await page.evaluate(() => { PB.f = { depts: [], widths: [], sizes: [], sizeBand: [], groups: [], models: [] }; PB.rows = null; location.hash = '#/pricing?t=bulk&x=1'; }); await page.waitForSelector('[data-scp]');
 const d0 = await page.$eval('[data-sk=depts]', b => b.dataset.sv); await page.click(`[data-sk=depts][data-sv="${d0}"]`); await page.waitForTimeout(250);
 let gN = -1, gN0 = 0; if (await page.$('.scp-gq')) { gN = await page.$$eval('.scp-gl [data-g]', xs => xs.length); await page.fill('.scp-gq', 'zzzz'); await page.waitForTimeout(250); gN0 = await page.$$eval('.scp-gl [data-g]', xs => xs.length); await page.fill('.scp-gq', ''); await page.waitForTimeout(250); }
