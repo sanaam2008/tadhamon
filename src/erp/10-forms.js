@@ -371,7 +371,7 @@ async function addItemFromRequest(r) {
   if (itemByCode(code)) throw new Error('رقم الصنف موجود مسبقاً');
   const sp = S.suppliers.find(s => s.name === fval(r, 'المورد'));
   const nit = { id: uid(), code, name: fval(r, 'اسم الصنف'), dept: fval(r, 'القسم') || DEPTS[0], color: fval(r, 'اللون'), origin: fval(r, 'المنشأ'), width: num(fval(r, 'العرض')), unit: fval(r, 'الوحدة') || 'م طولي', price: num(fval(r, 'سعر البيع')), supplierId: sp ? sp.id : '', cost: 0, web: true, active: true };
-  applyItemCode(nit); S.items.push(nit);
+  applyItemCode(nit); nit.createdAt = nit.createdAt || new Date().toISOString(); S.items.push(nit);
   r.itemAdded = true; r.timeline.push({ at: new Date().toISOString(), by: me().name, action: 'إضافة الصنف للنظام' });
   logAct('إضافة صنف من نموذج', code + ' ' + r.no); commit(); toast('تمت إضافة الصنف'); ROUTES.request(r.id);
 }

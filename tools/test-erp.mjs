@@ -707,6 +707,9 @@ const cb = await page.evaluate(() => {
   const T = o => { const t = { id: uid(), no: nextNo('TGT', 4), name: 'اختبار', period: 'day', from: D(2), to: D(1), scope: 'emp', emp: E3.id, branch: '', dept: '', itemId: '', metric: 'sales', value: 2000, bonus: 0, split: 'sales', ...o }; S.targets.push(t); return t; };
   const tg1 = T({ bonus: 100 }), tgD = T({ dept: 'لباد وبراويز', value: 400 }), tgQ = T({ metric: 'qty', value: 10 });
   out.ach = [targetAch(tg1, today()).ach, targetAch(tgD, today()).ach, targetAch(tgQ, today()).ach, tgtState(tgQ, targetAch(tgQ, today()))];
+  const E1b = S.employees.find(e => e.name === 'بائع العمولة 1'), tgR = T({ emp: E1b.id, from: D(25), to: D(5), value: 100 });
+  out.retSame = [targetAch(tgR, today()).ach, empSalesNet(E1b.id, D(25), D(5))];
+  S.targets = S.targets.filter(t => t !== tgR);
   out.tFor = targetFor({ id: 'x', salesTarget: 3100 }, '2026-01-01', '2026-01-15');
   const tm = { id: uid(), period: 'month', from: '2026-01-01', to: '2026-01-31', scope: 'emp', emp: E3.id, metric: 'sales', value: 3100 }; S.targets.push(tm);
   out.tFor2 = targetFor(E3, '2026-01-01', '2026-01-15'); S.targets = S.targets.filter(t => t !== tm);
@@ -733,7 +736,7 @@ const cb = await page.evaluate(() => {
 });
 const iv = cb.inv;
 ok('أنواع العمولة لكل فاتورة: عميل جديد/متكرر/مسترجع + بيع متقاطع + رفع القيمة + نقاط + موسمية + أصناف جديدة وراكدة', iv.newCust.join() === '35,0' && iv.repeat.join() === '3,0' && iv.recovered.join() === '30,0' && iv.cross.join() === '15,0' && iv.upsell.join() === '50,0' && iv.points === 30 && iv.season.join() === '15,0' && iv.newItem === 4 && iv.stale === 5 && cb.kinds === 'new,repeat,recovered', JSON.stringify(cb));
-ok('الأهداف: المحقق بالمبيعات والقسم والكمية + التناسب مع الأيام + نهايات الفترات + توليد أهداف الشهر', cb.ach.join() === '2800,500,5,لم يتحقق' && cb.tFor === 1550 && cb.tFor2 === 1500 && cb.ends[0] === '2026-01-01>2026-01-31,2026-02-01>2026-02-28' && /^2026-11-29>2026-12-05$/.test(cb.ends[1]) && cb.ends[2] === 1 && cb.gen1 > 0 && cb.gen2 === 0 && cb.genE3, JSON.stringify(cb));
+ok('الأهداف: المحقق بالمبيعات والقسم والكمية + المرتجع بتاريخه مثل لوحة البائعين + التناسب مع الأيام + نهايات الفترات + توليد أهداف الشهر', cb.ach.join() === '2800,500,5,لم يتحقق' && cb.tFor === 1550 && cb.tFor2 === 1500 && cb.ends[0] === '2026-01-01>2026-01-31,2026-02-01>2026-02-28' && /^2026-11-29>2026-12-05$/.test(cb.ends[1]) && cb.ends[2] === 1 && cb.gen1 > 0 && cb.gen2 === 0 && cb.genE3 && cb.retSame[0] === cb.retSame[1] && cb.retSame[0] !== 0, JSON.stringify(cb));
 ok('مكافآت الدورة: الفريق + أفضل بائع + مكافأة الهدف مرة وحدة + لا نمو بدون فترة سابقة', cb.cyc.pct === 28 && cb.cyc.team === cb.teamExp && cb.cyc.team > 0 && cb.cyc.best === 50 && cb.cyc.growth === 0 && cb.cyc.tgt === 100 && cb.recalc && cb.tgtAgain === 0 && cb.locked && cb.lockEdit === 'مُنع', JSON.stringify(cb));
 ok('تقارير العمولات الـ22 تشتغل (14 جديدة)', cb.cnt === 22 && ['m-tiers', 'm-profit', 'm-items', 'm-depts', 'm-branches', 'm-newcust', 'm-compare', 'm-rank', 'm-goals'].every(id => cb['r_' + id] > 0) && ['m-returns', 'm-disc', 'm-collect', 'm-shared', 'm-points'].every(id => typeof cb['r_' + id] === 'number') && cb.nc === '1,1,1', JSON.stringify(cb));
 let cmErr = errors.length;

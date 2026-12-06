@@ -219,18 +219,20 @@ function periodEnd(period, from) {
   return addDays(addMonths(from.slice(0, 8) + '01', n), -1);
 }
 const ovDays = (a1, a2, b1, b2) => { const f = a1 > b1 ? a1 : b1, t = a2 < b2 ? a2 : b2; return f > t ? 0 : daysBetween(f, t) + 1; };
-/** المحقق للهدف حتى تاريخ: { ach, pct, rem, byEmp } — المرتجعات على فواتير الفترة تُخصم */
+/** المحقق للهدف حتى تاريخ: { ach, pct, rem, byEmp }
+ *  فواتير الفترة − مرتجعات الفترة بتاريخها (نفس منطق صافي مبيعات البائع)، بحصة كل بائع */
 function targetAch(t, asOf, ctx) {
   ctx = ctx || commCtx();
   const to = asOf && asOf < t.to ? asOf : t.to, byEmp = {};
   let ach = 0;
   if (to >= t.from) for (const d of S.docs) {
-    if (d.type !== 'inv' || !live(d) || d.date < t.from || d.date > to) continue;
+    if (!live(d) || d.date < t.from || d.date > to || !(d.type === 'inv' || (d.type === 'sret' && d.srcId))) continue;
     if ((t.scope === 'branch' || t.branch) && d.branch !== t.branch) continue;
-    const sellers = invSellers(d), mine = t.scope === 'emp' ? sellers.filter(x => x.emp.id === t.emp) : sellers;
+    const src = d.type === 'inv' ? d : doc(d.srcId); if (!src) continue;
+    const sign = d.type === 'inv' ? 1 : -1, sellers = invSellers(src), mine = t.scope === 'emp' ? sellers.filter(x => x.emp.id === t.emp) : sellers;
     if (t.scope === 'emp' && !mine.length) continue;
-    const rows = invRows(d, to, ctx).filter(r => (t.scope !== 'dept' && !t.dept || r.dept === t.dept) && (!t.itemId || r.itemId === t.itemId));
-    const v = t.metric === 'qty' ? sum(rows, 'qty') : t.metric === 'profit' ? sum(rows, r => r.net - r.cost) : sum(rows, 'net');
+    const rows = invRows(d, '0000', ctx).filter(r => (t.scope !== 'dept' && !t.dept || r.dept === t.dept) && (!t.itemId || r.itemId === t.itemId));
+    const v = sign * (t.metric === 'qty' ? sum(rows, 'qty') : t.metric === 'profit' ? sum(rows, r => r.net - r.cost) : sum(rows, 'net'));
     if (!v) continue;
     if (t.scope === 'emp') { ach += v * mine[0].share; byEmp[t.emp] = (byEmp[t.emp] || 0) + v * mine[0].share; }
     else { ach += v; for (const x of sellers) byEmp[x.emp.id] = (byEmp[x.emp.id] || 0) + v * x.share; }
@@ -681,7 +683,7 @@ function goalAlerts() {
 function commGoalsTab(V) {
   const list = visibleTargets(), can = commCan(COMM_CALC);
   const rows = list.slice().sort(by(t => t.from, true));
-  V.innerHTML = `<div class="toolbar">${can ? '<button class="btn primary" id="tg-new">+ هدف جديد</button><button class="btn" id="tg-gen">أهداف هذا الشهر للبائعين</button>' : ''}<span class="muted small">الهدف يُقاس بصافي المبيعات بدون ضريبة (أو الربح أو الكمية) بعد مرتجعات فواتير الفترة. لو ما فيه هدف من هنا يُستخدم الهدف الشهري في ملف البائع.</span></div>
+  V.innerHTML = `<div class="toolbar">${can ? '<button class="btn primary" id="tg-new">+ هدف جديد</button><button class="btn" id="tg-gen">أهداف هذا الشهر للبائعين</button>' : ''}<span class="muted small">الهدف يُقاس بصافي المبيعات بدون ضريبة (أو الربح أو الكمية): فواتير الفترة ناقص مرتجعات الفترة بتاريخها. لو ما فيه هدف من هنا يُستخدم الهدف الشهري في ملف البائع.</span></div>
     <div class="card">${goalsTable(rows, { onRow: 1 })}</div>`;
   const sorted = goalRows(rows).sort(by(r => r.from, true));
   bindRows(V, sorted, r => goalModal(S.targets.find(t => t.id === r.id)));

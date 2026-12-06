@@ -2713,7 +2713,7 @@ async function itemModal(it) {
     { k: 'color', t: 'اللون' }, { k: 'origin', t: 'المنشأ' }, { k: 'supplierId', t: 'المورد', type: 'select', opts: () => [['', '—']].concat(S.suppliers.map(s => [s.id, s.name])) },
     { k: 'width', t: 'العرض (م)', type: 'number' }, { k: 'size', t: 'المقاس (للزل والسجاد مثل 200×300)' }, { k: 'unit', t: 'الوحدة', type: 'select', opts: UNITS }, { k: 'price', t: 'سعر البيع (شامل الضريبة)', type: 'number' },
     { k: 'oldPrice', t: 'السعر قبل العرض (اختياري)', type: 'number' }, { k: 'barcode', t: 'باركود المصنع (اختياري)' }, { k: 'minQty', t: 'الحد الأدنى', type: 'number' }, { k: 'maxQty', t: 'الحد الأعلى (لإعادة الطلب)', type: 'number' }, ...(canCost() ? [{ k: 'targetMargin', t: 'الهامش المستهدف % (اختياري)', type: 'number' }] : []), { k: 'noRolls', t: 'بدون تتبع رولات', type: 'checkbox' }, { k: 'web', t: 'يظهر في الموقع', type: 'checkbox' }, { k: 'desc', t: 'وصف للموقع', type: 'textarea' }
-  ], it, { wide: true, pre: codeBuilderHtml(it, isNew), onOpen: ov => { codeCheck = bindCodeBuilder(ov, { isNew, hasMv: hasMvI }); }, onSave: async o => { o.code = String(o.code).trim(); if (S.items.some(x => x.id !== o.id && String(x.code) === String(o.code))) throw new Error('رقم الصنف مكرر'); if (codeCheck) await codeCheck(o); { const hasMv = !isNew && S.moves.some(m => m.itemId === o.id); const u0 = o.unit; const ic = applyItemCode(o); if (hasMv && o.unit !== u0) o.unit = u0; if (ic.notes.length) toast('من رقم الصنف: ' + ic.notes.join(' · '), 'warn'); } if (o.barcode && S.items.some(x => x.id !== o.id && (x.barcode === o.barcode || itemEan(x) === o.barcode))) throw new Error('الباركود مستخدم لصنف آخر'); if (isNew || num(before.price) !== num(o.price) || num(before.oldPrice) !== num(o.oldPrice)) { o.priceChangedAt = new Date().toISOString(); o.priceCost = num(o.cost); } if (!isNew && num(before.price) !== num(o.price)) priceHistAdd(o, before.price, o.price, 'تعديل يدوي من بطاقة الصنف'); if (isNew) S.items.push(o); logAct(isNew ? 'إضافة صنف' : 'تعديل صنف', o.code + ' ' + o.name); } });
+  ], it, { wide: true, pre: codeBuilderHtml(it, isNew), onOpen: ov => { codeCheck = bindCodeBuilder(ov, { isNew, hasMv: hasMvI }); }, onSave: async o => { o.code = String(o.code).trim(); if (S.items.some(x => x.id !== o.id && String(x.code) === String(o.code))) throw new Error('رقم الصنف مكرر'); if (codeCheck) await codeCheck(o); { const hasMv = !isNew && S.moves.some(m => m.itemId === o.id); const u0 = o.unit; const ic = applyItemCode(o); if (hasMv && o.unit !== u0) o.unit = u0; if (ic.notes.length) toast('من رقم الصنف: ' + ic.notes.join(' · '), 'warn'); } if (o.barcode && S.items.some(x => x.id !== o.id && (x.barcode === o.barcode || itemEan(x) === o.barcode))) throw new Error('الباركود مستخدم لصنف آخر'); if (isNew && !o.createdAt) o.createdAt = new Date().toISOString(); if (isNew || num(before.price) !== num(o.price) || num(before.oldPrice) !== num(o.oldPrice)) { o.priceChangedAt = new Date().toISOString(); o.priceCost = num(o.cost); } if (!isNew && num(before.price) !== num(o.price)) priceHistAdd(o, before.price, o.price, 'تعديل يدوي من بطاقة الصنف'); if (isNew) S.items.push(o); logAct(isNew ? 'إضافة صنف' : 'تعديل صنف', o.code + ' ' + o.name); } });
   if (r) ROUTES.items();
 }
 function exportWebProducts() {
@@ -3431,7 +3431,7 @@ async function addItemFromRequest(r) {
   if (itemByCode(code)) throw new Error('رقم الصنف موجود مسبقاً');
   const sp = S.suppliers.find(s => s.name === fval(r, 'المورد'));
   const nit = { id: uid(), code, name: fval(r, 'اسم الصنف'), dept: fval(r, 'القسم') || DEPTS[0], color: fval(r, 'اللون'), origin: fval(r, 'المنشأ'), width: num(fval(r, 'العرض')), unit: fval(r, 'الوحدة') || 'م طولي', price: num(fval(r, 'سعر البيع')), supplierId: sp ? sp.id : '', cost: 0, web: true, active: true };
-  applyItemCode(nit); S.items.push(nit);
+  applyItemCode(nit); nit.createdAt = nit.createdAt || new Date().toISOString(); S.items.push(nit);
   r.itemAdded = true; r.timeline.push({ at: new Date().toISOString(), by: me().name, action: 'إضافة الصنف للنظام' });
   logAct('إضافة صنف من نموذج', code + ' ' + r.no); commit(); toast('تمت إضافة الصنف'); ROUTES.request(r.id);
 }
@@ -4404,7 +4404,7 @@ function xlApply(plan) {
   const CODE_F = ['size', 'area', 'group', 'model', 'colorCode', 'groupName', 'lengthCm', 'widthCm'];
   const itemFields = ['name', 'dept', 'color', 'origin', 'width', 'unit', ...CODE_F, 'price', 'minQty', 'noRolls', 'web', 'desc'];
   for (const o of g('items').upd) { const it = itemByCode(o.code); setFields(it, o, itemFields); if (o.supplier) { const s = S.suppliers.find(x => x.name === o.supplier); if (s) it.supplierId = s.id; } }
-  for (const o of g('items').add) { const s = S.suppliers.find(x => x.name === o.supplier); S.items.push({ id: uid(), code: String(o.code), name: o.name, dept: o.dept || DEPTS[0], color: o.color, origin: o.origin, supplierId: s ? s.id : '', width: o.width === '' ? (o.unit === 'م طولي' || !o.unit ? 4 : 0) : o.width, unit: o.unit || 'م طولي', price: num(o.price), minQty: num(o.minQty), noRolls: o.noRolls === true, web: o.web === '' ? true : o.web, desc: o.desc, cost: 0, active: true, ...Object.fromEntries(CODE_F.filter(k => o[k] !== undefined && o[k] !== '').map(k => [k, o[k]])) }); }
+  for (const o of g('items').add) { const s = S.suppliers.find(x => x.name === o.supplier); S.items.push({ id: uid(), createdAt: new Date().toISOString(), code: String(o.code), name: o.name, dept: o.dept || DEPTS[0], color: o.color, origin: o.origin, supplierId: s ? s.id : '', width: o.width === '' ? (o.unit === 'م طولي' || !o.unit ? 4 : 0) : o.width, unit: o.unit || 'م طولي', price: num(o.price), minQty: num(o.minQty), noRolls: o.noRolls === true, web: o.web === '' ? true : o.web, desc: o.desc, cost: 0, active: true, ...Object.fromEntries(CODE_F.filter(k => o[k] !== undefined && o[k] !== '').map(k => [k, o[k]])) }); }
   const empFields = ['job', 'phone', 'hireDate', 'contractEnd', 'salary', 'housing', 'transport', 'otherAllow', 'annualLeave', 'leaveOpening'];
   for (const o of g('employees').upd) { const e = S.employees.find(x => x.name === o.name); setFields(e, o, empFields); if (o.branchName) e.branch = B(o.branchName).id; }
   for (const o of g('employees').add) { const e = { id: uid(), no: nextNo('E', 4), name: o.name, branch: o.branchName ? B(o.branchName).id : defaultBranch(), hireDate: today(), contractEnd: '', annualLeave: 21, active: true }; setFields(e, o, empFields); S.employees.push(e); }
@@ -7064,18 +7064,20 @@ function periodEnd(period, from) {
   return addDays(addMonths(from.slice(0, 8) + '01', n), -1);
 }
 const ovDays = (a1, a2, b1, b2) => { const f = a1 > b1 ? a1 : b1, t = a2 < b2 ? a2 : b2; return f > t ? 0 : daysBetween(f, t) + 1; };
-/** المحقق للهدف حتى تاريخ: { ach, pct, rem, byEmp } — المرتجعات على فواتير الفترة تُخصم */
+/** المحقق للهدف حتى تاريخ: { ach, pct, rem, byEmp }
+ *  فواتير الفترة − مرتجعات الفترة بتاريخها (نفس منطق صافي مبيعات البائع)، بحصة كل بائع */
 function targetAch(t, asOf, ctx) {
   ctx = ctx || commCtx();
   const to = asOf && asOf < t.to ? asOf : t.to, byEmp = {};
   let ach = 0;
   if (to >= t.from) for (const d of S.docs) {
-    if (d.type !== 'inv' || !live(d) || d.date < t.from || d.date > to) continue;
+    if (!live(d) || d.date < t.from || d.date > to || !(d.type === 'inv' || (d.type === 'sret' && d.srcId))) continue;
     if ((t.scope === 'branch' || t.branch) && d.branch !== t.branch) continue;
-    const sellers = invSellers(d), mine = t.scope === 'emp' ? sellers.filter(x => x.emp.id === t.emp) : sellers;
+    const src = d.type === 'inv' ? d : doc(d.srcId); if (!src) continue;
+    const sign = d.type === 'inv' ? 1 : -1, sellers = invSellers(src), mine = t.scope === 'emp' ? sellers.filter(x => x.emp.id === t.emp) : sellers;
     if (t.scope === 'emp' && !mine.length) continue;
-    const rows = invRows(d, to, ctx).filter(r => (t.scope !== 'dept' && !t.dept || r.dept === t.dept) && (!t.itemId || r.itemId === t.itemId));
-    const v = t.metric === 'qty' ? sum(rows, 'qty') : t.metric === 'profit' ? sum(rows, r => r.net - r.cost) : sum(rows, 'net');
+    const rows = invRows(d, '0000', ctx).filter(r => (t.scope !== 'dept' && !t.dept || r.dept === t.dept) && (!t.itemId || r.itemId === t.itemId));
+    const v = sign * (t.metric === 'qty' ? sum(rows, 'qty') : t.metric === 'profit' ? sum(rows, r => r.net - r.cost) : sum(rows, 'net'));
     if (!v) continue;
     if (t.scope === 'emp') { ach += v * mine[0].share; byEmp[t.emp] = (byEmp[t.emp] || 0) + v * mine[0].share; }
     else { ach += v; for (const x of sellers) byEmp[x.emp.id] = (byEmp[x.emp.id] || 0) + v * x.share; }
@@ -7526,7 +7528,7 @@ function goalAlerts() {
 function commGoalsTab(V) {
   const list = visibleTargets(), can = commCan(COMM_CALC);
   const rows = list.slice().sort(by(t => t.from, true));
-  V.innerHTML = `<div class="toolbar">${can ? '<button class="btn primary" id="tg-new">+ هدف جديد</button><button class="btn" id="tg-gen">أهداف هذا الشهر للبائعين</button>' : ''}<span class="muted small">الهدف يُقاس بصافي المبيعات بدون ضريبة (أو الربح أو الكمية) بعد مرتجعات فواتير الفترة. لو ما فيه هدف من هنا يُستخدم الهدف الشهري في ملف البائع.</span></div>
+  V.innerHTML = `<div class="toolbar">${can ? '<button class="btn primary" id="tg-new">+ هدف جديد</button><button class="btn" id="tg-gen">أهداف هذا الشهر للبائعين</button>' : ''}<span class="muted small">الهدف يُقاس بصافي المبيعات بدون ضريبة (أو الربح أو الكمية): فواتير الفترة ناقص مرتجعات الفترة بتاريخها. لو ما فيه هدف من هنا يُستخدم الهدف الشهري في ملف البائع.</span></div>
     <div class="card">${goalsTable(rows, { onRow: 1 })}</div>`;
   const sorted = goalRows(rows).sort(by(r => r.from, true));
   bindRows(V, sorted, r => goalModal(S.targets.find(t => t.id === r.id)));
