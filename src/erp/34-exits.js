@@ -363,10 +363,26 @@ const xGroupCols = t => xcols(C('name', t), C('n', 'الحركات', 'num'), C('
 const xGroupRep = (id, t, keyFn, labelFn, head, f = [], byKey) => R(id, 'خروج البضاعة', t, F => { const rows = xGroup(exitFilter(F), keyFn, labelFn, byKey); return { cols: xGroupCols(head), rows, total: totals(rows, ['n', 'qm', 'qp', 'val', 'sales']), note: 'من حركات الخروج المرحّلة (بدون الملغاة). الكمية مفصولة بالمتر والقطعة حتى ما تنخلط الوحدات.' }; }, { f: ['opt', ...f], opts: XKOPT });
 
 R('x-reg', 'خروج البضاعة', 'سجل خروج البضاعة (تفصيلي)', F => {
-  const rows = exitFilter(F);
-  return { kpis: [{ t: 'الحركات', v: fmtQ(rows.length) }, { t: 'م', v: fmtQ(r3(sum(rows.filter(r => r.unit !== 'قطعة'), 'qty'))) }, { t: 'قطعة', v: fmtQ(r3(sum(rows.filter(r => r.unit === 'قطعة'), 'qty'))) }, ...(xCost() ? [{ t: 'التكلفة', v: money(sum(rows, 'val')) }] : [])],
-    cols: xcols(C('date', 'التاريخ'), C('time', 'الوقت'), C('docNo', 'المستند'), C('k', 'النوع'), C('code', 'الرقم'), C('name', 'الصنف'), C('roll', 'الرول'), C('qty', 'الكمية', 'num'), C('unit', 'الوحدة'), xCost() && C('cost', 'تكلفة الوحدة', 'money'), xCost() && C('val', 'إجمالي التكلفة', 'money'), C('price', 'سعر البيع', 'money'), C('party', 'الجهة'), C('br', 'الفرع'), C('seller', 'البائع'), C('by', 'المنفّذ'), C('ap', 'المعتمد'), C('door', 'الباب')),
-    rows: rows.map(r => ({ ...r, k: EXIT_KINDS[r.kind], br: branchName(r.b), door: r.door ? GP_DOOR[r.door] : '—', price: r.price === '' ? '' : r.price })), total: totals(rows, ['qty', 'val']), note: 'كل حركة مخزون خارجة مرحّلة، مربوطة بمستندها. الوقت بتوقيت الرياض. «الباب» = حالة إذن الخروج.' };
+  const invOf = xInvOf(), cost = xCost(), base = exitFilter(F);
+  // أسطر المستند الواحد متتالية، وبعد المستند اللي فيه أكثر من سطر: مجموعه
+  const order = new Map(); base.forEach(r => { if (!order.has(r.docId)) order.set(r.docId, order.size); });
+  const det = base.map(r => {
+    const d = r.d || {}, inv = d.type === 'dn' ? invOf.get(d.id) : null;
+    let price = r.price, sales = r.sales;
+    if (inv) { const ln = (inv.lines || []).find(l => l.src && l.src.id === d.id && l.itemId === r.m.itemId); if (ln) { price = num(ln.price); sales = r2(price * r.qty); } }
+    return { date: r.date, time: r.time, docId: r.docId, docNo: r.docNo + (inv ? ' ← ' + inv.no : ''), k: EXIT_KINDS[r.kind], code: r.code, name: r.name, roll: r.roll, qty: r.qty, unit: r.unit, cost: r.cost, val: r.val, price, sales: sales === '' ? '' : sales, party: r.party, seller: r.seller };
+  }).sort((a, b) => order.get(a.docId) - order.get(b.docId));
+  const rows = []; let cur = null, buf = [];
+  const flush = () => {
+    if (!buf.length) return; rows.push(...buf);
+    if (buf.length > 1) rows.push({ date: '', time: '', docNo: 'إجمالي ' + buf[0].docNo.split(' ← ')[0], k: '', code: '', name: buf.length + ' صنف', roll: '', qty: '', unit: '', cost: '', val: r2(sum(buf, 'val')), price: '', sales: buf.some(x => x.sales !== '') ? r2(sum(buf, x => num(x.sales))) : '', party: '', seller: '' });
+  };
+  for (const r of det) { if (r.docId !== cur) { flush(); cur = r.docId; buf = []; } buf.push(r); }
+  flush();
+  const tSales = r2(sum(det, x => num(x.sales)));
+  return { kpis: [{ t: 'الحركات', v: fmtQ(det.length) }, { t: 'المستندات', v: order.size }, { t: 'م', v: fmtQ(r3(sum(det.filter(r => r.unit !== 'قطعة'), 'qty'))) }, { t: 'قطعة', v: fmtQ(r3(sum(det.filter(r => r.unit === 'قطعة'), 'qty'))) }, { t: 'إجمالي البيع', v: money(tSales) }, ...(cost ? [{ t: 'التكلفة', v: money(r2(sum(det, 'val'))) }] : [])],
+    cols: xcols(C('date', 'التاريخ'), C('time', 'الوقت'), C('docNo', 'المستند'), C('k', 'النوع'), C('code', 'الرقم'), C('name', 'الصنف'), C('roll', 'الرول'), C('qty', 'الكمية', 'num'), C('unit', 'الوحدة'), cost && C('cost', 'تكلفة الوحدة', 'money'), cost && C('val', 'إجمالي التكلفة', 'money'), C('price', 'سعر البيع', 'money'), C('sales', 'إجمالي البيع', 'money'), C('party', 'الجهة / المحوَّل إليه'), C('seller', 'البائع')),
+    rows, total: { qty: r3(sum(det, 'qty')), val: r2(sum(det, 'val')), sales: tSales } };
 }, { f: ['opt', 'dept', 'prod', 'text'], opts: XKOPT, ft: 'بحث (باركود/رول/مستند/صنف)' });
 
 R('x-pending', 'خروج البضاعة', 'مفوتر وما طلع (بانتظار الخروج)', F => {
@@ -485,3 +501,6 @@ R('x-remnants', 'خروج البضاعة', 'قص الرولات والبواقي
 
 // خيار «إظهار التكلفة» لكل تقارير الخروج (ما عدا تقارير التكلفة نفسها)
 REPORTS.filter(r => r.cat === 'خروج البضاعة' && !r.cost).forEach(r => r.f.push('xc'));
+
+// بدون فقرة «طريقة الحساب» في تقارير الخروج (طلب المالك)
+REPORTS.filter(r => r.cat === 'خروج البضاعة').forEach(r => { const run = r.run; r.run = F => { const o = run(F); if (o) delete o.note; return o; }; });
