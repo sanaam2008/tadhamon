@@ -977,6 +977,8 @@ const ex = await page.evaluate(async () => {
   const rep = id => REPORTS.find(r => r.id === id).run({ from: today(), to: today() });
   const xr = rep('x-reg'), xn = rep('x-noinv'), xp = rep('x-pending'), xk = rep('x-kind'), xs = rep('x-samples');
   o.rep = { reg: xr.rows.some(r => r.docNo === inv.no && r.kind === 'sale' && r.door === 'خرجت كاملة'), noinv: xn.rows.some(r => r.docNo === iss.no), pend: xp.rows.some(r => r.no === iss.no) && !xp.rows.some(r => r.no === inv.no), kind: xk.rows.some(r => r.name === 'عينات'), samples: xs.rows.length > 0, cancelled: !xr.rows.some(r => r.docNo === inv2.no) };
+  const dd = REPORTS.find(r => r.id === 'x-daily-d').run({ from: today(), to: today() }), ddM = REPORTS.find(r => r.id === 'x-daily-d').run({ from: today(), to: today(), opt: 'cash' });
+  o.dd = { item: dd.rows.some(r => r.docNo === inv.no && r.code === it.code && r.pay === 'نقدي' && /اختبار/.test(r.out)), ap: dd.rows.some(r => r.docNo === iss.no && /صرف:/.test(r.ap) === !!iss.approvedBy && r.pay === '—'), sum: dd.rows.some(r => /^مجموع /.test(r.docNo) && /نقدي/.test(r.pay)), kpi: dd.kpis.some(k => k.t === 'نقدي'), filt: ddM.rows.every(r => /^مجموع /.test(r.docNo) || r.pay === 'نقدي') && !ddM.rows.some(r => r.docNo === iss.no) };
   o.xn = REPORTS.filter(r => r.cat === 'خروج البضاعة').length;
   commit(); window.__exInv = inv.id; window.__exIss = iss.id; return o;
 });
@@ -984,9 +986,10 @@ ok('خروج البضاعة: إذن خروج جزئي بالمسح ثم البا
 ok('خروج البضاعة: يرفض رول غير المسجّل وكمية أكبر من المتبقي', ex.wrong === 'مُنع' && ex.over === 'مُنع', JSON.stringify(ex));
 ok('خروج البضاعة: يمنع إلغاء فاتورة خرجت بضاعتها، ويلغي الأذونات اللي ما خرجت', ex.cancelOut === 'مُنع' && ex.draftCancelled === 'cancelled', JSON.stringify(ex));
 ok('إذن صرف عينات: ينقص المخزون وقيده مدين العينات المجانية ومتوازن، والمشروع بدون اختيار يُمنع', ex.iss.st === 'posted' && ex.iss.dq === -1.5 && ex.iss.dr && ex.iss.bal && ex.iss.gp && ex.noProj === 'مُنع', JSON.stringify(ex.iss));
+ok('الخروج اليومي التفصيلي: الأصناف + طريقة الدفع + المعتمد ومن اعتمد الخروج + مجموع كل يوم لكل طريقة دفع + فلتر الدفع', Object.values(ex.dd).every(Boolean), JSON.stringify(ex.dd));
 ok('تقارير خروج البضاعة: السجل، مفوتر وما طلع، بدون فاتورة، حسب السبب، العينات (' + ex.xn + ' تقرير)', Object.values(ex.rep).every(Boolean) && ex.xn >= 20, JSON.stringify(ex.rep));
 const exPg = {};
-for (const h of ['#/exits?t=reg', '#/exits?t=pending', '#/exits?t=gps', '#/exits?t=set', '#/list/iss', '#/gp/new?src=' + await page.evaluate(() => window.__exIss), '#/doc/inv/' + await page.evaluate(() => window.__exInv), '#/reports?r=x-reg', '#/home']) {
+for (const h of ['#/reports?r=x-daily-d', '#/exits?t=reg', '#/exits?t=pending', '#/exits?t=gps', '#/exits?t=set', '#/list/iss', '#/gp/new?src=' + await page.evaluate(() => window.__exIss), '#/doc/inv/' + await page.evaluate(() => window.__exInv), '#/reports?r=x-reg', '#/reports?r=x-daily-d', '#/home']) {
   const b = errors.length; await page.evaluate(h => { location.hash = h; }, h); await page.waitForTimeout(300);
   exPg[h] = await page.evaluate(() => ({ len: (document.querySelector('#view')?.textContent || '').length, bad: /undefined|NaN|\[object/.test(document.querySelector('#view')?.textContent || '') })); exPg[h].err = errors.length - b;
 }
@@ -995,6 +998,7 @@ await page.screenshot({ path: path.join(OUT, 'erp-gp.png'), fullPage: true });
 await page.evaluate(() => { location.hash = '#/exits?t=reg'; }); await page.waitForTimeout(300); await page.screenshot({ path: path.join(OUT, 'erp-exits.png'), fullPage: true });
 ok('شاشات خروج البضاعة (السجل، الانتظار، الأذونات، الإعدادات، إذن جديد بالمسح) بدون أخطاء', Object.entries(exPg).filter(([k]) => k !== 'scanUI').every(([, v]) => !v.bad && !v.err && v.len > 50) && /✔/.test(exPg.scanUI), JSON.stringify(exPg));
 await bal('بعد خروج البضاعة');
+await page.evaluate(() => { location.hash = '#/reports?r=x-daily-d'; }); await page.waitForTimeout(500); await page.screenshot({ path: path.join(OUT, 'erp-exit-daily.png') });
 const tv = await page.evaluate(async () => { const d = S.docs.find(x => x.type === 'trf' && ['sent', 'posted'].includes(x.status)); if (!d) return { none: true }; location.hash = '#/doc/trf/' + d.id; await new Promise(r => setTimeout(r, 300)); const c = [...document.querySelectorAll('.card h3')].find(h => h.textContent.includes('تكلفة التحويل')); return { ok: !!c, rows: c ? c.closest('.card').querySelectorAll('tbody tr').length : 0 }; });
 ok('التحويل المخزني يعرض تكلفة كل صنف وقيمته ومتوسط الوارد للفرع المستلم', tv.none || (tv.ok && tv.rows > 0), JSON.stringify(tv));
 // أصناف ناقصة: سعر + رصيد افتتاحي يدوي
@@ -1016,6 +1020,7 @@ for (const h of ['#/exits?t=reg', '#/exits?t=pending', '#/exits?t=gps', '#/list/
   await mp.evaluate(h => { location.hash = h; }, h); await mp.waitForTimeout(200);
   const w = await mp.evaluate(() => document.documentElement.scrollWidth);
   if (w > 392) overflow.push(h + ':' + w);
+  if (h === '#/reports?r=x-daily-d') await mp.screenshot({ path: path.join(OUT, 'erp-exit-daily-m.png') });
 }
 ok('الجوال 390: بدون تمرير أفقي للصفحة', !overflow.length, overflow.join(' '));
 await mp.evaluate(() => { location.hash = '#/comm?t=plans'; }); await mp.waitForTimeout(200); await mp.click('#pl-new'); await mp.waitForSelector('.modal .tbl.mx');

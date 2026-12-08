@@ -390,6 +390,50 @@ xGroupRep('x-by', 'الخروج حسب الموظف المنفّذ', r => r.by |
 xGroupRep('x-cust', 'الخروج حسب العميل / الجهة', r => r.party || '—', null, 'الجهة');
 xGroupRep('x-project', 'الخروج حسب المشروع', r => r.project || '—', k => (S.projects.find(p => p.id === k) || {}).name || 'بدون مشروع', 'المشروع', ['project']);
 xGroupRep('x-daily', 'الخروج اليومي', r => r.date, null, 'اليوم', [], true);
+/** الفاتورة المرتبطة بسند التسليم (لطريقة الدفع والسعر) */
+function xInvOf() {
+  const m = new Map();
+  for (const d of S.docs) if (d.type === 'inv' && live(d)) for (const l of d.lines || []) if (l.src && l.src.id && !m.has(l.src.id)) m.set(l.src.id, d);
+  return m;
+}
+const xPayLabel = inv => !inv ? '' : (PAY[inv.method] || inv.method || '') + (inv.method === 'credit' && num(inv.paid) > 0 ? ' (دفعة ' + fmt(num(inv.paid)) + ')' : '');
+const XPOPT = ['طريقة الدفع', [['', 'كل طرق الدفع'], ...Object.entries(PAY), ['none', 'بدون فاتورة (تحويل/صرف/تالف)']]];
+R('x-daily-d', 'خروج البضاعة', 'الخروج اليومي (تفصيلي: الأصناف والدفع والاعتمادات)', F => {
+  const invOf = xInvOf(), cost = xCost(), det = [];
+  for (const r of exitFilter({ ...F, opt: '' })) {
+    const d = r.d || {}, inv = d.type === 'inv' ? d : d.type === 'dn' ? invOf.get(d.id) : null;
+    const payK = inv ? inv.method : 'none';
+    if (F.opt && F.opt !== payK) continue;
+    let price = r.price, sales = r.sales;
+    if (d.type === 'dn' && inv) { const ln = (inv.lines || []).find(l => l.src && l.src.id === d.id && l.itemId === r.m.itemId); if (ln) { price = num(ln.price); sales = r2(price * r.qty); } }
+    const aps = [d.approvedBy ? (d.type === 'iss' ? 'صرف: ' : d.type === 'adj' ? 'تسوية: ' : '') + d.approvedBy : '', (inv || d).discApprovedBy ? 'خصم: ' + (inv || d).discApprovedBy : ''].filter(Boolean).join(' · ');
+    const gs = gpsOf(d.id).filter(gpDone);
+    det.push({ date: r.date, time: r.time, docNo: r.docNo + (d.type === 'dn' && inv ? ' ← ' + inv.no : ''), k: EXIT_KINDS[r.kind], code: r.code, name: r.name, roll: r.roll, qty: r.qty, unit: r.unit, val: r.val, price, sales: sales === '' ? '' : sales,
+      pay: inv ? xPayLabel(inv) : d.type === 'dn' ? 'لم تُفوتر بعد' : '—', payK, party: r.party, seller: r.seller, ap: aps || '—',
+      prep: gs.map(g => g.prepBy).filter(Boolean).join('، '), out: gs.map(g => (g.outBy || '') + ' ' + gpT(g.outAt).slice(-8, -3) + (g.force ? ' (تجاوز: ' + g.force.by + ')' : '')).join('، '), door: r.door ? GP_DOOR[r.door] : '—' });
+  }
+  det.sort((a, b) => b.date.localeCompare(a.date) || b.time.localeCompare(a.time));
+  // مبيعات كل طريقة دفع (من الفواتير نفسها، مرة واحدة لكل فاتورة)
+  const payDay = {}, payAll = {}, seen = new Set();
+  for (const r of det) if (r.payK !== 'none' && r.sales !== '') { const k = r.date + '|' + r.payK; payDay[k] = (payDay[k] || 0) + num(r.sales); payAll[r.payK] = (payAll[r.payK] || 0) + num(r.sales); seen.add(r.date); }
+  const rows = []; let cur = null, buf = [];
+  const flush = () => {
+    if (!cur) return;
+    rows.push(...buf);
+    const pays = Object.keys(PAY).filter(k => payDay[cur + '|' + k]).map(k => PAY[k] + ' ' + fmt(r2(payDay[cur + '|' + k]))).join(' · ');
+    rows.push({ date: '', time: '', docNo: 'مجموع ' + cur, k: '', code: '', name: new Set(buf.map(x => x.docNo)).size + ' مستند · ' + buf.length + ' سطر', roll: '', qty: r3(sum(buf, 'qty')), unit: '', val: r2(sum(buf, 'val')), price: '', sales: r2(sum(buf, x => num(x.sales))), pay: pays || '—', party: '', seller: '', ap: '', prep: '', out: '', door: '' });
+  };
+  for (const r of det) { if (r.date !== cur) { flush(); cur = r.date; buf = []; } buf.push(r); }
+  flush();
+  const tSales = r2(sum(det, x => num(x.sales)));
+  return {
+    kpis: [{ t: 'الأيام', v: new Set(det.map(r => r.date)).size }, { t: 'سطور الخروج', v: det.length }, { t: 'المبيعات', v: money(tSales) },
+      ...Object.keys(PAY).filter(k => payAll[k]).map(k => ({ t: PAY[k], v: money(r2(payAll[k])) })), ...(cost ? [{ t: 'التكلفة', v: money(r2(sum(det, 'val'))) }] : [])],
+    cols: xcols(C('date', 'التاريخ'), C('time', 'الوقت'), C('docNo', 'المستند'), C('k', 'النوع'), C('code', 'الرقم'), C('name', 'الصنف'), C('roll', 'الرول'), C('qty', 'الكمية', 'num'), C('unit', 'الوحدة'), cost && C('val', 'التكلفة', 'money'), C('price', 'سعر البيع', 'money'), C('sales', 'المبيعات', 'money'), C('pay', 'طريقة الدفع'), C('party', 'الجهة'), C('seller', 'البائع'), C('ap', 'المعتمد'), C('prep', 'جهّز البضاعة'), C('out', 'اعتمد الخروج'), C('door', 'الباب')),
+    rows, total: { qty: r3(sum(det, 'qty')), val: r2(sum(det, 'val')), sales: tSales },
+    note: 'كل يوم أصنافه ثم سطر «مجموع اليوم» فيه المبيعات لكل طريقة دفع. سند التسليم يأخذ طريقة الدفع والسعر من فاتورته. «المعتمد» = اعتماد الصرف/التسوية/الخصم برقم مدير؛ «اعتمد الخروج» = من اعتمد إذن الخروج من الباب ووقته. الكمية تجمع المتر والقطعة معاً — للفصل استخدم «الخروج اليومي».'
+  };
+}, { f: ['opt', 'dept', 'prod', 'text'], opts: XPOPT, ft: 'بحث (صنف/رول/مستند/عميل)' });
 xGroupRep('x-monthly', 'الخروج الشهري', r => monthOf(r.date), null, 'الشهر', [], true);
 xGroupRep('x-yearly', 'الخروج السنوي', r => r.date.slice(0, 4), null, 'السنة', [], true);
 R('x-cost', 'خروج البضاعة', 'تكلفة البضاعة الخارجة حسب الحساب', F => {
