@@ -352,14 +352,14 @@ const XKOPT = ['نوع الخروج', [['', 'كل الأنواع'], ...Object.en
 const xCost = () => canCost();
 const xcols = (...cs) => cs.filter(Boolean);
 /** تجميع صفوف الخروج حسب مفتاح */
-function xGroup(rows, keyFn, labelFn) {
+function xGroup(rows, keyFn, labelFn, byKey) {
   const g = {};
   for (const r of rows) { const k = keyFn(r); const o = g[k] || (g[k] = { k, n: 0, docs: new Set(), qm: 0, qp: 0, val: 0, sales: 0 }); o.n++; o.docs.add(r.docNo); if (r.unit === 'قطعة') o.qp += r.qty; else o.qm += r.qty; o.val += r.val; o.sales += num(r.sales); }
   const tot = sum(Object.values(g), 'val');
-  return Object.values(g).map(o => ({ name: labelFn ? labelFn(o.k) : o.k, n: o.n, docs: o.docs.size, qm: r3(o.qm), qp: r3(o.qp), val: r2(o.val), sales: r2(o.sales), pct: tot ? r2(o.val / tot * 100) : 0 })).sort((a, b) => b.val - a.val || b.qm - a.qm);
+  return Object.values(g).map(o => ({ name: labelFn ? labelFn(o.k) : o.k, n: o.n, docs: o.docs.size, qm: r3(o.qm), qp: r3(o.qp), val: r2(o.val), sales: r2(o.sales), pct: tot ? r2(o.val / tot * 100) : 0, _k: o.k })).sort(byKey ? (a, b) => String(b._k).localeCompare(String(a._k)) : (a, b) => b.val - a.val || b.qm - a.qm);
 }
 const xGroupCols = t => xcols(C('name', t), C('n', 'الحركات', 'num'), C('docs', 'المستندات', 'num'), C('qm', 'الكمية (م)', 'num'), C('qp', 'الكمية (قطعة)', 'num'), xCost() && C('val', 'التكلفة', 'money'), C('sales', 'المبيعات', 'money'), xCost() && C('pct', 'من التكلفة %', 'pct'));
-const xGroupRep = (id, t, keyFn, labelFn, head, f = []) => R(id, 'خروج البضاعة', t, F => { const rows = xGroup(exitFilter(F), keyFn, labelFn); return { cols: xGroupCols(head), rows, total: totals(rows, ['n', 'qm', 'qp', 'val', 'sales']), note: 'من حركات الخروج المرحّلة (بدون الملغاة). الكمية مفصولة بالمتر والقطعة حتى ما تنخلط الوحدات.' }; }, { f: ['opt', ...f], opts: XKOPT });
+const xGroupRep = (id, t, keyFn, labelFn, head, f = [], byKey) => R(id, 'خروج البضاعة', t, F => { const rows = xGroup(exitFilter(F), keyFn, labelFn, byKey); return { cols: xGroupCols(head), rows, total: totals(rows, ['n', 'qm', 'qp', 'val', 'sales']), note: 'من حركات الخروج المرحّلة (بدون الملغاة). الكمية مفصولة بالمتر والقطعة حتى ما تنخلط الوحدات.' }; }, { f: ['opt', ...f], opts: XKOPT });
 
 R('x-reg', 'خروج البضاعة', 'سجل خروج البضاعة (تفصيلي)', F => {
   const rows = exitFilter(F);
@@ -389,9 +389,9 @@ xGroupRep('x-seller', 'الخروج حسب البائع', r => r.seller || '—'
 xGroupRep('x-by', 'الخروج حسب الموظف المنفّذ', r => r.by || '—', null, 'الموظف');
 xGroupRep('x-cust', 'الخروج حسب العميل / الجهة', r => r.party || '—', null, 'الجهة');
 xGroupRep('x-project', 'الخروج حسب المشروع', r => r.project || '—', k => (S.projects.find(p => p.id === k) || {}).name || 'بدون مشروع', 'المشروع', ['project']);
-xGroupRep('x-daily', 'الخروج اليومي', r => r.date, null, 'اليوم');
-xGroupRep('x-monthly', 'الخروج الشهري', r => monthOf(r.date), null, 'الشهر');
-xGroupRep('x-yearly', 'الخروج السنوي', r => r.date.slice(0, 4), null, 'السنة');
+xGroupRep('x-daily', 'الخروج اليومي', r => r.date, null, 'اليوم', [], true);
+xGroupRep('x-monthly', 'الخروج الشهري', r => monthOf(r.date), null, 'الشهر', [], true);
+xGroupRep('x-yearly', 'الخروج السنوي', r => r.date.slice(0, 4), null, 'السنة', [], true);
 R('x-cost', 'خروج البضاعة', 'تكلفة البضاعة الخارجة حسب الحساب', F => {
   const g = {};
   for (const r of exitFilter(F)) { const a = r.kind === 'sale' || r.kind === 'project' ? DL(r.dept, 'cogs') : r.kind === 'sample' ? L('sampleExp') : r.kind === 'internal' ? L('internalUse') : r.kind === 'damage' ? L('invDamage') : r.kind === 'lost' ? L('invLost') : r.kind === 'trf' ? L('transit') : r.kind === 'pret' ? L('ap') : L('invShort'); const k = a + '|' + r.kind; const o = g[k] || (g[k] = { acc: accLabel(a), k: EXIT_KINDS[r.kind], val: 0, n: 0 }); o.val += r.val; o.n++; }
