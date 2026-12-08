@@ -92,7 +92,9 @@ function emptyState() {
     settings: {
       company: 'شركة التضامن الأول للمفروشات والأثاث', branchLine: 'فرع الطائف – شارع الجيش',
       phones: ['0556866447', '0535333008', '0557273731'], email: 'tadhamon1st@gmail.com', social: '@tadhamon1st',
-      unified: '920009309', vatNo: '', crNo: '', address: 'الطائف – شارع الجيش',
+      unified: '920009309', vatNo: '301380493100003', crNo: '',
+      tagline: 'موكيت - سجاد - فينيل (مشمع) - قطع سجاد - إنجيلة صناعية', tagline2: 'قسم خاص للمشاريع وفرش المساجد والفنادق',
+      companyEn: 'TADHAMON 1ST FURNITURE COMPANY', taglineEn: 'CARPET - RUGS - VINYL (LINOLEUM) - RUG PIECES - ARTIFICIAL GRASS', tagline2En: 'SPECIAL DIVISION FOR PROJECTS, MOSQUES & HOTELS FURNISHING', address: 'الطائف – شارع الجيش',
       vat: 15, maxDiscount: 10, poApproval: 20000, minCut: 5, staleDays: 180, creditDays: 30, lastBackup: null
     },
     branches: [], users: [], accounts: [], journals: [], items: [], rolls: [], moves: [],

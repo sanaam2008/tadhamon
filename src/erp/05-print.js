@@ -8,14 +8,19 @@ const QUOTE_TERMS = [
   'العرض صالح 7 أيام.'
 ];
 /** الترويسة الموحدة: الاسم الرسمي ← الفرع ← الجوالات، والشعار بالجهة الثانية، ثم اسم المستند بالأخضر وخط أخضر */
-function paperHeader(title, sub, kind) {
+/** أسطر الترويسة: [عربي…] و[إنجليزي…] — الاسم، النشاط، قسم المشاريع، الرقم الضريبي */
+function headLines() {
   const s = S.settings;
-  const ids = [s.vatNo ? 'الرقم الضريبي: ' + s.vatNo : '', s.crNo ? 'السجل التجاري: ' + s.crNo : ''].filter(Boolean).join(' · ');
+  const ar = [s.company, s.tagline, s.tagline2, s.vatNo ? 'الرقم الضريبي: ' + s.vatNo : '', s.crNo ? 'السجل التجاري: ' + s.crNo : ''].filter(Boolean);
+  const en = [s.companyEn, s.taglineEn, s.tagline2En, s.vatNo ? 'VAT NO: ' + s.vatNo : '', s.crNo ? 'C.R. NO: ' + s.crNo : ''].filter(Boolean).map(x => String(x).toUpperCase());
+  return { ar, en };
+}
+function paperHeader(title, sub, kind) {
+  const s = S.settings, h = headLines();
   return `<header class="ph">
-    <div class="ph-co"><h1>${esc(s.company)}</h1><h2>${esc(s.branchLine)}</h2>
-      <p class="ph-ph">جوال: ${s.phones.map(p => `<span class="nw">${esc(p)}</span>`).join(" · ")}</p>
-      <p class="ph-ct">${esc(s.email)} · ${esc(s.social)}${ids ? ' · ' + esc(ids) : ''}</p></div>
+    <div class="ph-co"><h1>${esc(h.ar[0] || '')}</h1>${h.ar.slice(1).map((x, i) => `<p class="${/^(الرقم|السجل)/.test(x) ? 'ph-id' : i === 0 ? 'ph-tag' : 'ph-tag2'}">${esc(x)}</p>`).join('')}</div>
     <div class="ph-lw"><img class="ph-logo" src="${LOGO}" alt="شعار ${esc(s.company)}"></div>
+    <div class="ph-en" dir="ltr">${h.en.length ? `<h1>${esc(h.en[0])}</h1>${h.en.slice(1).map((x, i) => `<p class="${/^(VAT|C\.R\.)/.test(x) ? 'ph-id' : i === 0 ? 'ph-tag' : 'ph-tag2'}">${esc(x)}</p>`).join('')}` : ''}</div>
   </header><div class="ph-rule"><i></i><b></b></div>
   <div class="ph-title"><div>${kind ? `<small>${esc(kind)}</small>` : ''}<h3>${esc(title)}</h3></div>${sub ? `<span>${esc(sub)}</span>` : ''}</div>`;
 }
@@ -136,7 +141,7 @@ function tableToAoa(t) {
 function toExcel(p, name, title) {
   if (!window.XLSX) throw new Error('مكتبة Excel غير محمّلة (مجلد vendor)');
   const tables = $$('table', p).filter(t => !t.closest('.ph'));
-  const aoa = [[S.settings.company], [S.settings.branchLine], ['جوال: ' + S.settings.phones.join(' ، ') + ' · ' + S.settings.email], [title], ['أُعد بواسطة: ' + ((me() || {}).name || '') + ' — ' + today() + ' ' + nowTime()], []];
+  const aoa = [...headLines().ar.map(x => [x]), ...(headLines().en[0] ? [[headLines().en[0]]] : []), [title], ['أُعد بواسطة: ' + ((me() || {}).name || '') + ' — ' + today() + ' ' + nowTime()], []];
   $$('.meta > div', p).forEach(d => aoa.push([d.children[0].innerText, d.children[1].innerText]));
   if ($$('.meta > div', p).length) aoa.push([]);
   $$('.kpi', p).forEach(k => aoa.push([k.children[0].innerText, k.children[1].innerText]));
@@ -173,8 +178,9 @@ async function toWord(p, name, title) {
   const none = { style: D.BorderStyle.NONE, size: 0, color: 'FFFFFF' }, noB = { top: none, bottom: none, left: none, right: none, insideHorizontal: none, insideVertical: none };
   const thin = { style: D.BorderStyle.SINGLE, size: 4, color: 'D6DFD8' };
   const head = new D.Table({ width: { size: 100, type: D.WidthType.PERCENTAGE }, visuallyRightToLeft: true, borders: noB, rows: [new D.TableRow({ children: [
-    new D.TableCell({ width: { size: 80, type: D.WidthType.PERCENTAGE }, borders: noB, children: [P(R(s.company, { size: 30, bold: true, color: G })), P(R(s.branchLine, { size: 22, bold: true })), P(R('جوال: ' + s.phones.join(' · '), { size: 18 })), P(R(s.email + ' · ' + s.social + (s.vatNo ? ' · الرقم الضريبي: ' + s.vatNo : ''), { size: 16, color: '555555' }))] }),
-    new D.TableCell({ width: { size: 20, type: D.WidthType.PERCENTAGE }, borders: noB, children: [new D.Paragraph({ alignment: D.AlignmentType.LEFT, children: [new D.ImageRun({ data: logoBytes(), transformation: { width: 82, height: 82 } })] })] })] })] });
+    new D.TableCell({ width: { size: 40, type: D.WidthType.PERCENTAGE }, borders: noB, children: headLines().ar.map((x, i) => P(R(x, i ? { size: i === 1 ? 17 : 15, bold: i === 1, color: i > 2 ? '555555' : undefined } : { size: 26, bold: true, color: G }), { after: 20 })) }),
+    new D.TableCell({ width: { size: 20, type: D.WidthType.PERCENTAGE }, borders: noB, children: [new D.Paragraph({ alignment: D.AlignmentType.CENTER, children: [new D.ImageRun({ data: logoBytes(), transformation: { width: 82, height: 82 } })] })] }),
+    new D.TableCell({ width: { size: 40, type: D.WidthType.PERCENTAGE }, borders: noB, children: headLines().en.map((x, i) => new D.Paragraph({ alignment: D.AlignmentType.LEFT, spacing: { after: 20 }, children: [R(x, i ? { size: i === 1 ? 14 : 13, bold: i === 1, color: i > 2 ? '555555' : undefined } : { size: 22, bold: true, color: G })] })) })] })] });
   const kids = [head, P(R(''), { border: { bottom: { style: D.BorderStyle.SINGLE, size: 18, color: G, space: 1 } }, after: 160 })];
   if (m.kind) kids.push(P(R(m.kind, { size: 16, color: '9A7A2C' }), { after: 0 }));
   kids.push(P([R(m.title || title, { size: 34, bold: true, color: G }), ...(m.sub ? [R('    ' + m.sub, { size: 18, color: '555555' })] : [])], { after: 160 }));
@@ -204,7 +210,7 @@ async function toExcelPro(p, name, title) {
   const G = 'FF07740B', thin = { style: 'thin', color: { argb: 'FFD6DFD8' } }, box = { top: thin, bottom: thin, left: thin, right: thin };
   const line = (vals, st = {}) => { const r = ws.addRow(vals); r.eachCell({ includeEmpty: true }, c => { c.font = { name: 'Arial', size: st.size || 10, bold: st.bold, color: st.color ? { argb: st.color } : undefined }; c.alignment = { horizontal: 'right', vertical: 'middle', readingOrder: 'rtl', wrapText: !!st.wrap }; }); return r; };
   const merged = (text, st) => { const r = line([text], st); ws.mergeCells(r.number, 1, r.number, nc - 1); r.height = st.h || 18; return r; };
-  merged(s.company, { size: 16, bold: true, color: G, h: 24 }); merged(s.branchLine, { size: 12, bold: true }); merged('جوال: ' + s.phones.join(' · ') + ' · ' + s.email, { size: 9, color: 'FF555555' });
+  { const h = headLines(); h.ar.forEach((x, i) => merged(x, i ? { size: i === 1 ? 11 : 10, bold: i === 1, color: i > 2 ? 'FF555555' : undefined } : { size: 16, bold: true, color: G, h: 24 })); if (h.en[0]) merged(h.en[0], { size: 11, bold: true, color: G }); }
   const img = wb.addImage({ base64: LOGO, extension: 'png' }); ws.addImage(img, { tl: { col: nc - 1 + .15, row: .1 }, ext: { width: 64, height: 64 } });
   const tr = merged((m.kind ? m.kind + ' — ' : '') + (m.title || title), { size: 14, bold: true, color: G, h: 22 });
   tr.getCell(1).border = { bottom: { style: 'medium', color: { argb: G } } };
