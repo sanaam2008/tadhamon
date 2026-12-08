@@ -280,15 +280,19 @@ function rebuildSyncedFromCache(cache) {
 /* ---------- إعدادات السحابة ---------- */
 function cloudTab(B) {
   if (!Cloud.on) {
+    const bc = (typeof CLOUD_BUILD !== 'undefined' && CLOUD_BUILD && CLOUD_BUILD.url && CLOUD_BUILD.key) ? CLOUD_BUILD : null;
     B.innerHTML = `<h3>الربط بالسحابة (Supabase)</h3>
       <p>الربط يخلّي كل الفروع والأجهزة على نفس البيانات لحظياً، مع منع بيع نفس الرول مرتين ومنع تكرار الترقيم، والعمل بدون نت ثم الرفع تلقائياً.</p>
+      ${bc ? `<div class="card" style="border:2px solid var(--g);text-align:center;margin:10px 0"><p><b>هذا الجهاز يعمل محلياً.</b> اضغط الزر عشان يرتبط بسحابة الشركة، ثم ادخل باسم الدخول وكلمة المرور.</p><button class="btn primary" id="cl-build">☁ ربط بسحابة الشركة</button></div>
+      <details><summary class="small muted">ربط بمشروع آخر (للمتخصصين فقط)</summary>` : ''}
       <ol class="small"><li>افتح مشروعك في Supabase ← <b>SQL Editor</b> ← الصق ملف الإعداد (زر التنزيل تحت) واضغط Run.</li>
       <li>من <b>Project Settings ← API</b> انسخ <b>Project URL</b> و<b>anon public key</b> والصقهم هنا.</li>
       <li>اضغط «ربط» — يطلب منك إنشاء حساب المالك، ثم يعرض رفع بيانات هذا الجهاز للسحابة.</li></ol>
       <button class="btn" id="cl-sql">⬇ تنزيل ملف إعداد قاعدة البيانات (SQL)</button>
       <div class="form-grid" style="margin-top:12px">${fld('Project URL', '<input id="cl-url" dir="ltr" placeholder="https://xxxx.supabase.co">')}${fld('anon public key', '<input id="cl-key" dir="ltr" placeholder="eyJhbGci...">')}</div>
       <button class="btn primary" id="cl-go">ربط</button>
-      <p class="muted small">مفتاح anon عام بطبيعته؛ الحماية من صلاحيات الصفوف (RLS) في قاعدة البيانات. لا تضع أبداً المفتاح السري (service_role أو sb_secret_…) هنا.</p>`;
+      <p class="muted small">مفتاح anon عام بطبيعته؛ الحماية من صلاحيات الصفوف (RLS) في قاعدة البيانات. لا تضع أبداً المفتاح السري (service_role أو sb_secret_…) هنا.</p>${bc ? '</details>' : ''}`;
+    if (bc) $('#cl-build').onclick = async () => { await Store.save(S); localStorage.removeItem('t-cloud'); localStorage.removeItem('t-cloud-off'); location.hash = '#/home'; location.reload(); };
     $('#cl-sql').onclick = () => downloadFile('tadhamon-supabase-setup.sql', CLOUD_SQL, 'text/plain');
     $('#cl-go').onclick = async () => {
       const url = $('#cl-url').value.trim().replace(/\/+$/, ''), key = $('#cl-key').value.trim();
