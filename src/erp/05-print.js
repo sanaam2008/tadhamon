@@ -25,9 +25,11 @@ function paperFooter(sigs = [], opts = {}) {
   return `${sigHtml}<footer class="pf"><span>أُعد بواسطة: <b>${esc(opts.by || (u ? u.name : ''))}</b> — ${esc(today())} ${esc(nowTime())}</span><span>${esc(S.settings.company)} · ${esc(S.settings.branchLine)}</span></footer>`;
 }
 const metaGrid = pairs => `<div class="meta">${pairs.filter(p => p && p[1] !== undefined && p[1] !== '').map(([k, v]) => `<div><span>${esc(k)}</span><b>${esc(v)}</b></div>`).join('')}</div>`;
-function paper(title, body, { sub, sigs, by, kind } = {}) {
-  return `<div class="paper" data-title="${esc(title)}"><img class="wm" src="${LOGO}" alt="">${paperHeader(title, sub, kind)}<div class="pb">${body}</div>${paperFooter(sigs || [], { by })}</div>`;
+function paper(title, body, { sub, sigs, by, kind, psigs } = {}) {
+  const ps = (psigs || []).length ? `<div class="sigs psig-src">${psigs.map(r => `<div class="sig"><div class="sig-blank"></div><b>${esc(r)}</b><span></span></div>`).join('')}</div><div class="psig-print">${psigs.map(r => `<div><i></i><b>${esc(r)}</b></div>`).join('')}</div>` : '';
+  return `<div class="paper" data-title="${esc(title)}"${ps ? ` data-psigs="${esc(JSON.stringify(psigs))}"` : ''}><img class="wm" src="${LOGO}" alt="">${paperHeader(title, sub, kind)}<div class="pb">${body}</div>${paperFooter(sigs || [], { by })}${ps}</div>`;
 }
+const paperPsigs = p => { try { return JSON.parse(p.dataset.psigs || '[]'); } catch (e) { return []; } };
 
 /* ---------- عارض المخرجات ---------- */
 function showOutput(title, paperHtml, { fileName, phone, waText } = {}) {
@@ -54,9 +56,11 @@ function showOutput(title, paperHtml, { fileName, phone, waText } = {}) {
   });
   return ov;
 }
+/** قاعدة @page للطباعة: الاتجاه، والتوقيعات أسفل كل صفحة (psigs) في هامش الصفحة */
+function printPageCss(p) { const psg = paperPsigs(p); return `@page{size:A4 ${p.classList.contains('landscape') ? 'landscape' : 'portrait'};margin:10mm${psg.length ? ` 10mm 24mm;@bottom-center{content:${JSON.stringify(psg.map(r => r + ': ......................').join('          '))};font:bold 11px 'IBM Plex Sans Arabic',Tahoma,sans-serif;color:#333;direction:rtl;vertical-align:middle}` : ''}}`; }
 function printPaper(p) {
   const holder = document.createElement('div'); holder.id = 'print-root'; holder.appendChild(p.cloneNode(true));
-  const st = document.createElement('style'); st.textContent = `@page{size:A4 ${p.classList.contains('landscape') ? 'landscape' : 'portrait'};margin:10mm}`; holder.appendChild(st);
+  const st = document.createElement('style'); st.textContent = printPageCss(p); holder.appendChild(st);
   document.body.appendChild(holder); document.body.classList.add('printing');
   setTimeout(() => { window.print(); setTimeout(() => { holder.remove(); document.body.classList.remove('printing'); }, 300); }, 50);
 }
@@ -76,7 +80,8 @@ async function toPdf(p) {
     const runCv = await html2canvas(run, { scale: SC, backgroundColor: '#ffffff', logging: false, windowWidth: W });
     const pdf = new jspdf.jsPDF({ unit: 'mm', format: 'a4', orientation: land ? 'landscape' : 'portrait', compress: true });
     const pw = land ? 297 : 210, ph = land ? 210 : 297, k = canvas.width / pw;
-    const footPx = Math.round(12 * k), runPx = runCv.height, botPad = Math.round(6 * k);
+    const psg = paperPsigs(p), sigPx = psg.length ? Math.round(18 * k) : 0;
+    const footPx = Math.round(12 * k) + sigPx, runPx = runCv.height, botPad = Math.round(6 * k);
     const top0 = clone.getBoundingClientRect().top;
     const pos = el => { const r = el.getBoundingClientRect(); return { t: (r.top - top0) * SC, b: (r.bottom - top0) * SC }; };
     const cuts = $$('tr, .sigs, .meta, .terms, .kpis, .totals, .field-row, .rnote, h4, p', clone).map(el => pos(el).b);
@@ -98,7 +103,12 @@ async function toPdf(p) {
       let dy = 0;
       if (i) { x.drawImage(runCv, 0, 0); dy = runPx; if (pg.tb) { x.drawImage(canvas, 0, pg.tb.head.t, canvas.width, pg.headH, 0, dy, canvas.width, pg.headH); dy += pg.headH; } }
       x.drawImage(canvas, 0, pg.y, canvas.width, pg.end - pg.y, 0, dy, canvas.width, pg.end - pg.y);
-      const fy = cv.height - footPx; x.fillStyle = '#07740b'; x.fillRect(38 * SC, fy, canvas.width - 76 * SC, 2 * SC);
+      if (sigPx) {
+        const sy = cv.height - footPx, w = (canvas.width - 76 * SC) / psg.length;
+        x.font = `bold ${11 * SC}px 'IBM Plex Sans Arabic', Tahoma, sans-serif`; x.textAlign = 'center'; x.textBaseline = 'middle'; x.direction = 'rtl';
+        psg.forEach((r, j) => { const cx = canvas.width - 38 * SC - w * j - w / 2; x.fillStyle = '#777'; x.fillRect(cx - w * 0.32, sy + 10 * SC, w * 0.64, 1 * SC); x.fillStyle = '#333'; x.fillText(r + ': ...............', cx, sy + 22 * SC); });
+      }
+      const fy = cv.height - Math.round(12 * k); x.fillStyle = '#07740b'; x.fillRect(38 * SC, fy, canvas.width - 76 * SC, 2 * SC);
       x.fillStyle = '#b8963e'; x.fillRect(38 * SC, fy + 3 * SC, canvas.width - 76 * SC, 1 * SC);
       x.font = `${11 * SC}px 'IBM Plex Sans Arabic', Tahoma, sans-serif`; x.fillStyle = '#555'; x.textBaseline = 'middle'; x.direction = 'rtl';
       x.textAlign = 'right'; x.fillText(S.settings.company + ' · ' + S.settings.branchLine + ' · ' + S.settings.phones[0], canvas.width - 38 * SC, fy + 14 * SC);

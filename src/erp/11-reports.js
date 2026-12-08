@@ -3,7 +3,7 @@
    ===================================================================== */
 const REPORTS = [];
 const RCATS = ['المبيعات', 'المشتريات', 'المخزون', 'الجرد والرقابة', 'نقطة البيع', 'المحاسبة', 'الموارد البشرية', 'المشاريع والتركيب', 'العملاء المحتملون', 'التسعير والعروض', 'النماذج', 'لوحة المدير العام'];
-function R(id, cat, t, run, o = {}) { REPORTS.push({ id, cat, t, run, cost: !!o.cost, f: o.f || [], asOf: !!o.asOf, fn: o.fn, nd: o.nd, ft: o.ft, opts: o.opts }); }
+function R(id, cat, t, run, o = {}) { REPORTS.push({ id, cat, t, run, cost: !!o.cost, f: o.f || [], asOf: !!o.asOf, fn: o.fn, nd: o.nd, ft: o.ft, opts: o.opts, psigs: o.psigs }); }
 const inP = (d, F) => (!F.from || d >= F.from) && (!F.to || d <= F.to);
 const inB = (b, F) => !F.b || b === F.b;
 const C = (k, t, f, v) => ({ k, t, f, v });
@@ -344,7 +344,7 @@ route('reports', () => {
     F.item ? ['الصنف', (item(F.item) || {}).name] : null, F.account ? ['الحساب', accLabel(F.account)] : null, F.customer ? ['العميل', (cust(F.customer) || {}).name] : null, F.supplier ? ['المورد', (supp(F.supplier) || {}).name] : null,
     ['عدد السجلات', out.rows.length], ['تاريخ الإصدار', today() + ' ' + nowTime()]]);
   const body = meta + (out.kpis ? kpis(out.kpis) : '') + table(out.cols, out.rows, { total: out.total }) + (out.note ? `<p class="rnote"><b>طريقة الحساب:</b> ${esc(out.note)}</p>` : '');
-  const pHtml = paper(rep.t, body, { kind: 'تقرير ' + rep.cat + ' · ' + rep.code, sub: period });
+  const pHtml = paper(rep.t, body, { kind: 'تقرير ' + rep.cat + ' · ' + rep.code, sub: period, psigs: rep.psigs });
   const idx = reps.indexOf(rep), prev = reps[idx - 1], next = reps[idx + 1];
   view().innerHTML = `<div class="reports">
     <div class="card rsel"><div class="toolbar"><a class="btn" href="#/reports">☰ فهرس التقارير</a>${prev ? `<a class="btn sm" href="#/reports?r=${prev.id}" title="${esc(prev.t)}">→ السابق</a>` : ''}${next ? `<a class="btn sm" href="#/reports?r=${next.id}" title="${esc(next.t)}">التالي ←</a>` : ''}</div>

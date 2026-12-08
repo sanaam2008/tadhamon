@@ -379,3 +379,6 @@ tr.gp-ok td{background:color-mix(in srgb,var(--ok,#16a34a) 10%,transparent)}
 .ex-bar{display:flex;gap:2px;margin:8px 0;border-radius:6px;overflow:hidden;font-size:11px}
 .ex-bar span{background:var(--brand,#1e3a5f);color:#fff;padding:4px 6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
 .ex-bar span:nth-child(2n){opacity:.75}.ex-bar span:nth-child(3n){opacity:.55}
+
+/* توقيعات أسفل كل صفحة في الطباعة */
+.psig-src,.psig-print{display:none}

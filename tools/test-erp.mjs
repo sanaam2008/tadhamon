@@ -1009,6 +1009,19 @@ const xc = await page.evaluate(async () => {
   location.hash = '#/exits?t=reg&xc=1'; await new Promise(r => setTimeout(r, 300)); const sOn = [...document.querySelectorAll('#view th')].some(th => th.textContent === 'التكلفة');
   return { box, off, on, url, prOn, prOff, sOff, sOn };
 });
+const psg = await page.evaluate(async () => {
+  location.hash = '#/reports?r=x-reg&from=2026-01-01'; await new Promise(r => setTimeout(r, 500));
+  const pp = document.querySelector('.report-paper .paper'), sig = paperPsigs(pp);
+  const blob = await toPdf(pp), txt = await blob.text(), pages = (txt.match(/\/Type\s*\/Page[^s]/g) || []).length;
+  const durl = await new Promise(r => { const fr = new FileReader(); fr.onload = () => r(fr.result); fr.readAsDataURL(blob); });
+  const daily = REPORTS.find(r => r.id === 'x-daily-d').run({ from: today(), to: today() });
+  const holder = document.createElement('div'); holder.id = 'print-root'; holder.appendChild(pp.cloneNode(true)); const st = document.createElement('style'); st.textContent = printPageCss(pp.closest('.paper') || pp); holder.appendChild(st); document.body.appendChild(holder); document.body.classList.add('printing');
+  return { durl, sig: sig.join('|'), pages, noDoor: !daily.cols.some(c => c.k === 'door'), word: [...pp.querySelectorAll('.sigs .sig b')].map(b => b.textContent).join('|') };
+});
+fs.writeFileSync(path.join(OUT, 'erp-exit-topdf.pdf'), Buffer.from(psg.durl.split(',')[1], 'base64')); delete psg.durl;
+await page.emulateMedia({ media: 'print' }); await page.pdf({ path: path.join(OUT, 'erp-exit-print.pdf'), format: 'A4', landscape: true, preferCSSPageSize: true }); await page.emulateMedia({ media: 'screen' });
+await page.evaluate(() => { document.getElementById('print-root').remove(); document.body.classList.remove('printing'); });
+ok('تقارير الخروج: توقيع مسؤول الفرع والمحاسب أسفل كل صفحة (PDF وطباعة وWord) وبدون عمود الباب في اليومي التفصيلي', psg.sig === 'مسؤول الفرع|المحاسب' && psg.pages >= 1 && psg.noDoor && psg.word === 'مسؤول الفرع|المحاسب', JSON.stringify(psg));
 ok('التكلفة في تقارير الخروج اختيارية: مخفية افتراضياً وفي الطباعة، وتظهر بخيار «إظهار التكلفة»', xc.box && !xc.off && xc.on && xc.url && xc.prOn && !xc.prOff && !xc.sOff && xc.sOn, JSON.stringify(xc));
 await page.evaluate(() => { location.hash = '#/reports?r=x-daily-d'; }); await page.waitForTimeout(500); await page.screenshot({ path: path.join(OUT, 'erp-exit-daily.png') });
 const tv = await page.evaluate(async () => { const d = S.docs.find(x => x.type === 'trf' && ['sent', 'posted'].includes(x.status)); if (!d) return { none: true }; location.hash = '#/doc/trf/' + d.id; await new Promise(r => setTimeout(r, 300)); const c = [...document.querySelectorAll('.card h3')].find(h => h.textContent.includes('تكلفة التحويل')); return { ok: !!c, rows: c ? c.closest('.card').querySelectorAll('tbody tr').length : 0 }; });

@@ -446,7 +446,7 @@ R('x-daily-d', 'خروج البضاعة', 'الخروج اليومي (تفصيل
   return {
     kpis: [{ t: 'الأيام', v: new Set(det.map(r => r.date)).size }, { t: 'سطور الخروج', v: det.length }, { t: 'المبيعات', v: money(tSales) },
       ...Object.keys(PAY).filter(k => payAll[k]).map(k => ({ t: PAY[k], v: money(r2(payAll[k])) })), ...(cost ? [{ t: 'التكلفة', v: money(r2(sum(det, 'val'))) }] : [])],
-    cols: xcols(C('date', 'التاريخ'), C('time', 'الوقت'), C('docNo', 'المستند'), C('k', 'النوع'), C('code', 'الرقم'), C('name', 'الصنف'), C('roll', 'الرول'), C('qty', 'الكمية', 'num'), C('unit', 'الوحدة'), cost && C('val', 'التكلفة', 'money'), C('price', 'سعر البيع', 'money'), C('sales', 'المبيعات', 'money'), C('pay', 'طريقة الدفع'), C('party', 'الجهة'), C('seller', 'البائع'), C('ap', 'المعتمد'), C('prep', 'جهّز البضاعة'), C('out', 'اعتمد الخروج'), C('door', 'الباب')),
+    cols: xcols(C('date', 'التاريخ'), C('time', 'الوقت'), C('docNo', 'المستند'), C('k', 'النوع'), C('code', 'الرقم'), C('name', 'الصنف'), C('roll', 'الرول'), C('qty', 'الكمية', 'num'), C('unit', 'الوحدة'), cost && C('val', 'التكلفة', 'money'), C('price', 'سعر البيع', 'money'), C('sales', 'المبيعات', 'money'), C('pay', 'طريقة الدفع'), C('party', 'الجهة'), C('seller', 'البائع'), C('ap', 'المعتمد'), C('prep', 'جهّز البضاعة'), C('out', 'اعتمد الخروج')),
     rows, total: { qty: r3(sum(det, 'qty')), val: r2(sum(det, 'val')), sales: tSales },
     note: 'كل يوم أصنافه ثم سطر «مجموع اليوم» فيه المبيعات لكل طريقة دفع. سند التسليم يأخذ طريقة الدفع والسعر من فاتورته. «المعتمد» = اعتماد الصرف/التسوية/الخصم برقم مدير؛ «اعتمد الخروج» = من اعتمد إذن الخروج من الباب ووقته. الكمية تجمع المتر والقطعة معاً — للفصل استخدم «الخروج اليومي».'
   };
@@ -504,3 +504,5 @@ REPORTS.filter(r => r.cat === 'خروج البضاعة' && !r.cost).forEach(r =>
 
 // بدون فقرة «طريقة الحساب» في تقارير الخروج (طلب المالك)
 REPORTS.filter(r => r.cat === 'خروج البضاعة').forEach(r => { const run = r.run; r.run = F => { const o = run(F); if (o) delete o.note; return o; }; });
+// توقيع مسؤول الفرع والمحاسب أسفل كل صفحة في طباعة تقارير الخروج
+REPORTS.filter(r => r.cat === 'خروج البضاعة').forEach(r => { r.psigs = ['مسؤول الفرع', 'المحاسب']; });
