@@ -3,6 +3,15 @@
    ===================================================================== */
 const REPORTS = [];
 const RCATS = ['المبيعات', 'المشتريات', 'المخزون', 'الجرد والرقابة', 'نقطة البيع', 'المحاسبة', 'الموارد البشرية', 'المشاريع والتركيب', 'العملاء المحتملون', 'التسعير والعروض', 'النماذج', 'لوحة المدير العام'];
+/** ترتيب صفوف التقرير زمنياً (تصاعدي): التاريخ ← الوقت ← رقم المستند. يتخطى تقارير الترتيب (أكبر/أعلى…) والتقارير المجمّعة */
+function chronoSort(out, rep) {
+  if (!out || !out.cols || !out.rows || out.rows.length < 2 || rep.rank || /أكبر|أعلى|أكثر|أقل|أفضل|ترتيب|الأقدم|أعمار/.test(rep.t)) return;
+  const cs = out.cols.filter(Boolean), dc = cs.find(c => c.k === 'date' || c.t === 'التاريخ');
+  if (!dc || !out.rows.every(r => /^\d{4}-\d\d-\d\d/.test(String(r[dc.k] || '')))) return;
+  const tc = cs.find(c => c.k === 'time' || c.t === 'الوقت'), nc = cs.find(c => /^(no|docNo|ref|refNo)$/.test(c.k));
+  const key = r => String(r[dc.k]) + ' ' + (tc ? String(r[tc.k] || '') : '');
+  out.rows = out.rows.map((r, i) => [r, i]).sort((a, b) => key(a[0]).localeCompare(key(b[0])) || (nc ? String(a[0][nc.k] || '').localeCompare(String(b[0][nc.k] || ''), 'en', { numeric: true }) : 0) || a[1] - b[1]).map(x => x[0]);
+}
 function R(id, cat, t, run, o = {}) { REPORTS.push({ id, cat, t, run, cost: !!o.cost, f: o.f || [], asOf: !!o.asOf, fn: o.fn, nd: o.nd, ft: o.ft, opts: o.opts, psigs: o.psigs }); }
 const inP = (d, F) => (!F.from || d >= F.from) && (!F.to || d <= F.to);
 const inB = (b, F) => !F.b || b === F.b;
@@ -339,6 +348,7 @@ route('reports', () => {
   let out;
   try { out = rep.run(F); } catch (e) { console.error(e); out = { cols: [C('e', 'خطأ')], rows: [{ e: e.message }], note: '' }; }
   try { addSizeCol(out); } catch (e) { console.error(e); }
+  try { chronoSort(out, rep); } catch (e) { console.error(e); }
   const period = rep.f.includes('month') ? monthName(F.month) : rep.f.includes('year') ? 'سنة ' + F.year : rep.asOf && !F.from ? 'حتى ' + F.to : (F.from || 'البداية') + ' ← ' + F.to;
   const meta = metaGrid([['رمز التقرير', rep.code], ['القسم', rep.cat], ['الفترة', period], ['الفرع', F.b ? branchName(F.b) : 'كل الفروع'],
     F.item ? ['الصنف', (item(F.item) || {}).name] : null, F.account ? ['الحساب', accLabel(F.account)] : null, F.customer ? ['العميل', (cust(F.customer) || {}).name] : null, F.supplier ? ['المورد', (supp(F.supplier) || {}).name] : null,
@@ -352,6 +362,7 @@ route('reports', () => {
       <form class="form-grid filters" id="r-f">${fld('من', `<input type="date" name="from" value="${F.from}">`)}${fld('إلى', `<input type="date" name="to" value="${F.to}">`)}${fld('الفرع', `<select name="b">${branchOptions(F.b, true)}</select>`)}${extra}</form>
       <div class="toolbar"><button class="btn primary" id="r-go">عرض</button><button class="btn" id="r-out">🖨 طباعة / PDF / Excel / واتساب</button><input type="search" id="r-find" placeholder="بحث داخل التقرير"></div></div>
     <div class="doc-preview report-paper">${pHtml}</div></div>`;
+  try { fitPaper($('.report-paper .paper')); } catch (e) { console.warn(e); }
   const apply = () => { const p = new URLSearchParams(readForm($('#r-f'))); p.set('r', $('#r-sel').value); for (const [k, v] of [...p]) if (!v || v === 'false') p.delete(k); if (!$('#r-f [name=from]').value) p.set('from', ''); go('#/reports?' + p); };
   $('#r-sel').onchange = () => go('#/reports?r=' + $('#r-sel').value);
   if ($('#r-itq')) { itemSuggest($('#r-itq'), { onPick: it => { $('#r-itq').value = it.code + ' ' + it.name; $('#r-f [name=item]').value = it.id; } }); $('#r-itq').addEventListener('input', () => { if (!$('#r-itq').value.trim()) $('#r-f [name=item]').value = ''; }); }

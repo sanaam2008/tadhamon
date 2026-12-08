@@ -32,7 +32,7 @@ function paperFooter(sigs = [], opts = {}) {
 const metaGrid = pairs => `<div class="meta">${pairs.filter(p => p && p[1] !== undefined && p[1] !== '').map(([k, v]) => `<div><span>${esc(k)}</span><b>${esc(v)}</b></div>`).join('')}</div>`;
 function paper(title, body, { sub, sigs, by, kind, psigs } = {}) {
   const ps = (psigs || []).length ? `<div class="sigs psig-src">${psigs.map(r => `<div class="sig"><div class="sig-blank"></div><b>${esc(r)}</b><span></span></div>`).join('')}</div><div class="psig-print">${psigs.map(r => `<div><i></i><b>${esc(r)}</b></div>`).join('')}</div>` : '';
-  return `<div class="paper" data-title="${esc(title)}"${ps ? ` data-psigs="${esc(JSON.stringify(psigs))}"` : ''}><img class="wm" src="${LOGO}" alt="">${paperHeader(title, sub, kind)}<div class="pb">${body}</div>${paperFooter(sigs || [], { by })}${ps}</div>`;
+  return `<div class="paper${/^تقرير/.test(kind || '') ? ' rep' : ''}" data-title="${esc(title)}"${ps ? ` data-psigs="${esc(JSON.stringify(psigs))}"` : ''}><img class="wm" src="${LOGO}" alt="">${paperHeader(title, sub, kind)}<div class="pb">${body}</div>${paperFooter(sigs || [], { by })}${ps}</div>`;
 }
 const paperPsigs = p => { try { return JSON.parse(p.dataset.psigs || '[]'); } catch (e) { return []; } };
 
@@ -45,8 +45,9 @@ function showOutput(title, paperHtml, { fileName, phone, waText } = {}) {
       <button class="btn sm" data-a="close">إغلاق</button></div></div><div class="viewer-body">${paperHtml}</div>`;
   document.body.appendChild(ov); document.body.classList.add('has-viewer');
   const p = $('.paper', ov), name = (fileName || title).replace(/[\\/:*?"<>|]/g, '-');
-  const ori = $('.ori', ov); ori.onchange = () => p.classList.toggle('landscape', ori.value === 'l');
+  const ori = $('.ori', ov); ori.onchange = () => { p.classList.toggle('landscape', ori.value === 'l'); fitPaper(p, false); };
   if (p.querySelector('table') && Math.max(0, ...$$('table', p).map(t => (t.rows[0] || { cells: [] }).cells.length)) >= 9) { ori.value = 'l'; p.classList.add('landscape'); }
+  try { if (fitPaper(p).land) ori.value = 'l'; } catch (e) { console.warn(e); }
   $$('button[data-a]', ov).forEach(b => b.onclick = async () => {
     const a = b.dataset.a;
     try {
@@ -63,6 +64,28 @@ function showOutput(title, paperHtml, { fileName, phone, waText } = {}) {
 }
 /** قاعدة @page للطباعة: الاتجاه، والتوقيعات أسفل كل صفحة (psigs) في هامش الصفحة */
 function printPageCss(p) { const psg = paperPsigs(p); return `@page{size:A4 ${p.classList.contains('landscape') ? 'landscape' : 'portrait'};margin:10mm${psg.length ? ` 10mm 24mm;@bottom-center{content:${JSON.stringify(psg.map(r => r + ': ......................').join('          '))};font:bold 11px 'IBM Plex Sans Arabic',Tahoma,sans-serif;color:#333;direction:rtl;vertical-align:middle}` : ''}}`; }
+/** يقيس الجداول على ورقة A4 خارج الشاشة: يصغّر خط الجدول حتى يدخل بالعرض، وإن ما دخل بالعمودي يحوّلها أفقي */
+function fitPaper(p, allowLand = true) {
+  if (!p || !p.querySelector('.tbl')) return {};
+  const box = document.createElement('div'); box.className = 'pdf-box'; document.body.appendChild(box);
+  try {
+    const tryW = land => {
+      const c = p.cloneNode(true); c.classList.remove('fit'); c.style.removeProperty('--tfs'); c.classList.toggle('landscape', land); c.classList.add('pdf-render');
+      box.innerHTML = ''; box.style.width = (land ? 1123 : 794) + 'px'; box.appendChild(c);
+      for (const fs of [12, 11, 10, 9, 8]) {
+        if (fs < 12) { c.classList.add('fit'); c.style.setProperty('--tfs', fs + 'px'); }
+        if ($$('.tbl', c).every(t => t.scrollWidth <= t.parentElement.clientWidth + 1)) return fs;
+      }
+      return 0;
+    };
+    let land = p.classList.contains('landscape'), fs = tryW(land);
+    if (!fs && !land && allowLand) { land = true; fs = tryW(true); }
+    fs = fs || 8;
+    p.classList.toggle('landscape', land); p.classList.toggle('fit', fs < 12);
+    if (fs < 12) p.style.setProperty('--tfs', fs + 'px'); else p.style.removeProperty('--tfs');
+    return { land, fs };
+  } finally { box.remove(); }
+}
 function printPaper(p) {
   const holder = document.createElement('div'); holder.id = 'print-root'; holder.appendChild(p.cloneNode(true));
   const st = document.createElement('style'); st.textContent = printPageCss(p); holder.appendChild(st);
@@ -73,6 +96,7 @@ function printPaper(p) {
 async function toPdf(p) {
   if (!window.html2canvas || !window.jspdf) throw new Error('مكتبات PDF غير محمّلة (مجلد vendor)');
   await document.fonts.ready;
+  if (!p.classList.contains('fit')) try { fitPaper(p); } catch (e) { console.warn(e); }
   const land = p.classList.contains('landscape'), SC = 3, W = land ? 1123 : 794;
   const box = document.createElement('div'); box.className = 'pdf-box'; document.body.appendChild(box);
   const clone = p.cloneNode(true); clone.classList.add('pdf-render'); box.appendChild(clone);

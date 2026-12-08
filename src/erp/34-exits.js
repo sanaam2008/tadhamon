@@ -262,7 +262,7 @@ function exitRows() {
       b: m.branch, party: gpParty(d), seller: d && d.seller ? userName(d.seller) : '', by: (d && d.by) || '', ap: (d && d.approvedBy) || '',
       st: d && d.status === 'cancelled' ? 'ملغي' : 'مرحّل', door: d ? gpDoor(d) : null, project: (d && d.projectId) || m.projectId || '' });
   }
-  rows.sort((a, b) => (b.at || '').localeCompare(a.at || ''));
+  rows.sort((a, b) => (b.date + (b.at || '')).localeCompare(a.date + (a.at || '')) || String(b.docNo).localeCompare(String(a.docNo), 'en', { numeric: true }));
   _exitCache = { key, rows }; return rows;
 }
 const exitFilter = (F, o = {}) => exitRows().filter(r => inP(r.date, F) && inB(r.b, F) && (o.withCancelled || r.st !== 'ملغي')
@@ -363,7 +363,7 @@ const xGroupCols = t => xcols(C('name', t), C('n', 'الحركات', 'num'), C('
 const xGroupRep = (id, t, keyFn, labelFn, head, f = [], byKey) => R(id, 'خروج البضاعة', t, F => { const rows = xGroup(exitFilter(F), keyFn, labelFn, byKey); return { cols: xGroupCols(head), rows, total: totals(rows, ['n', 'qm', 'qp', 'val', 'sales']), note: 'من حركات الخروج المرحّلة (بدون الملغاة). الكمية مفصولة بالمتر والقطعة حتى ما تنخلط الوحدات.' }; }, { f: ['opt', ...f], opts: XKOPT });
 
 R('x-reg', 'خروج البضاعة', 'سجل خروج البضاعة (تفصيلي)', F => {
-  const invOf = xInvOf(), cost = xCost(), base = exitFilter(F);
+  const invOf = xInvOf(), cost = xCost(), base = exitFilter(F).slice().reverse();
   // أسطر المستند الواحد متتالية، وبعد المستند اللي فيه أكثر من سطر: مجموعه
   const order = new Map(); base.forEach(r => { if (!order.has(r.docId)) order.set(r.docId, order.size); });
   const det = base.map(r => {
