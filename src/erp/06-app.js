@@ -3,11 +3,11 @@
    ===================================================================== */
 const NAV = [
   { mod: 'home', t: 'الرئيسية', ic: '⌂', href: '#/home' },
-  { mod: 'sales', t: 'المبيعات', ic: '🛒', items: [['#/pos', 'نقطة البيع السريعة'], ['#/list/quote', 'عروض الأسعار'], ['#/list/so', 'أوامر البيع'], ['#/list/dn', 'سندات التسليم'], ['#/list/inv', 'الفواتير'], ['#/list/sret', 'مرتجعات المبيعات'], ['#/customers', 'العملاء'], ['#/shifts', 'ورديات الكاشير']] },
+  { mod: 'sales', t: 'المبيعات', ic: '🛒', items: [['#/pos', 'نقطة البيع السريعة'], ['#/list/quote', 'عروض الأسعار'], ['#/list/so', 'أوامر البيع'], ['#/list/dn', 'سندات التسليم'], ['#/list/inv', 'الفواتير'], ['#/list/sret', 'مرتجعات المبيعات'], ['#/exits?t=pending', 'بانتظار الخروج'], ['#/customers', 'العملاء'], ['#/shifts', 'ورديات الكاشير']] },
   { mod: 'leads', t: 'العملاء المحتملون', ic: '🎯', href: '#/leads' },
   { mod: 'installs', t: 'جدولة التركيب', ic: '🛠', href: '#/installs' },
   { mod: 'purchases', t: 'المشتريات', ic: '📦', items: [['#/list/po', 'أوامر الشراء'], ['#/list/grn', 'سندات الاستلام'], ['#/list/bill', 'فواتير الموردين'], ['#/list/pret', 'مرتجعات المشتريات'], ['#/suppliers', 'الموردون']] },
-  { mod: 'inventory', t: 'المخزون', ic: '🧶', items: [['#/products', 'أرقام الأصناف'], ['#/items', 'الأصناف'], ['#/missing', 'أصناف ناقصة (سعر/كمية)'], ['#/rolls', 'الرولات'], ['#/list/trf', 'التحويل بين الفروع'], ['#/list/ob', 'الأرصدة الافتتاحية'], ['#/list/adj', 'الجرد والتسويات'], ['#/count', 'الجرد (مسح · يدوي · Excel)'], ['#/labels', 'الملصقات وبطاقات السعر']] },
+  { mod: 'inventory', t: 'المخزون', ic: '🧶', items: [['#/products', 'أرقام الأصناف'], ['#/items', 'الأصناف'], ['#/missing', 'أصناف ناقصة (سعر/كمية)'], ['#/rolls', 'الرولات'], ['#/list/trf', 'التحويل بين الفروع'], ['#/list/ob', 'الأرصدة الافتتاحية'], ['#/list/adj', 'الجرد والتسويات'], ['#/exits', 'سجل خروج البضاعة'], ['#/list/iss', 'أذونات الصرف (مشروع/عينات/داخلي)'], ['#/count', 'الجرد (مسح · يدوي · Excel)'], ['#/labels', 'الملصقات وبطاقات السعر']] },
   { mod: 'inventory', t: 'الأسعار والعروض', ic: '🏷', items: [['#/pricing?t=bulk', 'تعديل الأسعار الجماعي'], ['#/pricing?t=promos', 'العروض والتخفيضات'], ['#/pricing?t=lists', 'قوائم الأسعار'], ['#/pricing?t=hist', 'سجل الأسعار'], ['#/pricing?t=batches', 'دفعات التعديل'], ['#/pricing?t=alerts', 'تنبيهات التسعير']] },
   { mod: 'accounting', t: 'المحاسبة', ic: '📒', items: [['#/list/rv', 'سندات القبض'], ['#/list/pv', 'سندات الصرف'], ['#/list/tv', 'سندات التحويل'], ['#/journals', 'القيود اليومية'], ['#/accounts', 'دليل الحسابات'], ['#/cash', 'الصناديق والبنوك'], ['#/assets', 'الأصول والإهلاك'], ['#/budgets', 'الموازنات']] },
   { mod: 'hr', t: 'الموارد البشرية', ic: '👥', items: [['#/employees', 'الموظفون'], ['#/attendance', 'الحضور'], ['#/leaves', 'الإجازات'], ['#/loans', 'السلف والراتب المقدم'], ['#/overtime', 'العمل الإضافي'], ['#/payroll', 'مسير الرواتب']] },
@@ -130,10 +130,10 @@ route('list', type => {
   const cols = [{ k: 'no', t: 'الرقم', v: d => d.no || 'مسودة' }, { k: 'date', t: 'التاريخ' }, { k: 'b', t: 'الفرع', v: d => branchName(d.branch) }];
   if (['sale', 'buy'].includes(T.side)) cols.push({ k: 'p', t: T.side === 'sale' ? 'العميل' : 'المورد', v: partnerName });
   if (type === 'trf') cols.push({ k: 'to', t: 'إلى', v: d => branchName(d.toBranch) });
-  if (type === 'adj' || type === 'sret') cols.push({ k: 'reason', t: 'السبب' });
+  if (type === 'adj' || type === 'sret' || type === 'iss') cols.push({ k: 'reason', t: 'السبب' });
   if (['rv', 'pv'].includes(type)) cols.push({ k: 'p', t: 'الطرف', v: d => d.partyType === 'customer' || d.partyType === 'supplier' ? partnerName(d) : accName(d.acc) }, { k: 'method', t: 'الطريقة', v: d => PAY[d.method] }, { k: 'amount', t: 'المبلغ', f: 'money' });
   if (type === 'tv') cols.push({ k: 'f', t: 'من', v: d => accName(d.fromAcc) }, { k: 'to', t: 'إلى', v: d => accName(d.toAcc) }, { k: 'amount', t: 'المبلغ', f: 'money' });
-  if (!['rv', 'pv', 'tv', 'trf', 'adj', 'dn', 'mj'].includes(type)) cols.push({ k: 'total', t: 'الإجمالي', f: 'money', v: d => docTotals(d).total });
+  if (!['rv', 'pv', 'tv', 'trf', 'adj', 'dn', 'mj', 'iss'].includes(type)) cols.push({ k: 'total', t: 'الإجمالي', f: 'money', v: d => docTotals(d).total });
   if (type === 'inv') cols.push({ k: 'due', t: 'المتبقي', f: 'money', v: d => live(d) ? Math.max(0, invDue(d)) : 0 });
   if (type === 'bill') cols.push({ k: 'due', t: 'المتبقي', f: 'money', v: d => live(d) ? Math.max(0, billDue(d)) : 0 });
   if (type === 'so') cols.push({ k: 'ss', t: 'حالة التسليم', v: soStatus });

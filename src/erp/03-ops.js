@@ -5,6 +5,9 @@
 const PAY = { cash: 'نقدي', mada: 'مدى', transfer: 'تحويل بنكي', tabby: 'تابي', tamara: 'تمارا', credit: 'آجل' };
 const RETURN_REASONS = ['تغيير المقاس', 'عدم رغبة العميل', 'عيب مصنعي', 'اختلاف اللون', 'خطأ في الطلب', 'أخرى'];
 const ADJ_REASONS = ['فرق جرد', 'تالف', 'مفقود', 'فرق قياس'];
+/** إذن الصرف (خروج بدون بيع): السبب يحدد حساب المصروف */
+const ISS_REASONS = ['صرف لمشروع', 'عينات', 'استخدام داخلي'];
+const issAcc = (d, it) => d.reason === 'عينات' ? L('sampleExp') : d.reason === 'استخدام داخلي' ? L('internalUse') : DL(it.dept, 'cogs');
 const DOC_TYPES = {
   quote: { p: 'QT', t: 'عرض سعر', mod: 'sales', side: 'sale' },
   so: { p: 'SO', t: 'أمر بيع', mod: 'sales', side: 'sale' },
@@ -18,6 +21,7 @@ const DOC_TYPES = {
   trf: { p: 'TR', t: 'تحويل بين الفروع', mod: 'inventory', side: 'stock' },
   adj: { p: 'ADJ', t: 'تسوية مخزنية', mod: 'inventory', side: 'stock' },
   ob: { p: 'OB', t: 'رصيد افتتاحي', mod: 'inventory', side: 'stock' },
+  iss: { p: 'IS', t: 'إذن صرف', mod: 'inventory', side: 'stock' },
   rv: { p: 'RV', t: 'سند قبض', mod: 'accounting', side: 'cash' },
   pv: { p: 'PV', t: 'سند صرف', mod: 'accounting', side: 'cash' },
   tv: { p: 'TV', t: 'سند تحويل', mod: 'accounting', side: 'cash' },
@@ -341,6 +345,16 @@ function postDocInner(d, opts = {}) {
       if (tv) { je('إرسال تحويل ' + ref + ' إلى ' + branchName(d.toBranch), [{ acc: L('transit'), dr: tv, branch: d.toBranch }, ...cr]); d.transitJe = true; }
       d.status = 'sent'; d.sentAt = new Date().toISOString(); break;
     }
+    case 'iss': {
+      if (!ISS_REASONS.includes(d.reason)) throw new Error('اختر سبب الصرف');
+      if (d.reason === 'صرف لمشروع' && !d.projectId) throw new Error('اختر المشروع');
+      const v = validateStockOut(d, d.branch); if (v.errs.length) throw new Error(v.errs.join('\n'));
+      const ids = stockOut(d, d.branch, -1, pj); d.moveIds.push(...ids);
+      const outs = S.moves.filter(m => ids.includes(m.id));
+      const dr = byAcc(outs.map(m => [issAcc(d, item(m.itemId) || {}), -mval(m)]), 'dr'), cr = byAcc(outs.map(m => [DL((item(m.itemId) || {}).dept, 'inv'), -mval(m)]), 'cr');
+      if (r2(sum(dr, 'dr'))) je(d.reason + ' — ' + T.t + ' ' + ref, [...dr, ...cr]);
+      d.status = 'posted'; break;
+    }
     case 'adj': {
       if (!d.reason) throw new Error('اختر سبب التسوية');
       const outs = d.lines.filter(l => num(l.qty) < 0).map(l => ({ ...l, qty: -num(l.qty) }));
@@ -442,6 +456,7 @@ function downstream(d) {
 }
 function cancelDoc(d, reason) {
   if (d.status === 'cancelled') return;
+  if (typeof gpGuardCancel === 'function') gpGuardCancel(d);
   if (d.type === 'so') for (const r of S.rolls) if (r.res && r.res.soId === d.id) releaseRoll(r, 'إلغاء ' + d.no);
   const ds = downstream(d).filter(x => x.id !== d.autoRv && x.id !== d.autoPv);
   if (ds.length) throw new Error('لا يمكن الإلغاء: يوجد مستندات مرتبطة (' + ds.map(x => x.no).join('، ') + ')');

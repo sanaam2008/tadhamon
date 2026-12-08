@@ -369,3 +369,13 @@ td.bad{color:#b91c1c;font-weight:700}
 td.pp-nm{min-width:180px}
 tr.hl td{background:#fff8dc}
 @media (max-width:900px){.pcode span{min-width:0;flex:1;padding:6px 10px}.pcode b{font-size:16px}.pcode i{display:none}td.pp-nm{min-width:130px}}
+
+/* صلاحيات خروج البضاعة */
+.xp-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:6px 14px;margin:6px 0 12px}.xp-grid label{display:flex;gap:6px;align-items:center;font-size:.9em}
+/* سجل خروج البضاعة */
+.gp-box{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.gp-scan{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.gp-scan input{flex:1;min-width:200px;font-size:16px}
+tr.gp-ok td{background:color-mix(in srgb,var(--ok,#16a34a) 10%,transparent)}
+.ex-bar{display:flex;gap:2px;margin:8px 0;border-radius:6px;overflow:hidden;font-size:11px}
+.ex-bar span{background:var(--brand,#1e3a5f);color:#fff;padding:4px 6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.ex-bar span:nth-child(2n){opacity:.75}.ex-bar span:nth-child(3n){opacity:.55}

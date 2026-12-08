@@ -240,7 +240,8 @@ function docPaper(d) {
     ['الفرع', branchName(d.branch)], p ? [sale ? 'العميل' : 'المورد', p.name] : null, p && p.phone ? ['الجوال', p.phone] : null, p && p.vatNo ? ['الرقم الضريبي للعميل', p.vatNo] : null,
     d.type === 'trf' ? ['إلى فرع', branchName(d.toBranch)] : null, d.reason ? ['السبب', d.reason] : null, d.method && d.type === 'inv' ? ['طريقة الدفع', PAY[d.method]] : null,
     d.expected ? ['تاريخ التوريد المتوقع', d.expected] : null, d.supplierRef ? ['رقم فاتورة المورد', d.supplierRef] : null, d.projectId ? ['المشروع', (S.projects.find(x => x.id === d.projectId) || {}).name] : null,
-    d.status === 'cancelled' ? ['الحالة', 'ملغي'] : null, d.seller ? ['البائع', userName(d.seller)] : null];
+    d.recipient ? ['الجهة / المستلم', d.recipient] : null, d.approvedBy ? ['اعتمده', d.approvedBy] : null,
+    d.status === 'cancelled' ? ['الحالة', 'ملغي'] : null, d.seller && !['iss', 'adj', 'trf', 'ob'].includes(d.type) ? ['البائع', userName(d.seller)] : null];
   let body = metaGrid(meta);
   if (['rv', 'pv', 'tv'].includes(d.type)) {
     const party = d.partyType === 'customer' ? (cust(d.partner) || {}).name : d.partyType === 'supplier' ? (supp(d.partner) || {}).name : d.partyType === 'employee' ? (emp(d.empId) || {}).name : accName(d.acc);
@@ -257,7 +258,7 @@ function docPaper(d) {
     body += table([{ k: 'acc', t: 'الحساب', v: l => accLabel(l.acc) }, { k: 'memo', t: 'البيان' }, { k: 'dr', t: 'مدين', f: 'money' }, { k: 'cr', t: 'دائن', f: 'money' }], d.jl, { total: { dr: sum(d.jl, l => num(l.dr)), cr: sum(d.jl, l => num(l.cr)) } });
     return paper(T.t, body, { sigs: [{ role: 'المحاسب' }, { role: 'المدير العام' }], by: d.by });
   }
-  const showPrice = !['dn', 'trf', 'adj', 'grn'].includes(d.type) || (d.type === 'grn' && canCost());
+  const showPrice = !['dn', 'trf', 'adj', 'grn', 'iss'].includes(d.type) || (d.type === 'grn' && canCost());
   const cols = [{ k: 'i', t: '#' }, { k: 'code', t: 'رقم الصنف' }, { k: 'name', t: 'الصنف' }, { k: 'size', t: 'المقاس' }, { k: 'roll', t: 'الرول' }, { k: 'qty', t: 'الكمية', f: 'num' }, { k: 'unit', t: 'الوحدة' }];
   if (showPrice) cols.push({ k: 'price', t: buy ? 'السعر (غير شامل)' : 'السعر (شامل)', f: 'money' }, { k: 'disc', t: 'خصم %', f: 'num' }, { k: 'total', t: 'الإجمالي', f: 'money' });
   const rows = d.lines.map((l, i) => { const it = item(l.itemId) || {}; return { i: i + 1, code: it.code, name: it.name + (it.color ? ' — ' + it.color : ''), size: l.size || '', roll: l.rollId ? (roll(l.rollId) || {}).no : (l.rolls || ''), qty: num(l.qty), unit: it.unit, price: num(l.price), disc: num(l.disc) || '', total: lineTotal(l) }; });

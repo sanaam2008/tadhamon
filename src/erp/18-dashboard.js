@@ -54,6 +54,7 @@ route('home', () => {
   let h = '';
   if (!bk || bkDays >= 1) h += `<div class="alert warn">⚠️ ${bk ? 'آخر نسخة احتياطية قبل ' + bkDays + ' يوم' : 'ما فيه نسخة احتياطية للحين'} — <a href="#/settings?tab=backup">خذ نسخة الآن</a></div>`;
   if (can('inventory') && !S.demo) { const np = S.items.filter(i => i.active !== false && i.unit !== 'خدمة' && !(num(i.price) > 0)).length; if (np) h += `<div class="alert info">🏷 ${np} صنف بدون سعر بيع — <a href="#/missing?k=p">أدخل الأسعار والكميات من «أصناف ناقصة»</a></div>`; }
+  if (typeof gpHomeAlert === 'function') h += gpHomeAlert(B);
   if (S.demo) h += `<div class="alert info">أنت على البيانات التجريبية. لما تجهز: الإعدادات ← "بدء الاستخدام الفعلي" يمسحها.</div>`;
   const hr = +new Date().toLocaleString('en-US', { hour: 'numeric', hour12: false, timeZone: 'Asia/Riyadh' }) || 12;
   h += `<div class="dash-head"><div><h2>${hr < 12 ? 'صباح الخير' : 'مساء الخير'}، ${esc((u.name || '').split(' ')[0])}</h2><small class="muted">${esc(t)} · ${esc(B ? branchName(B) : bs.length > 1 ? 'كل الفروع' : (bs[0] || {}).name || '')} · ${esc(DASH_P[per] || '')}</small></div>

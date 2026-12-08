@@ -97,7 +97,7 @@ function emptyState() {
     },
     branches: [], users: [], accounts: [], journals: [], items: [], rolls: [], moves: [],
     customers: [], suppliers: [], docs: [], assets: [], budgets: [], employees: [], attendance: [], leaves: [],
-    loans: [], overtime: [], payruns: [], counts: [], promos: [], priceLists: [], priceHist: [], priceBatches: [], projects: [], leads: [], installs: [], shifts: [], requests: [], commPlans: [], commCycles: [], commLines: [], commPays: [], commAdj: [], targets: [], clearance: [], log: [], seq: {}
+    loans: [], overtime: [], payruns: [], counts: [], promos: [], priceLists: [], priceHist: [], priceBatches: [], projects: [], leads: [], installs: [], shifts: [], requests: [], commPlans: [], commCycles: [], commLines: [], commPays: [], commAdj: [], targets: [], clearance: [], gatePasses: [], log: [], seq: {}
   };
 }
 
@@ -184,6 +184,17 @@ const ROLE_MODULES = {
   cashier: ['home', 'sales', 'forms']
 };
 const COST_ROLES = ['owner', 'gm', 'accountant'];
+/** صلاحيات الإجراءات (فوق صلاحيات الوحدات): الدور يعطي الافتراضي، ويمكن تخصيصها لكل مستخدم */
+const XPERMS = {
+  exit_view: ['مشاهدة سجل الخروج', ['owner', 'gm', 'accountant', 'branch_manager', 'sales_manager', 'storekeeper']],
+  gp_req: ['طلب إذن خروج', ['owner', 'gm', 'accountant', 'branch_manager', 'sales_manager', 'seller', 'storekeeper', 'cashier']],
+  gp_prep: ['تجهيز ومطابقة البضاعة', ['owner', 'gm', 'branch_manager', 'storekeeper']],
+  gp_out: ['اعتماد خروج البضاعة', ['owner', 'gm', 'branch_manager']],
+  gp_force: ['تجاوز عدم المطابقة', ['owner', 'gm']],
+  gp_cancel: ['إلغاء إذن خروج قبل الخروج', ['owner', 'gm', 'branch_manager', 'storekeeper']],
+  iss_ok: ['اعتماد أذونات الصرف (مشروع/عينات/داخلي)', ['owner', 'gm', 'branch_manager', 'accountant']]
+};
+const canX = k => { const u = me(); if (!u) return false; if (u.xperms && u.xperms[k] !== undefined) return !!u.xperms[k]; return ((XPERMS[k] || [])[1] || []).includes(u.role); };
 
 const me = () => S && S.users.find(u => u.id === SESSION.userId);
 const isOwner = (u = me()) => u && u.role === 'owner';

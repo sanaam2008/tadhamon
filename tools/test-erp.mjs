@@ -952,6 +952,49 @@ await page.evaluate(() => { const b = document.querySelector('.azb-r[data-f=dept
 azc.cross = await page.evaluate(() => /dept=/.test(location.hash) && !!document.querySelector('.az-chip'));
 ok('التحليلات: شرائح، مؤشرات، اتجاه، أعمدة تفلتر الصفحة كلها، وجدول لكل رسم', azc.cards >= 6 && azc.line && (azc.bars === 0 || azc.cross), JSON.stringify(azc));
 ok('صفحات رقم الصنف والتحليلات تفتح بدون أخطاء', Object.values(pgs).every(x => !x.err), JSON.stringify(pgs));
+// سجل خروج البضاعة: إذن خروج جزئي بالمسح + منع الرول الخطأ + منع إلغاء فاتورة خرجت + إذن صرف عينات بقيده + التقارير
+const ex = await page.evaluate(async () => {
+  const o = {}, br = S.branches[0].id, it = S.items.find(i => i.code === '1002');
+  const P = d => { d.id = uid(); d.status = 'draft'; S.docs.push(d); postDoc(d); return d; };
+  const inv = P({ type: 'inv', date: today(), branch: br, partner: 'cash', method: 'cash', paid: 1e9, lines: autoRolls([{ itemId: it.id, qty: 3, price: 75 }], br) });
+  o.needs = gpNeeds(inv); o.door0 = gpDoor(inv);
+  const g = gpNewFrom(inv), l0 = g.lines[0], rl = roll(l0.rollId), other = S.rolls.find(r => r.itemId === it.id && r.id !== l0.rollId);
+  try { gpScan(g, other.no); o.wrong = 'لم يُمنع'; } catch (e) { o.wrong = 'مُنع'; }
+  try { const g2 = JSON.parse(JSON.stringify(g)); g2.lines[0].out = 99; gpCheck(g2); o.over = 'لم يُمنع'; } catch (e) { o.over = 'مُنع'; }
+  l0.out = 1; o.scan = gpScan(g, rl.no).startsWith('✔') && l0.ok; g.lines = [l0];
+  g.status = 'out'; g.outBy = 'اختبار'; g.outAt = new Date().toISOString(); gpSave(g);
+  o.door1 = gpDoor(inv); o.needs1 = gpNeeds(inv); o.rem1 = gpRemLines(inv).map(l => l.rem).join(',');
+  const g3 = gpNewFrom(inv); g3.lines.forEach(l => { l.ok = true; }); g3.status = 'delivered'; gpSave(g3);
+  o.door2 = gpDoor(inv); o.needs2 = gpNeeds(inv);
+  try { cancelDoc(inv, 'اختبار'); o.cancelOut = 'لم يُمنع'; } catch (e) { o.cancelOut = /خرجت/.test(e.message) ? 'مُنع' : e.message; }
+  const inv2 = P({ type: 'inv', date: today(), branch: br, partner: 'cash', method: 'cash', paid: 1e9, lines: autoRolls([{ itemId: it.id, qty: 1, price: 75 }], br) });
+  const gd = gpNewFrom(inv2); gpSave(gd); cancelDoc(inv2, 'اختبار'); o.draftCancelled = gpFind(gd.id).status;
+  try { P({ type: 'iss', date: today(), branch: br, reason: 'صرف لمشروع', projectId: '', lines: autoRolls([{ itemId: it.id, qty: 1 }], br) }); o.noProj = 'لم يُمنع'; } catch (e) { o.noProj = 'مُنع'; S.docs = S.docs.filter(d => d.status !== 'draft' || d.type !== 'iss'); }
+  const j0 = S.journals.length, q0 = stockQty(it.id, br);
+  const iss = P({ type: 'iss', date: today(), branch: br, reason: 'عينات', recipient: 'معرض', lines: autoRolls([{ itemId: it.id, qty: 1.5 }], br) });
+  const je = S.journals.slice(j0).find(j => j.refId === iss.id) || S.journals[S.journals.length - 1];
+  o.iss = { st: iss.status, dq: r3(stockQty(it.id, br) - q0), dr: (je.lines.find(l => num(l.dr) > 0) || {}).acc === L('sampleExp'), bal: Math.abs(sum(je.lines, l => num(l.dr)) - sum(je.lines, l => num(l.cr))) < 0.01, gp: gpNeeds(iss) };
+  const rep = id => REPORTS.find(r => r.id === id).run({ from: today(), to: today() });
+  const xr = rep('x-reg'), xn = rep('x-noinv'), xp = rep('x-pending'), xk = rep('x-kind'), xs = rep('x-samples');
+  o.rep = { reg: xr.rows.some(r => r.docNo === inv.no && r.kind === 'sale' && r.door === 'خرجت كاملة'), noinv: xn.rows.some(r => r.docNo === iss.no), pend: xp.rows.some(r => r.no === iss.no) && !xp.rows.some(r => r.no === inv.no), kind: xk.rows.some(r => r.name === 'عينات'), samples: xs.rows.length > 0, cancelled: !xr.rows.some(r => r.docNo === inv2.no) };
+  o.xn = REPORTS.filter(r => r.cat === 'خروج البضاعة').length;
+  commit(); window.__exInv = inv.id; window.__exIss = iss.id; return o;
+});
+ok('خروج البضاعة: إذن خروج جزئي بالمسح ثم الباقي — حالة الباب لم تخرج ← جزئياً ← كاملة', ex.needs && ex.door0 === 'none' && ex.scan && ex.door1 === 'partial' && ex.needs1 && ex.door2 === 'full' && !ex.needs2, JSON.stringify(ex));
+ok('خروج البضاعة: يرفض رول غير المسجّل وكمية أكبر من المتبقي', ex.wrong === 'مُنع' && ex.over === 'مُنع', JSON.stringify(ex));
+ok('خروج البضاعة: يمنع إلغاء فاتورة خرجت بضاعتها، ويلغي الأذونات اللي ما خرجت', ex.cancelOut === 'مُنع' && ex.draftCancelled === 'cancelled', JSON.stringify(ex));
+ok('إذن صرف عينات: ينقص المخزون وقيده مدين العينات المجانية ومتوازن، والمشروع بدون اختيار يُمنع', ex.iss.st === 'posted' && ex.iss.dq === -1.5 && ex.iss.dr && ex.iss.bal && ex.iss.gp && ex.noProj === 'مُنع', JSON.stringify(ex.iss));
+ok('تقارير خروج البضاعة: السجل، مفوتر وما طلع، بدون فاتورة، حسب السبب، العينات (' + ex.xn + ' تقرير)', Object.values(ex.rep).every(Boolean) && ex.xn >= 20, JSON.stringify(ex.rep));
+const exPg = {};
+for (const h of ['#/exits?t=reg', '#/exits?t=pending', '#/exits?t=gps', '#/exits?t=set', '#/list/iss', '#/gp/new?src=' + await page.evaluate(() => window.__exIss), '#/doc/inv/' + await page.evaluate(() => window.__exInv), '#/reports?r=x-reg', '#/home']) {
+  const b = errors.length; await page.evaluate(h => { location.hash = h; }, h); await page.waitForTimeout(300);
+  exPg[h] = await page.evaluate(() => ({ len: (document.querySelector('#view')?.textContent || '').length, bad: /undefined|NaN|\[object/.test(document.querySelector('#view')?.textContent || '') })); exPg[h].err = errors.length - b;
+}
+exPg.scanUI = await page.evaluate(async () => { location.hash = '#/gp/new?src=' + window.__exIss; await new Promise(r => setTimeout(r, 300)); const i = document.querySelector('#gp-code'); if (!i) return 'no-input'; const g = gpNewFrom(doc(window.__exIss)); const r = roll(g.lines[0].rollId); i.value = r ? r.no : (item(g.lines[0].itemId) || {}).code; i.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' })); await new Promise(r => setTimeout(r, 100)); return document.querySelector('#gp-msg')?.textContent || ''; });
+await page.screenshot({ path: path.join(OUT, 'erp-gp.png'), fullPage: true });
+await page.evaluate(() => { location.hash = '#/exits?t=reg'; }); await page.waitForTimeout(300); await page.screenshot({ path: path.join(OUT, 'erp-exits.png'), fullPage: true });
+ok('شاشات خروج البضاعة (السجل، الانتظار، الأذونات، الإعدادات، إذن جديد بالمسح) بدون أخطاء', Object.entries(exPg).filter(([k]) => k !== 'scanUI').every(([, v]) => !v.bad && !v.err && v.len > 50) && /✔/.test(exPg.scanUI), JSON.stringify(exPg));
+await bal('بعد خروج البضاعة');
 const tv = await page.evaluate(async () => { const d = S.docs.find(x => x.type === 'trf' && ['sent', 'posted'].includes(x.status)); if (!d) return { none: true }; location.hash = '#/doc/trf/' + d.id; await new Promise(r => setTimeout(r, 300)); const c = [...document.querySelectorAll('.card h3')].find(h => h.textContent.includes('تكلفة التحويل')); return { ok: !!c, rows: c ? c.closest('.card').querySelectorAll('tbody tr').length : 0 }; });
 ok('التحويل المخزني يعرض تكلفة كل صنف وقيمته ومتوسط الوارد للفرع المستلم', tv.none || (tv.ok && tv.rows > 0), JSON.stringify(tv));
 // أصناف ناقصة: سعر + رصيد افتتاحي يدوي
@@ -969,7 +1012,7 @@ await mp.goto(URL0); await mp.waitForTimeout(400);
 await mp.evaluate(async st => { S = JSON.parse(st); await Store.save(S); }, state);
 await mp.reload(); await mp.waitForSelector('#l-go'); await mp.fill('#l-pin', '1234'); await mp.click('#l-go'); await mp.waitForSelector('#menu-btn');
 let overflow = [];
-for (const h of ['#/missing', '#/products', '#/analytics', '#/analytics?p=y12', '#/comm', '#/comm?t=cycles', '#/comm?t=sellers', '#/comm?t=goals', '#/reports?r=m-goals', '#/reports?r=m-depts', '#/home', '#/journals', '#/reports?r=i-nrv', '#/rolls', '#/count', '#/reports?r=k-abc-plan', '#/reports?r=i-rolls', '#/reports?r=c-close-list', '#/list/inv', '#/pos', '#/reports?r=acc-tb', '#/forms', '#/request/' + reqIds[0], '#/settings?tab=excel', '#/leads', '#/doc/quote/new', '#/settings?tab=users', '#/labels', '#/count', '#/count/' + cinfo.id, '#/pricing?t=bulk', '#/settings?tab=links', '#/reports?r=acc-tb-dim', '#/settings?tab=itemcode', '#/pricing?t=promos', '#/pricing?t=lists', '#/pricing?t=hist', '#/pricing?t=alerts', '#/pricing?t=clear', '#/reports?r=q-clearance', '#/reports?r=i-sizes', '#/reports?r=i-balance']) {
+for (const h of ['#/exits?t=reg', '#/exits?t=pending', '#/exits?t=gps', '#/list/iss', '#/reports?r=x-reg', '#/missing', '#/products', '#/analytics', '#/analytics?p=y12', '#/comm', '#/comm?t=cycles', '#/comm?t=sellers', '#/comm?t=goals', '#/reports?r=m-goals', '#/reports?r=m-depts', '#/home', '#/journals', '#/reports?r=i-nrv', '#/rolls', '#/count', '#/reports?r=k-abc-plan', '#/reports?r=i-rolls', '#/reports?r=c-close-list', '#/list/inv', '#/pos', '#/reports?r=acc-tb', '#/forms', '#/request/' + reqIds[0], '#/settings?tab=excel', '#/leads', '#/doc/quote/new', '#/settings?tab=users', '#/labels', '#/count', '#/count/' + cinfo.id, '#/pricing?t=bulk', '#/settings?tab=links', '#/reports?r=acc-tb-dim', '#/settings?tab=itemcode', '#/pricing?t=promos', '#/pricing?t=lists', '#/pricing?t=hist', '#/pricing?t=alerts', '#/pricing?t=clear', '#/reports?r=q-clearance', '#/reports?r=i-sizes', '#/reports?r=i-balance']) {
   await mp.evaluate(h => { location.hash = h; }, h); await mp.waitForTimeout(200);
   const w = await mp.evaluate(() => document.documentElement.scrollWidth);
   if (w > 392) overflow.push(h + ':' + w);

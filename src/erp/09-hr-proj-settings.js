@@ -190,6 +190,7 @@ async function userModal(u) {
     ${fld(isNew ? 'الرقم السري للتوقيع (4 أرقام أو أكثر)' : 'رقم سري جديد للتوقيع (اتركه فاضي للإبقاء)', '<input name="pin" type="password" inputmode="numeric" autocomplete="new-password">')}
     ${Cloud.on ? fld(Cloud.members.some(m => m.app_user_id === u.id) ? 'كلمة مرور دخول جديدة (اتركها فاضية للإبقاء)' : 'كلمة مرور دخول السحابة (8 أحرف أو أكثر)', '<input name="cpw" type="password" dir="ltr" autocomplete="new-password">') : ''}</div>
     <h4>أدوار الاعتماد في النماذج (بدون فروع = كل الفروع)</h4><div class="tbl-wrap"><table class="tbl"><tbody>${Object.entries(APPROVAL_ROLES).map(([k, v]) => `<tr><td><label><input type="checkbox" class="ar-c" data-r="${k}" ${ar(k) ? 'checked' : ''}> ${esc(v)}</label></td><td><select class="ar-b" data-r="${k}" multiple size="2">${S.branches.map(b => `<option value="${b.id}" ${ar(k) && ar(k).branches.includes(b.id) ? 'selected' : ''}>${esc(b.name)}</option>`).join('')}</select></td></tr>`).join('')}</tbody></table></div>
+    <h4>صلاحيات خروج البضاعة <small class="muted">(المعلّم حسب الدور، وتقدر تخصصها)</small></h4><div class="xp-grid">${Object.entries(XPERMS).map(([k, [t, rs]]) => `<label><input type="checkbox" class="xp" data-k="${k}" ${(u.xperms && u.xperms[k] !== undefined ? u.xperms[k] : rs.includes(u.role)) ? 'checked' : ''}> ${esc(t)}</label>`).join('')}</div>
     ${fld('النماذج المسموح له يرفعها (فاضي = الكل)', `<select name="allowedForms" multiple size="6">${FORMS.map(f => `<option value="${f.key}" ${(u.allowedForms || []).includes(f.key) ? 'selected' : ''}>${esc(f.cat + ' — ' + f.name)}</option>`).join('')}</select>`, 'wide')}
     <h4>التوقيع (ارسمه بالإصبع)</h4>${u.signature ? `<img src="${esc(u.signature)}" class="sig-prev" alt="التوقيع الحالي">` : ''}<div id="u-sig"></div>`, {
     wide: true, onOpen: ov => { ov._pad = sigPad($('#u-sig', ov)); },
@@ -201,6 +202,7 @@ async function userModal(u) {
         if (u.role === 'owner' && f.role !== 'owner' && S.users.filter(x => x.role === 'owner').length < 2) throw new Error('لازم يبقى مالك واحد على الأقل');
         Object.assign(u, { name: f.name.trim(), username: f.username, role: f.role, branch: f.branch, canCost: f.canCost, active: f.active });
         u.branches = Array.from($('[name=branches]', ov).selectedOptions).map(o => o.value);
+        { const xp = {}; $$('.xp', ov).forEach(c => { const def = XPERMS[c.dataset.k][1].includes(f.role); if (c.checked !== def) xp[c.dataset.k] = c.checked; }); u.xperms = xp; }
         u.allowedForms = Array.from($('[name=allowedForms]', ov).selectedOptions).map(o => o.value);
         u.approvalRoles = $$('.ar-c', ov).filter(c => c.checked).map(c => ({ role: c.dataset.r, branches: Array.from($(`.ar-b[data-r="${c.dataset.r}"]`, ov).selectedOptions).map(o => o.value) }));
         if (f.pin) await setPin(u, f.pin);

@@ -1,7 +1,7 @@
 /* =====================================================================
    محرر المستندات العام (بيع / شراء / مخزون / سندات / قيود)
    ===================================================================== */
-const STOCK_OUT = ['dn', 'inv', 'pret', 'trf', 'adj'];
+const STOCK_OUT = ['dn', 'inv', 'pret', 'trf', 'adj', 'iss'];
 const ROLL_IN = ['grn', 'ob', 'bill'];
 const POST_LABEL = { quote: 'تأكيد العرض', so: 'تأكيد الأمر', po: 'تأكيد أمر الشراء', trf: 'إرسال التحويل' };
 
@@ -13,6 +13,7 @@ function newDoc(type, srcId) {
   if (type === 'tv') { d.fromAcc = branchCash(d.branch); d.toAcc = L('bank'); }
   if (type === 'mj') d.jl = [{ acc: '', dr: '', cr: '' }, { acc: '', dr: '', cr: '' }];
   if (type === 'adj') d.reason = ADJ_REASONS[0];
+  if (type === 'iss') d.reason = ISS_REASONS[0];
   if (type === 'sret') { d.reason = ''; d.refund = 'credit'; d.restock = true; }
   if (type === 'trf') d.toBranch = (S.branches.find(b => b.id !== d.branch) || {}).id;
   const src = srcId && doc(srcId);
@@ -78,6 +79,7 @@ function viewDoc(d) {
   if (d.type === 'grn' && L) { if (rem('bill')) acts.push(['bill', 'فاتورة المورد', 'primary']); if (rem('pret')) acts.push(['pret', 'مرتجع للمورد']); }
   if (d.type === 'bill' && L) { if (billDue(d) > 0.004) acts.push(['pv', 'سند صرف']); if (rem('pret')) acts.push(['pret', 'مرتجع للمورد']); }
   if (d.type === 'trf' && d.status === 'sent') acts.push(['receive', 'استلام التحويل', 'primary']);
+  if (typeof gpNeeds === 'function' && L && gpNeeds(d) && canX('gp_req')) acts.push(['gp', '🚚 إذن خروج']);
   if (d.status !== 'cancelled' && !d.auto) acts.push(['cancel', 'إلغاء المستند', 'danger']);
   if ((d.jeIds || []).length) acts.push(['je', 'عرض القيد']);
   const t = docTotals(d);
@@ -96,13 +98,14 @@ function viewDoc(d) {
   view().innerHTML = `<div class="toolbar"><a class="btn" href="#/list/${d.type}">→ رجوع</a>${statusBadge(d.status)}
       <button class="btn" data-a="out">🖨 طباعة / PDF / Excel / واتساب</button>${acts.map(([a, l, c]) => `<button class="btn ${c || ''}" data-a="${a}">${esc(l)}</button>`).join('')}</div>
     ${d.status === 'cancelled' ? `<div class="alert bad">ملغي بواسطة ${esc(d.cancelledBy || '')} — ${esc(d.cancelReason || '')} (القيود والحركات معكوسة)</div>` : ''}
-    ${d.approvedBy ? `<div class="alert info">معتمد من ${esc(d.approvedBy)}</div>` : ''}
+    ${d.approvedBy ? `<div class="alert info">معتمد من ${esc(d.approvedBy)}</div>` : ''}${typeof gpDocBox === 'function' ? gpDocBox(d) : ''}
     ${info}<div class="card doc-preview">${docPaper(d)}</div>`;
   $$('[data-a]', view()).forEach(b => b.onclick = () => docAction(d, b.dataset.a));
 }
 async function docAction(d, a) {
   try {
     if (a === 'out') return openDocOutput(d);
+    if (a === 'gp') return go('#/gp/new?src=' + d.id);
     if (['so', 'dn', 'inv', 'sret', 'grn', 'bill', 'pret'].includes(a)) return go(`#/doc/${a}/new?from=${d.id}`);
     if (a === 'rv' || a === 'pv') return go(`#/doc/${a}/new?from=${d.id}`);
     if (a === 'install') return go(`#/installs?new=1&ref=${d.id}`);
@@ -165,7 +168,7 @@ function editDoc(type, W) {
   };
   const renderLines = () => {
     if (sale && type !== 'sret' && typeof applyPricing === 'function') applyPricing(W);
-    const out = STOCK_OUT.includes(type), rin = ROLL_IN.includes(type), price = !['trf', 'adj', 'dn'].includes(type);
+    const out = STOCK_OUT.includes(type), rin = ROLL_IN.includes(type), price = !['trf', 'adj', 'dn', 'iss'].includes(type);
     const cols = ['رقم الصنف', 'الصنف', 'المقاس'];
     if (out) cols.push('الرول'); if (rin) cols.push('الرولات: الأطوال · التشغيلة');
     cols.push(type === 'adj' ? 'الكمية (+ زيادة / − نقص)' : 'الكمية'); if (price) cols.push(type === 'ob' ? 'التكلفة' : buy ? 'السعر (غير شامل)' : 'السعر (شامل)');
@@ -212,7 +215,7 @@ function editDoc(type, W) {
   const usedRolls = skip => { const u = {}; W.lines.forEach((l, j) => { if (j !== skip && l.rollId) u[l.rollId] = (u[l.rollId] || 0) + num(l.qty); }); return u; };
   const renderTotals = () => {
     if (!$('#tot')) return;
-    if (['trf', 'adj', 'dn'].includes(type)) { $('#tot').innerHTML = `<b>عدد السطور: ${W.lines.length} — إجمالي الكمية: ${fmtQ(sum(W.lines, l => num(l.qty)))}</b>`; return; }
+    if (['trf', 'adj', 'dn', 'iss'].includes(type)) { $('#tot').innerHTML = `<b>عدد السطور: ${W.lines.length} — إجمالي الكمية: ${fmtQ(sum(W.lines, l => num(l.qty)))}</b>`; return; }
     const t = docTotals(W);
     $('#tot').innerHTML = `<div class="totals inline">${sale && type !== 'sret' ? `<label class="fld sm"><span>خصم إضافي (ر.س)</span><input id="t-disc" type="number" step="0.01" value="${esc(W.discount || '')}"></label>` : ''}
       <div><span>الإجمالي قبل الضريبة</span><b>${money(t.net)}</b></div><div><span>الضريبة ${S.settings.vat}%</span><b>${money(t.vat)}</b></div><div class="grand"><span>الإجمالي</span><b>${money(t.total)}</b></div>
@@ -236,6 +239,11 @@ function editDoc(type, W) {
       if (sale && type !== 'sret') {
         applyPricing(W); if (!(await pricingGuard(W))) return;
       }
+      if (type === 'adj' && ['تالف', 'مفقود'].includes(W.reason) && W.lines.some(l => num(l.qty) < 0)) {
+        const u = isManager(me()) ? me() : await managerPin('اعتماد محضر ' + W.reason + ' (يخرج من المخزون كخسارة)'); if (!u) return;
+        W.approvedBy = u.name; W.approvedAt = new Date().toISOString();
+      }
+      if (type === 'iss' && !isManager(me()) && !canX('iss_ok')) { const u = await managerPin('اعتماد إذن صرف (' + W.reason + ')'); if (!u) return; W.approvedBy = u.name; W.approvedAt = new Date().toISOString(); }
       if (STOCK_OUT.includes(type) && type !== 'adj') {
         const lines = type === 'inv' ? W.lines.filter(l => !l.src) : W.lines;
         const v = validateStockOut({ lines, type, partner: W.partner }, W.branch);
@@ -270,6 +278,7 @@ function headerFields(type, W) {
   if (type === 'sret') h.push(fld('سبب الإرجاع', `<select name="reason">${opt('', '— اختر —', W.reason)}${RETURN_REASONS.map(r => opt(r, r, W.reason)).join('')}</select>`), fld('رد المبلغ', `<select name="refund">${opt('credit', 'رصيد دائن للعميل', W.refund)}${payOptions(W.refund, true)}</select>`), fld('إرجاع للمخزون', `<input type="checkbox" name="restock" ${W.restock !== false ? 'checked' : ''}>`, 'chk'));
   if (type === 'trf') h.push(fld('إلى فرع', `<select name="toBranch">${S.branches.map(b => opt(b.id, b.name, W.toBranch)).join('')}</select>`));
   if (type === 'adj') h.push(fld('السبب', `<select name="reason">${ADJ_REASONS.map(r => opt(r, r, W.reason)).join('')}</select>`));
+  if (type === 'iss') h.push(fld('سبب الصرف', `<select name="reason">${ISS_REASONS.map(r => opt(r, r, W.reason)).join('')}</select>`), fld('المشروع (للصرف لمشروع)', `<select name="projectId">${opt('', '— بدون —', W.projectId)}${S.projects.map(p => opt(p.id, p.name, W.projectId)).join('')}</select>`), fld('الجهة / المستلم', `<input name="recipient" value="${esc(W.recipient || '')}">`));
   if (['inv', 'pv', 'rv', 'bill', 'mj', 'sret'].includes(type) && costCenters().length) h.push(fld('مركز التكلفة', `<select name="cc">${ccOptions(W.cc)}</select>`));
   if (['quote', 'so', 'inv', 'pv', 'rv'].includes(type) && S.projects.length) h.push(fld('المشروع', `<select name="projectId">${opt('', '— بدون —', W.projectId)}${S.projects.map(p => opt(p.id, p.name, W.projectId)).join('')}</select>`));
   if (type === 'rv') {
