@@ -273,7 +273,7 @@ const exitFilter = (F, o = {}) => exitRows().filter(r => inP(r.date, F) && inB(r
 route('exits', () => {
   if (!canExits()) guard('__none__');
   setTitle('سجل خروج البضاعة');
-  const t = CUR.q.get('t') || (canX('exit_view') ? 'reg' : 'pending'), cost = canCost();
+  const t = CUR.q.get('t') || (canX('exit_view') ? 'reg' : 'pending'), cost = canCost() && CUR.q.get('xc') === '1';
   const tabs = [['reg', '📋 السجل', canX('exit_view')], ['pending', '⏳ بانتظار الخروج', true], ['gps', '🚚 أذونات الخروج', true], ['set', '⚙ الإعدادات', isOwner() || (me() || {}).role === 'gm']].filter(x => x[2]);
   const head = `<div class="tabs">${tabs.map(([k, l]) => `<a class="tab ${k === t ? 'on' : ''}" href="#/exits?t=${k}">${l}</a>`).join('')}</div>`;
   const q = CUR.q, m0 = monthOf(today()) + '-01';
@@ -290,7 +290,7 @@ route('exits', () => {
         <select name="k">${opt('', 'كل الأنواع', F.opt)}${Object.entries(EXIT_KINDS).map(([k, v]) => opt(k, v, F.opt)).join('')}</select>
         <select name="d">${opt('', 'كل المجموعات', F.dept)}${DEPTS.map(x => opt(x, x, F.dept)).join('')}</select>
         <input type="search" name="s" placeholder="🔍 باركود / رول / مستند / صنف / عميل" value="${esc(F.text)}" style="max-width:260px">
-        <button class="btn" id="ex-cam">📷</button><a class="btn" href="#/reports?r=x-reg&from=${F.from}&to=${F.to}&b=${F.b}&opt=${F.opt}&dept=${encodeURIComponent(F.dept)}&text=${encodeURIComponent(F.text)}">🖨 طباعة / Excel</a></div>
+        <button class="btn" id="ex-cam">📷</button>${canCost() ? `<label class="chk"><input type="checkbox" name="xc" value="1" ${cost ? 'checked' : ''}> إظهار التكلفة</label>` : ''}<a class="btn" href="#/reports?r=x-reg&from=${F.from}&to=${F.to}&b=${F.b}&opt=${F.opt}&dept=${encodeURIComponent(F.dept)}&text=${encodeURIComponent(F.text)}${cost ? '&xc=1' : ''}">🖨 طباعة / Excel</a></div>
       ${kpis([{ t: 'حركات الخروج', v: fmtQ(rows.length) }, { t: 'الكمية (م)', v: fmtQ(qm) }, { t: 'الكمية (قطعة)', v: fmtQ(qp) }, ...(cost ? [{ t: 'تكلفة الخروج', v: money(totV) }] : []), { t: 'مستندات بانتظار الخروج', v: pend, cls: pend ? 'warn' : 'ok' }, { t: 'خروج بدون فاتورة', v: noInv, cls: noInv ? 'warn' : '' }])}
       ${cost && totV ? `<div class="ex-bar">${Object.entries(byK).sort((a, b) => b[1] - a[1]).map(([k, v]) => `<span style="flex:${Math.max(v, totV * .03)}" title="${esc(EXIT_KINDS[k])}: ${esc(money(v))}">${esc(EXIT_KINDS[k])} ${Math.round(v / totV * 100)}%</span>`).join('')}</div>` : ''}
       ${table([{ k: 'dt', t: 'الوقت', v: r => r.date + ' ' + r.time }, { k: 'docNo', t: 'المستند' }, { k: 'kind', t: 'النوع', v: r => EXIT_KINDS[r.kind] }, { k: 'code', t: 'الرقم' }, { k: 'name', t: 'الصنف' },
@@ -299,8 +299,8 @@ route('exits', () => {
         { k: 'party', t: 'الجهة' }, { k: 'b', t: 'الفرع', v: r => branchName(r.b) }, { k: 'seller', t: 'البائع' },
         { k: 'door', t: 'الباب', v: r => r.door ? GP_DOOR[r.door] : '—' }], shown, { onRow: true, total: { qty: r3(sum(rows, 'qty')), val: r2(totV), sales: r2(sum(rows, r => num(r.sales))) }, empty: 'لا توجد حركات خروج في الفترة' })}
       ${rows.length > shown.length ? `<p class="muted small">يعرض أحدث ${shown.length} من ${rows.length} — للكل استخدم «طباعة / Excel».</p>` : ''}</div>`;
-    const apply = () => { const f = readForm($('#ex-f')); go('#/exits?t=reg&' + new URLSearchParams(Object.entries(f).filter(([, v]) => v)).toString()); };
-    $$('#ex-f select, #ex-f input[type=date]').forEach(el => el.onchange = apply);
+    const apply = () => { const f = readForm($('#ex-f')); go('#/exits?t=reg&' + new URLSearchParams(Object.entries(f).filter(([, v]) => v).map(([k, v]) => [k, v === true ? '1' : v])).toString()); };
+    $$('#ex-f select, #ex-f input[type=date], #ex-f input[type=checkbox]').forEach(el => el.onchange = apply);
     $('#ex-f [name=s]').onkeydown = e => { if (e.key === 'Enter') apply(); };
     $('#ex-cam').onclick = async () => { const c = await scanCamera('امسح الرول أو الصنف'); if (c) { $('#ex-f [name=s]').value = c; apply(); } };
     bindRows(view(), shown, r => r.d ? go('#/doc/' + r.d.type + '/' + r.d.id) : null);
@@ -349,7 +349,8 @@ function gpTable(list) {
 /* ---------- تقارير خروج البضاعة ---------- */
 RCATS.push('خروج البضاعة'); RCODE['خروج البضاعة'] = 'X'; RICON['خروج البضاعة'] = '🚚';
 const XKOPT = ['نوع الخروج', [['', 'كل الأنواع'], ...Object.entries(EXIT_KINDS)]];
-const xCost = () => canCost();
+/** التكلفة في تقارير الخروج اختيارية: مخفية افتراضياً (حتى ما تطلع في الطباعة/المشاركة) وتظهر بخيار «إظهار التكلفة» */
+const xCost = () => canCost() && !!window.REP_XC;
 const xcols = (...cs) => cs.filter(Boolean);
 /** تجميع صفوف الخروج حسب مفتاح */
 function xGroup(rows, keyFn, labelFn, byKey) {
@@ -481,3 +482,6 @@ R('x-remnants', 'خروج البضاعة', 'قص الرولات والبواقي
   const rows = exitFilter(F).filter(r => r.roll).map(r => ({ ...r, k: EXIT_KINDS[r.kind], flag: r.after <= 0.0001 ? 'انتهى' : r.after < mc ? 'بواقي (أقل من ' + mc + ')' : '' }));
   return { kpis: [{ t: 'عمليات قص', v: rows.length }, { t: 'رولات صارت بواقي', v: rows.filter(r => r.flag.startsWith('بواقي')).length, cls: 'warn' }], cols: [C('date', 'التاريخ'), C('docNo', 'المستند'), C('k', 'النوع'), C('roll', 'الرول'), C('name', 'الصنف'), C('before', 'قبل', 'num'), C('qty', 'المقصوص', 'num'), C('after', 'بعد', 'num'), C('flag', 'ملاحظة')], rows, total: totals(rows, ['qty']), note: 'البواقي = الرول اللي صار أقل من حد القص في الإعدادات — بيعها كبواقي أو حوّلها عينات.' };
 });
+
+// خيار «إظهار التكلفة» لكل تقارير الخروج (ما عدا تقارير التكلفة نفسها)
+REPORTS.filter(r => r.cat === 'خروج البضاعة' && !r.cost).forEach(r => r.f.push('xc'));

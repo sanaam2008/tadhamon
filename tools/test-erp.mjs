@@ -998,6 +998,18 @@ await page.screenshot({ path: path.join(OUT, 'erp-gp.png'), fullPage: true });
 await page.evaluate(() => { location.hash = '#/exits?t=reg'; }); await page.waitForTimeout(300); await page.screenshot({ path: path.join(OUT, 'erp-exits.png'), fullPage: true });
 ok('شاشات خروج البضاعة (السجل، الانتظار، الأذونات، الإعدادات، إذن جديد بالمسح) بدون أخطاء', Object.entries(exPg).filter(([k]) => k !== 'scanUI').every(([, v]) => !v.bad && !v.err && v.len > 50) && /✔/.test(exPg.scanUI), JSON.stringify(exPg));
 await bal('بعد خروج البضاعة');
+const xc = await page.evaluate(async () => {
+  const has = () => [...document.querySelectorAll('.report-paper th')].some(th => /التكلفة/.test(th.textContent));
+  location.hash = '#/reports?r=x-reg'; await new Promise(r => setTimeout(r, 400)); const off = has(), box = !!document.querySelector('#r-f [name=xc]');
+  document.querySelector('#r-f [name=xc]').checked = true; document.querySelector('#r-go').click(); await new Promise(r => setTimeout(r, 400)); const on = has(), url = /xc=true/.test(location.hash);
+  document.querySelector('#r-out').click(); await new Promise(r => setTimeout(r, 300)); const prOn = [...document.querySelectorAll('.viewer th')].some(th => /التكلفة/.test(th.textContent)); document.querySelector('.viewer [data-a=close]').click();
+  document.querySelector('#r-f [name=xc]').checked = false; document.querySelector('#r-go').click(); await new Promise(r => setTimeout(r, 400));
+  document.querySelector('#r-out').click(); await new Promise(r => setTimeout(r, 300)); const prOff = [...document.querySelectorAll('.viewer th')].some(th => /التكلفة/.test(th.textContent)); document.querySelector('.viewer [data-a=close]').click();
+  location.hash = '#/exits?t=reg'; await new Promise(r => setTimeout(r, 300)); const sOff = [...document.querySelectorAll('#view th')].some(th => th.textContent === 'التكلفة');
+  location.hash = '#/exits?t=reg&xc=1'; await new Promise(r => setTimeout(r, 300)); const sOn = [...document.querySelectorAll('#view th')].some(th => th.textContent === 'التكلفة');
+  return { box, off, on, url, prOn, prOff, sOff, sOn };
+});
+ok('التكلفة في تقارير الخروج اختيارية: مخفية افتراضياً وفي الطباعة، وتظهر بخيار «إظهار التكلفة»', xc.box && !xc.off && xc.on && xc.url && xc.prOn && !xc.prOff && !xc.sOff && xc.sOn, JSON.stringify(xc));
 await page.evaluate(() => { location.hash = '#/reports?r=x-daily-d'; }); await page.waitForTimeout(500); await page.screenshot({ path: path.join(OUT, 'erp-exit-daily.png') });
 const tv = await page.evaluate(async () => { const d = S.docs.find(x => x.type === 'trf' && ['sent', 'posted'].includes(x.status)); if (!d) return { none: true }; location.hash = '#/doc/trf/' + d.id; await new Promise(r => setTimeout(r, 300)); const c = [...document.querySelectorAll('.card h3')].find(h => h.textContent.includes('تكلفة التحويل')); return { ok: !!c, rows: c ? c.closest('.card').querySelectorAll('tbody tr').length : 0 }; });
 ok('التحويل المخزني يعرض تكلفة كل صنف وقيمته ومتوسط الوارد للفرع المستلم', tv.none || (tv.ok && tv.rows > 0), JSON.stringify(tv));

@@ -315,6 +315,7 @@ route('reports', () => {
   const q = CUR.q, m0 = monthOf(today()) + '-01';
   const F = { from: q.get('from') ?? (rep.asOf ? '' : m0), to: q.get('to') || today(), b: q.get('b') || '', item: q.get('item') || '', prod: q.get('prod') || '', account: q.get('account') || '', customer: q.get('customer') || '', supplier: q.get('supplier') || '', month: q.get('month') || monthOf(today()), year: q.get('year') || yearOf(today()), days: q.get('days') || '', dept: q.get('dept') || '', list: q.get('list') || '', cc: q.get('cc') || '', project: q.get('project') || '', text: q.get('text') || '', n: q.get('n') || '', user: q.get('user') || '', emp: q.get('emp') || '', opt: q.get('opt') || '' };
   if (F.n === '' && rep.nd != null) F.n = String(rep.nd);
+  F.xc = q.get('xc') === 'true' || q.get('xc') === '1'; window.REP_XC = F.xc;
   if (F.customer || F.account || F.supplier) F.from = q.get('from') || '';
   const extra = rep.f.map(k => ({
     item: fld('الصنف', `<input id="r-itq" type="search" placeholder="اكتب رقم أو اسم الصنف" value="${esc(item(F.item) ? item(F.item).code + ' ' + item(F.item).name : '')}"><input type="hidden" name="item" value="${esc(F.item)}">`),
@@ -332,6 +333,7 @@ route('reports', () => {
     n: fld(rep.fn || 'الحد', `<input type="number" step="any" name="n" value="${esc(F.n)}">`),
     emp: fld('الموظف', `<select name="emp">${opt('', 'الكل', F.emp)}${(typeof commScope === 'function' ? commScope() : S.employees).map(e => opt(e.id, e.name, F.emp)).join('')}</select>`),
     user: fld('المستخدم', `<select name="user">${opt('', 'الكل', F.user)}${S.users.map(u => opt(u.name, u.name, F.user)).join('')}</select>`),
+    xc: canCost() ? fld('التكلفة', `<label class="chk"><input type="checkbox" name="xc" value="1" ${F.xc ? 'checked' : ''}> إظهار التكلفة (تظهر في الطباعة والمشاركة)</label>`) : '',
     opt: fld((rep.opts || [])[0] || 'الخيار', `<select name="opt">${((rep.opts || [])[1] || []).map(([v, t]) => opt(v, t, F.opt)).join('')}</select>`)
   }[k])).join('');
   let out;
@@ -350,7 +352,7 @@ route('reports', () => {
       <form class="form-grid filters" id="r-f">${fld('من', `<input type="date" name="from" value="${F.from}">`)}${fld('إلى', `<input type="date" name="to" value="${F.to}">`)}${fld('الفرع', `<select name="b">${branchOptions(F.b, true)}</select>`)}${extra}</form>
       <div class="toolbar"><button class="btn primary" id="r-go">عرض</button><button class="btn" id="r-out">🖨 طباعة / PDF / Excel / واتساب</button><input type="search" id="r-find" placeholder="بحث داخل التقرير"></div></div>
     <div class="doc-preview report-paper">${pHtml}</div></div>`;
-  const apply = () => { const p = new URLSearchParams(readForm($('#r-f'))); p.set('r', $('#r-sel').value); for (const [k, v] of [...p]) if (!v) p.delete(k); if (!$('#r-f [name=from]').value) p.set('from', ''); go('#/reports?' + p); };
+  const apply = () => { const p = new URLSearchParams(readForm($('#r-f'))); p.set('r', $('#r-sel').value); for (const [k, v] of [...p]) if (!v || v === 'false') p.delete(k); if (!$('#r-f [name=from]').value) p.set('from', ''); go('#/reports?' + p); };
   $('#r-sel').onchange = () => go('#/reports?r=' + $('#r-sel').value);
   if ($('#r-itq')) { itemSuggest($('#r-itq'), { onPick: it => { $('#r-itq').value = it.code + ' ' + it.name; $('#r-f [name=item]').value = it.id; } }); $('#r-itq').addEventListener('input', () => { if (!$('#r-itq').value.trim()) $('#r-f [name=item]').value = ''; }); }
   $('#r-go').onclick = apply; $('#r-f').onsubmit = e => { e.preventDefault(); apply(); };
