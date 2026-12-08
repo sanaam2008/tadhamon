@@ -334,3 +334,18 @@ R('k-manual-inv', 'الجرد والرقابة', 'قيود يدوية على ح�
   const rows = S.journals.filter(j => j.manual && inP(j.date, F)).flatMap(j => j.lines.filter(l => accs.has(l.acc)).map(l => ({ no: j.no, date: j.date, acc: accLabel(l.acc), dr: l.dr, cr: l.cr, memo: j.memo, by: j.by })));
   return { kpis: [{ t: 'سطور', v: rows.length, cls: rows.length ? 'bad' : 'ok' }], cols: [C('no', 'القيد'), C('date', 'التاريخ'), C('acc', 'الحساب'), C('dr', 'مدين', 'money'), C('cr', 'دائن', 'money'), C('memo', 'البيان'), C('by', 'المستخدم')], rows, total: { dr: r2(sum(rows, 'dr')), cr: r2(sum(rows, 'cr')) }, note: 'المفروض صفر: أي قيد يدوي على حسابات المخزون يفسد المطابقة مع دفتر الحركات. صحّح بمستند مخزني بدل القيد.' };
 });
+
+/* ---------- سجل التقارير المصدرة (للمتابعة) ---------- */
+R('k-issued', 'الجرد والرقابة', 'سجل التقارير المطبوعة والمصدّرة (بالرقم المتسلسل)', F => {
+  const m = new Map();
+  for (const l of S.log || []) {
+    if (l.action !== 'إصدار تقرير') continue;
+    const d = (l.at || '').slice(0, 10); if (F.from && d < F.from) continue; if (F.to && d > F.to) continue;
+    const no = String(l.detail).split(' ')[0], x = m.get(l.ref) || { no, t: String(l.detail).slice(no.length + 1), first: l.at, by: l.user, n: 0, last: '', lastBy: '' };
+    x.n++; x.last = l.at; x.lastBy = l.user; m.set(l.ref, x);
+  }
+  const rows = [...m.values()].map(x => ({ date: x.first.slice(0, 10), no: x.no, t: x.t, by: x.by, n: x.n, last: x.n > 1 ? x.last.slice(0, 16).replace('T', ' ') + ' — ' + x.lastBy : '' }));
+  return { kpis: [{ t: 'تقارير مصدرة', v: rows.length }, { t: 'إعادات طباعة', v: rows.reduce((a, r) => a + r.n - 1, 0), cls: rows.some(r => r.n > 1) ? 'warn' : '' }],
+    cols: [C('date', 'التاريخ'), C('no', 'الرقم المتسلسل'), C('t', 'البيان'), C('by', 'أصدره'), C('n', 'عدد النسخ', 'num'), C('last', 'آخر نسخة')], rows,
+    note: 'كل تقرير (نفس الفترة والفرع والخيار) ياخذ رقماً متسلسلاً واحداً عند أول طباعة أو تصدير، وأي طباعة بعدها تظهر «نسخة n» وتُسجّل هنا.' };
+});

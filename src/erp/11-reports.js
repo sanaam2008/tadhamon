@@ -12,6 +12,14 @@ function chronoSort(out, rep) {
   const key = r => String(r[dc.k]) + ' ' + (tc ? String(r[tc.k] || '') : '');
   out.rows = out.rows.map((r, i) => [r, i]).sort((a, b) => key(a[0]).localeCompare(key(b[0])) || (nc ? String(a[0][nc.k] || '').localeCompare(String(b[0][nc.k] || ''), 'en', { numeric: true }) : 0) || a[1] - b[1]).map(x => x[0]);
 }
+/** الرقم المتسلسل للتقرير المطبوع: رقم واحد لكل (تقرير + فترة + فرع + خيار)، وإعادة الطباعة تُعلَّم «نسخة n» — للمتابعة */
+const rptKey = (rep, F) => [rep.id, F.from || '', F.to || '', F.b || '', F.opt || '', F.month || '', F.year || ''].join('|');
+function rptIssued(k) { const xs = (S.log || []).filter(l => l.action === 'إصدار تقرير' && l.ref === k); return xs.length ? { no: String(xs[0].detail).split(' ')[0], n: xs.length } : null; }
+function rptIssue(rep, F) {
+  const k = rptKey(rep, F), old = rptIssued(k), no = old ? old.no : nextNo(rep.code || 'RPT');
+  logAct('إصدار تقرير', no + ' ' + rep.t + ' · ' + (F.from || 'البداية') + ' ← ' + F.to + (F.b ? ' · ' + branchName(F.b) : ''), k); commit();
+  const n = old ? old.n + 1 : 1; return { no, n, label: no + (n > 1 ? ' (نسخة ' + n + ')' : '') };
+}
 function R(id, cat, t, run, o = {}) { REPORTS.push({ id, cat, t, run, cost: !!o.cost, f: o.f || [], asOf: !!o.asOf, fn: o.fn, nd: o.nd, ft: o.ft, opts: o.opts, psigs: o.psigs }); }
 const inP = (d, F) => (!F.from || d >= F.from) && (!F.to || d <= F.to);
 const inB = (b, F) => !F.b || b === F.b;
@@ -352,7 +360,7 @@ route('reports', () => {
   const period = rep.f.includes('month') ? monthName(F.month) : rep.f.includes('year') ? 'سنة ' + F.year : rep.asOf && !F.from ? 'حتى ' + F.to : (F.from || 'البداية') + ' ← ' + F.to;
   const meta = metaGrid([['رمز التقرير', rep.code], ['القسم', rep.cat], ['الفترة', period], ['الفرع', F.b ? branchName(F.b) : 'كل الفروع'],
     F.item ? ['الصنف', (item(F.item) || {}).name] : null, F.account ? ['الحساب', accLabel(F.account)] : null, F.customer ? ['العميل', (cust(F.customer) || {}).name] : null, F.supplier ? ['المورد', (supp(F.supplier) || {}).name] : null,
-    ['عدد السجلات', out.rows.length], ['تاريخ الإصدار', today() + ' ' + nowTime()]]);
+    ['عدد السجلات', out.rows.length], ['تاريخ الإصدار', today() + ' ' + nowTime()], ['الرقم المتسلسل', (iss0 => iss0 ? iss0.no + ' (طُبع ' + iss0.n + ' مرة)' : 'يُصدر عند الطباعة')(rptIssued(rptKey(rep, F)))]]);
   const body = meta + (out.kpis ? kpis(out.kpis) : '') + table(out.cols, out.rows, { total: out.total }) + (out.note ? `<p class="rnote"><b>طريقة الحساب:</b> ${esc(out.note)}</p>` : '');
   const pHtml = paper(rep.t, body, { kind: 'تقرير ' + rep.cat + ' · ' + rep.code, sub: period, psigs: rep.psigs });
   const idx = reps.indexOf(rep), prev = reps[idx - 1], next = reps[idx + 1];
@@ -368,7 +376,10 @@ route('reports', () => {
   if ($('#r-itq')) { itemSuggest($('#r-itq'), { onPick: it => { $('#r-itq').value = it.code + ' ' + it.name; $('#r-f [name=item]').value = it.id; } }); $('#r-itq').addEventListener('input', () => { if (!$('#r-itq').value.trim()) $('#r-f [name=item]').value = ''; }); }
   $('#r-go').onclick = apply; $('#r-f').onsubmit = e => { e.preventDefault(); apply(); };
   $('#r-find').oninput = debounce(e => { const v = e.target.value.trim(); $$('.report-paper tbody tr').forEach(tr => tr.hidden = !!v && !smartMatch(tr.innerText, v)); }, 150);
-  $('#r-out').onclick = () => showOutput(rep.t, pHtml, { fileName: rep.code + ' ' + rep.t + ' ' + F.to });
+  $('#r-out').onclick = () => showOutput(rep.t, pHtml, { fileName: rep.code + ' ' + rep.t + ' ' + F.to, beforeOut: p => {
+    const r = rptIssue(rep, F), d = $$('.meta > div', p).find(x => x.children[0].textContent === 'الرقم المتسلسل'); if (d) d.children[1].textContent = r.label;
+    const sd = $$('.meta > div', $('.report-paper')).find(x => x.children[0].textContent === 'الرقم المتسلسل'); if (sd) sd.children[1].textContent = r.no + ' (طُبع ' + r.n + ' مرة)';
+  } });
 });
 
 /** عمود «المقاس» تلقائي في أي تقرير يعرض أصناف لها مقاس قطعة (قطع السجاد) — المقاس الأصلي من رقم الصنف أو الاسم المصحّح */

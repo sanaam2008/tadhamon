@@ -73,7 +73,7 @@ function fmtCell(v, f) {
 /** cols: [{k, t, f, w}] ; rows: objects ; opts: {total:{k:val}, onRow, empty} */
 function table(cols, rows, opts = {}) {
   const th = cols.map(c => `<th class="${c.f === 'money' || c.f === 'num' || c.f === 'pct' ? 'n' : ''}">${esc(c.t)}</th>`).join('');
-  const body = rows.length ? rows.map((r, i) => `<tr ${opts.onRow ? `data-i="${i}" class="click"` : ''}>${cols.map(c => `<td class="${c.f === 'money' || c.f === 'num' || c.f === 'pct' ? 'n' : ''} ${/^(code|roll|date|time|docNo|no|unit|prod|bc|barcode|ref)$/.test(c.k) ? 'nw' : ''} ${c.cls || ''}">${fmtCell(typeof c.v === 'function' ? c.v(r) : r[c.k], c.f)}</td>`).join('')}</tr>`).join('')
+  const body = rows.length ? rows.map((r, i) => `<tr ${opts.onRow ? `data-i="${i}" class="click"` : ''}>${cols.map(c => `<td class="${c.f === 'money' || c.f === 'num' || c.f === 'pct' ? 'n' : ''} ${c.k === 'name' || /الصنف|الجهة|البيان|ملاحظ|الوصف|العميل|المورد|الحساب|السبب|الموظف|المشروع|الاسم/.test(c.t || '') ? 'wr' : 'nw'} ${c.cls || ''}">${fmtCell(typeof c.v === 'function' ? c.v(r) : r[c.k], c.f)}</td>`).join('')}</tr>`).join('')
     : `<tr><td colspan="${cols.length}" class="empty">${esc(opts.empty || 'لا توجد بيانات')}</td></tr>`;
   let foot = '';
   if (opts.total) foot = `<tfoot><tr>${cols.map((c, i) => `<td class="${c.f === 'money' || c.f === 'num' ? 'n' : ''}">${i === 0 ? 'الإجمالي' : (opts.total[c.k] != null ? fmtCell(opts.total[c.k], c.f) : '')}</td>`).join('')}</tr></tfoot>`;

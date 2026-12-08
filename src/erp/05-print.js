@@ -37,7 +37,7 @@ function paper(title, body, { sub, sigs, by, kind, psigs } = {}) {
 const paperPsigs = p => { try { return JSON.parse(p.dataset.psigs || '[]'); } catch (e) { return []; } };
 
 /* ---------- عارض المخرجات ---------- */
-function showOutput(title, paperHtml, { fileName, phone, waText } = {}) {
+function showOutput(title, paperHtml, { fileName, phone, waText, beforeOut } = {}) {
   const ov = document.createElement('div'); ov.className = 'viewer';
   ov.innerHTML = `<div class="viewer-bar"><b>${esc(title)}</b><div class="out-btns">
       <button class="btn sm" data-a="print">🖨 طباعة</button><button class="btn sm" data-a="vpdf" title="نص قابل للنسخ والبحث، حجم صغير، أعلى دقة">PDF عالي الدقة</button><button class="btn sm" data-a="pdf" title="ملف جاهز للتنزيل والمشاركة">PDF سريع</button>
@@ -51,6 +51,7 @@ function showOutput(title, paperHtml, { fileName, phone, waText } = {}) {
   $$('button[data-a]', ov).forEach(b => b.onclick = async () => {
     const a = b.dataset.a;
     try {
+      if (beforeOut && !ov._issued && ['print', 'vpdf', 'pdf', 'doc', 'xls', 'share'].includes(a)) { ov._issued = true; beforeOut(p); }
       if (a === 'close') { ov.remove(); document.body.classList.remove('has-viewer'); }
       if (a === 'print') printPaper(p);
       if (a === 'vpdf') { toast('في نافذة الطباعة اختر «حفظ بتنسيق PDF» كوجهة الطباعة', 'warn'); setTimeout(() => printPaper(p), 400); }
@@ -70,7 +71,7 @@ function fitPaper(p, allowLand = true) {
   const box = document.createElement('div'); box.className = 'pdf-box'; document.body.appendChild(box);
   try {
     const tryW = land => {
-      const c = p.cloneNode(true); c.classList.remove('fit'); c.style.removeProperty('--tfs'); c.classList.toggle('landscape', land); c.classList.add('pdf-render');
+      const c = p.cloneNode(true); c.classList.remove('fit', 'wrapall'); c.style.removeProperty('--tfs'); c.classList.toggle('landscape', land); c.classList.add('pdf-render');
       box.innerHTML = ''; box.style.width = (land ? 1123 : 794) + 'px'; box.appendChild(c);
       for (const fs of [12, 11, 10, 9, 8]) {
         if (fs < 12) { c.classList.add('fit'); c.style.setProperty('--tfs', fs + 'px'); }
@@ -80,7 +81,7 @@ function fitPaper(p, allowLand = true) {
     };
     let land = p.classList.contains('landscape'), fs = tryW(land);
     if (!fs && !land && allowLand) { land = true; fs = tryW(true); }
-    fs = fs || 8;
+    p.classList.toggle('wrapall', !fs); fs = fs || 8;
     p.classList.toggle('landscape', land); p.classList.toggle('fit', fs < 12);
     if (fs < 12) p.style.setProperty('--tfs', fs + 'px'); else p.style.removeProperty('--tfs');
     return { land, fs };

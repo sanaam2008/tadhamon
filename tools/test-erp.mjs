@@ -1019,6 +1019,9 @@ const psg = await page.evaluate(async () => {
   return { durl, sig: sig.join('|'), pages, noDoor: !daily.cols.some(c => c.k === 'door'), word: [...pp.querySelectorAll('.sigs .sig b')].map(b => b.textContent).join('|') };
 });
 fs.writeFileSync(path.join(OUT, 'erp-exit-topdf.pdf'), Buffer.from(psg.durl.split(',')[1], 'base64')); delete psg.durl;
+const rsn = await page.evaluate(() => { const rep = REPORTS.find(r => r.id === 'x-daily-d'), a = rptIssue(rep, { from: '2026-12-08', to: '2026-12-08', b: '' }), a2 = rptIssue(rep, { from: '2026-12-08', to: '2026-12-08', b: '' }), b = rptIssue(rep, { from: '2026-12-07', to: '2026-12-07', b: '' }), k = REPORTS.find(r => r.id === 'k-issued').run({ from: '', to: today() });
+  return { a: a.label, a2: a2.label, b: b.label, diff: a.no !== b.no && a.no === a2.no, reg: k.rows.length >= 2 }; });
+ok('كل تقرير يومي برقم متسلسل مختلف، وإعادة الطباعة «نسخة n»، وسجل التقارير المصدرة', rsn.diff && /نسخة 2/.test(rsn.a2) && rsn.reg, JSON.stringify(rsn));
 await page.emulateMedia({ media: 'print' }); await page.pdf({ path: path.join(OUT, 'erp-exit-print.pdf'), format: 'A4', landscape: true, preferCSSPageSize: true }); await page.emulateMedia({ media: 'screen' });
 await page.evaluate(() => { document.getElementById('print-root').remove(); document.body.classList.remove('printing'); });
 ok('تقارير الخروج: توقيع مسؤول الفرع والمحاسب أسفل كل صفحة (PDF وطباعة وWord) وبدون عمود الباب في اليومي التفصيلي', psg.sig === 'مسؤول الفرع|المحاسب' && psg.pages >= 1 && psg.noDoor && psg.word === 'مسؤول الفرع|المحاسب', JSON.stringify(psg));
