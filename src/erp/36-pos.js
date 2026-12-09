@@ -180,7 +180,7 @@ route('pos', () => {
       S.docs.push(W);
       try { postDoc(W); } catch (e) { S.docs = S.docs.filter(x => x !== W); if (S.customers.length > nCust && S.customers[S.customers.length - 1].quick) S.customers.length = nCust; throw e; }
       commit(); toast('تم البيع: ' + W.no + (W.change > 0 ? ' — الباقي ' + money(W.change) : ''));
-      P.done = true; openDocOutput(W);
+      P.done = true; if (rcptAuto()) printReceipt(W); else openDocOutput(W);
       setTimeout(() => ROUTES.pos(), 0);
     } catch (e) { toast(e.message, 'err'); }
   };

@@ -479,3 +479,22 @@ kbd{font:11px/1 monospace;background:rgba(0,0,0,.12);border-radius:4px;padding:2
 .sys-strip a{flex:none;display:flex;align-items:center;gap:8px;padding:8px 12px;border-radius:12px;background:#fff;border:1px solid var(--line);border-inline-start:4px solid var(--sc);text-decoration:none;color:var(--ink);font-size:13px;white-space:nowrap}
 .sys-strip a:hover{background:color-mix(in srgb,var(--sc) 8%,#fff)}.sys-strip i{font-style:normal}
 @media (max-width:600px){.sys-body{grid-template-columns:minmax(0,1fr)}.sys-hero{padding:14px}.sys-kp div{min-width:0;flex:1}}
+/* ---------- طباعة مضغوطة للمستندات ---------- */
+.paper.docp{padding:22px 30px 18px}.paper.docp .sigs{margin-top:54px}.paper.docp .stamp{top:-56px;width:60px;height:60px}
+.paper.docp .totals{gap:2px;margin-top:6px}.paper.docp .totals>div{font-size:12px}.paper.docp .totals .grand{font-size:15px}
+.paper.docp .pf{margin-top:12px;padding-top:5px;font-size:9.5px}.paper.docp .notes,.paper.docp .terms{font-size:11px;margin:6px 0}.paper.docp .terms ol{margin:2px 0;padding-inline-start:18px}
+/* ---------- الإيصال الحراري 80 مم ---------- */
+.receipt{width:72mm;margin:0 auto;padding:3mm 2mm;background:#fff;color:#000;font:12px/1.45 'IBM Plex Sans Arabic',Tahoma,sans-serif}
+.receipt table{width:100%;border-collapse:collapse}.receipt td,.receipt th{padding:1px 0;vertical-align:top}
+.rc-h{display:flex;flex-direction:column;align-items:center;text-align:center;gap:1px}.rc-h img{width:16mm;height:16mm;object-fit:contain}.rc-h b{font-size:14px}.rc-h small{font-size:10.5px}
+.rc-t{text-align:center;font-weight:700;font-size:13px;border-top:1px dashed #000;border-bottom:1px dashed #000;margin:4px 0;padding:2px 0}
+.rc-m td:first-child{width:22mm;color:#333}.rc-m td{font-size:11px}
+.rc-l{margin-top:3px;border-top:1px dashed #000}.rc-l th{font-size:10px;font-weight:600;text-align:right;border-bottom:1px dashed #000}.rc-l th:last-child,.rc-l td:last-child{text-align:left}
+.rc-n{font-weight:600;padding-top:3px!important}.rc-n small{font-weight:400}.rc-q td{font-size:11px;font-variant-numeric:tabular-nums}
+.rc-tot{border-top:1px dashed #000;margin-top:3px}.rc-tot td:last-child{text-align:left;font-variant-numeric:tabular-nums}
+.rc-g td{font-size:15px;font-weight:800;border-top:1px solid #000;padding-top:2px}
+.rc-v{display:flex;flex-direction:column;align-items:center;border:1px dashed #000;padding:4px;margin:4px 0}.rc-v b{font-size:18px}
+.rc-qr{display:flex;justify-content:center;margin:6px 0 3px}.rc-c{text-align:center;font-weight:700}
+.rc-f{text-align:center;font-size:10.5px;border-top:1px dashed #000;padding-top:3px}
+.rc-prev{background:#eef0ee;padding:10px;border-radius:10px;max-height:60vh;overflow:auto}.rc-prev .receipt{box-shadow:0 4px 14px rgba(0,0,0,.12)}
+@media print{#print-root.rc-root .receipt{width:72mm;margin:0;padding:2mm}}

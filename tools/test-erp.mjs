@@ -1105,6 +1105,14 @@ const sy = await page.evaluate(async () => { const bad = [], res = [];
 ok('الأنظمة المتكاملة: ' + sy.tiles + ' نظام، لكل نظام عملياته وتقاريره وروابط سليمة', !sy.bad.length && sy.tiles >= 14 && sy.res.every(r => !/:0\//.test(r)) && sy.reps >= sy.all * 0.8, JSON.stringify(sy));
 await page.screenshot({ path: path.join(OUT, 'erp-systems.png'), fullPage: true });
 await page.evaluate(() => { location.hash = '#/sys/sales'; }); await page.waitForTimeout(200); await page.screenshot({ path: path.join(OUT, 'erp-sys-sales.png'), fullPage: true });
+// الإيصال الحراري 80 مم + QR الزكاة + زر الإيصال في العارض
+const rcp = await page.evaluate(() => { const d = S.docs.filter(x => x.type === 'inv' && live(x) && x.method === 'split').pop() || S.docs.filter(x => x.type === 'inv' && live(x)).pop();
+  const h = receiptHtml(d), box = document.createElement('div'); box.innerHTML = h; document.body.appendChild(box); hydrateCodes(box);
+  const w = box.querySelector('.receipt').getBoundingClientRect().width, qr = !!box.querySelector('.rc-qr svg'); box.remove();
+  const raw = atob(zatcaQR('ش', '300', '2026-01-01T00:00:00Z', 115, 15)); const tags = []; for (let i = 0; i < raw.length;) { tags.push(raw.charCodeAt(i)); i += 2 + raw.charCodeAt(i + 1); }
+  openDocOutput(d); const btn = !!document.querySelector('.viewer [data-a=rcpt]'); document.querySelector('.viewer [data-a=close]').click();
+  return { w: Math.round(w), qr, tags: tags.join(','), btn, pay: /مدى|نقدي/.test(h), title: /فاتورة ضريبية مبسطة/.test(h) }; });
+ok('إيصال حراري 80 مم: عرض 72 مم، QR الزكاة (5 حقول TLV)، طرق الدفع، وزر الإيصال في عارض المستند', rcp.w >= 265 && rcp.w <= 280 && rcp.qr && rcp.tags === '1,2,3,4,5' && rcp.btn && rcp.pay && rcp.title, JSON.stringify(rcp));
 const ob = await page.evaluate(() => { const save = S.branches.map(b => b.active); S.branches.forEach((b, i) => { b.active = i === 0; }); const r = { one: oneBranch(), act: activeBranches().length, opts: branchOptions('', true).includes('كل الفروع') }; S.branches.forEach((b, i) => { b.active = save[i]; }); return r; });
 ok('وضع الفرع الواحد: إخفاء اختيار الفرع و«كل الفروع»', ob.one && ob.act === 1 && !ob.opts, JSON.stringify(ob));
 await page.evaluate(() => { location.hash = '#/home'; }); await page.waitForTimeout(300); await page.screenshot({ path: path.join(OUT, 'erp-home.png'), fullPage: true });

@@ -32,16 +32,16 @@ function paperFooter(sigs = [], opts = {}) {
 const metaGrid = pairs => `<div class="meta">${pairs.filter(p => p && p[1] !== undefined && p[1] !== '').map(([k, v]) => `<div><span>${esc(k)}</span><b>${esc(v)}</b></div>`).join('')}</div>`;
 function paper(title, body, { sub, sigs, by, kind, psigs } = {}) {
   const ps = (psigs || []).length ? `<div class="sigs psig-src">${psigs.map(r => `<div class="sig"><div class="sig-blank"></div><b>${esc(r)}</b><span></span></div>`).join('')}</div><div class="psig-print">${psigs.map(r => `<div><i></i><b>${esc(r)}</b></div>`).join('')}</div>` : '';
-  return `<div class="paper${/^تقرير/.test(kind || '') ? ' rep' : ''}" data-title="${esc(title)}"${ps ? ` data-psigs="${esc(JSON.stringify(psigs))}"` : ''}><img class="wm" src="${LOGO}" alt="">${paperHeader(title, sub, kind)}<div class="pb">${body}</div>${paperFooter(sigs || [], { by })}${ps}</div>`;
+  return `<div class="paper rep${/^تقرير/.test(kind || '') ? ' rpt' : ' docp'}" data-title="${esc(title)}"${ps ? ` data-psigs="${esc(JSON.stringify(psigs))}"` : ''}><img class="wm" src="${LOGO}" alt="">${paperHeader(title, sub, kind)}<div class="pb">${body}</div>${paperFooter(sigs || [], { by })}${ps}</div>`;
 }
 const paperPsigs = p => { try { return JSON.parse(p.dataset.psigs || '[]'); } catch (e) { return []; } };
 
 /* ---------- عارض المخرجات ---------- */
-function showOutput(title, paperHtml, { fileName, phone, waText, beforeOut } = {}) {
+function showOutput(title, paperHtml, { fileName, phone, waText, beforeOut, receipt } = {}) {
   const ov = document.createElement('div'); ov.className = 'viewer';
   ov.innerHTML = `<div class="viewer-bar"><b>${esc(title)}</b><div class="out-btns">
       <button class="btn sm" data-a="print">🖨 طباعة</button><button class="btn sm" data-a="vpdf" title="نص قابل للنسخ والبحث، حجم صغير، أعلى دقة">PDF عالي الدقة</button><button class="btn sm" data-a="pdf" title="ملف جاهز للتنزيل والمشاركة">PDF سريع</button>
-      <button class="btn sm" data-a="doc">Word</button><button class="btn sm" data-a="xls">Excel</button><select class="ori" data-a="ori" title="اتجاه الصفحة"><option value="p">عمودي</option><option value="l">أفقي</option></select><button class="btn sm wa" data-a="share">مشاركة واتساب</button>
+      <button class="btn sm" data-a="doc">Word</button><button class="btn sm" data-a="xls">Excel</button><select class="ori" data-a="ori" title="اتجاه الصفحة"><option value="p">عمودي</option><option value="l">أفقي</option></select><button class="btn sm wa" data-a="share">مشاركة واتساب</button>${receipt ? '<button class="btn sm" data-a="rcpt" title="طابعة حرارية 80 مم">🧾 إيصال 80مم</button>' : ''}
       <button class="btn sm" data-a="close">إغلاق</button></div></div><div class="viewer-body">${paperHtml}</div>`;
   document.body.appendChild(ov); document.body.classList.add('has-viewer');
   const p = $('.paper', ov), name = (fileName || title).replace(/[\\/:*?"<>|]/g, '-');
@@ -53,6 +53,7 @@ function showOutput(title, paperHtml, { fileName, phone, waText, beforeOut } = {
     try {
       if (beforeOut && !ov._issued && ['print', 'vpdf', 'pdf', 'doc', 'xls', 'share'].includes(a)) { ov._issued = true; beforeOut(p); }
       if (a === 'close') { ov.remove(); document.body.classList.remove('has-viewer'); }
+      if (a === 'rcpt' && receipt) return showReceipt(receipt);
       if (a === 'print') printPaper(p);
       if (a === 'vpdf') { toast('في نافذة الطباعة اختر «حفظ بتنسيق PDF» كوجهة الطباعة', 'warn'); setTimeout(() => printPaper(p), 400); }
       if (a === 'pdf') { b.disabled = true; const blob = await toPdf(p); downloadFile(name + '.pdf', blob); b.disabled = false; }
@@ -320,5 +321,5 @@ function docPaper(d) {
 }
 function openDocOutput(d) {
   const p = cust(d.partner);
-  showOutput(DOC_TYPES[d.type].t + ' ' + (d.no || ''), docPaper(d), { fileName: (d.no || DOC_TYPES[d.type].t), phone: p && p.phone, waText: DOC_TYPES[d.type].t + ' رقم ' + d.no + ' من ' + S.settings.company + ' بمبلغ ' + money(docTotals(d).total || d.amount) });
+  showOutput(DOC_TYPES[d.type].t + ' ' + (d.no || ''), docPaper(d), { fileName: (d.no || DOC_TYPES[d.type].t), phone: p && p.phone, waText: DOC_TYPES[d.type].t + ' رقم ' + d.no + ' من ' + S.settings.company + ' بمبلغ ' + money(docTotals(d).total || d.amount), receipt: ['inv', 'sret', 'rv', 'pv', 'quote'].includes(d.type) && d.no ? d : null });
 }
