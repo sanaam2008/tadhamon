@@ -52,11 +52,23 @@ function inScope(sc, it) {
   return true;
 }
 /* ---------- العروض ---------- */
-const PROMO_T = { pct: 'نسبة خصم %', amount: 'خصم مبلغ (ر.س)', fixed: 'سعر عرض ثابت', qty: 'خصم حسب الكمية', leftover: 'بواقي الرولات', stale: 'تصفية الراكد', gift: 'اشترِ وخذ هدية' };
-function promoState(p, d = today()) { if (!p.active) return 'off'; if (p.from && d < p.from) return 'soon'; if (p.to && d > p.to) return 'ended'; return 'on'; }
-function promoPrice(p, base) { const v = num(p.value); const x = p.type === 'amount' ? base - v : p.type === 'fixed' ? v : base * (1 - v / 100); return Math.max(0, r2(x)); }
+const PROMO_T = { pct: 'نسبة خصم %', amount: 'خصم مبلغ (ر.س)', fixed: 'سعر عرض ثابت', qty: 'خصم حسب الكمية', tier: 'خصم متدرّج بالكمية (شرائح)', cust: 'خصم لعملاء مميزين (VIP)', leftover: 'بواقي الرولات', stale: 'تصفية الراكد', gift: 'اشترِ وخذ هدية',
+  bxgy: 'اشترِ X وخذ Y مجاناً (BOGO)', nth: 'اشترِ X وخذ Y بخصم % (الثانية بنصف السعر)', bundle: 'باقة / اختر N بسعر ثابت (Mix & Match)', cart: 'خصم على الفاتورة عند حد شراء', svc: 'تركيب/توصيل مجاني عند حد شراء', coupon: 'كوبون خصم', cashback: 'قسيمة استرداد للزيارة القادمة' };
+/** أنواع تُحسب على مستوى السلة (بعد خصم السطر) */
+const CART_TYPES = ['bxgy', 'nth', 'bundle', 'cart', 'svc', 'coupon', 'cashback'];
+function promoState(p, d = today()) {
+  if (!p.active || p.approval === 'pending') return 'off'; if (p.from && d < p.from) return 'soon'; if (p.to && d > p.to) return 'ended';
+  if (p.days && p.days.length && !p.days.includes(new Date(d + 'T12:00:00').getDay())) return 'off';
+  if ((p.hFrom || p.hTo) && d === today()) { const t = nowTime().slice(0, 5); if ((p.hFrom && t < p.hFrom) || (p.hTo && t > p.hTo)) return 'off'; }
+  if (typeof promoExhausted === 'function' && promoExhausted(p)) return 'ended';
+  return 'on';
+}
+const tierPct = (p, q) => { let v = 0; for (const t of (p.tiers || []).slice().sort((a, b) => a.min - b.min)) if (num(q) >= num(t.min)) v = num(t.pct); return v; };
+function promoPrice(p, base, ctx = {}) { if (p.type === 'tier') return Math.max(0, r2(base * (1 - tierPct(p, ctx.qty) / 100))); const v = num(p.value); const x = p.type === 'amount' ? base - v : p.type === 'fixed' ? v : base * (1 - v / 100); return Math.max(0, r2(x)); }
 function promoMatches(p, it, ctx = {}) {
-  if (p.type === 'gift' || promoState(p, ctx.date || today()) !== 'on') return false;
+  if (p.type === 'gift' || CART_TYPES.includes(p.type) || promoState(p, ctx.date || today()) !== 'on') return false;
+  if (p.type === 'tier' && !(tierPct(p, ctx.qty) > 0)) return false;
+  if (p.type === 'cust') { const c = ctx.customerId && cust(ctx.customerId); if (!c || c.cash || !((p.custIds || []).includes(c.id) || (p.vipAll && c.vip))) return false; }
   if (p.branches && p.branches.length && ctx.branch && !p.branches.includes(ctx.branch)) return false;
   if (p.retailOnly && ctx.list) return false;
   if (!inScope(p.scope, it)) return false;
@@ -72,7 +84,7 @@ function listPriceOf(pl, it) { if (!pl) return num(it.price); const f = pl.price
 function priceFor(it, ctx = {}) {
   PX(); const pl = custList(ctx.customerId), base = listPriceOf(pl, it);
   let best = null;
-  for (const p of S.promos) if (promoMatches(p, it, { ...ctx, list: pl })) { const pr = promoPrice(p, base); if (pr < base - 0.004 && (!best || pr < best.price)) best = { price: pr, promo: p }; }
+  for (const p of S.promos) if (promoMatches(p, it, { ...ctx, list: pl })) { const pr = promoPrice(p, base, ctx); if (pr < base - 0.004 && (!best || pr < best.price || (Math.abs(pr - best.price) < 0.004 && num(p.prio) > num(best.promo.prio)))) best = { price: pr, promo: p }; }
   // التصفية: سعرها يُطبّق لو أقل من العرض
   const clr = typeof clearFor === 'function' ? clearFor(it, ctx.rollId, ctx.date || today(), ctx.branch) : null;
   if (clr) { const pr = clrPrice(clr, base); if (pr < base - 0.004 && (!best || pr < best.price + 0.004)) best = { price: pr, clear: clr }; }
@@ -105,6 +117,7 @@ function applyPricing(W) {
     if (isRollItem(g) && (!l.rollId || rollRemaining(l.rollId) < n)) { const s = typeof suggestRoll === 'function' ? suggestRoll(g.id, W.branch, n, {}) : null; l.rollId = s ? s.roll.id : ''; }
     W.lines.push(l);
   }
+  if (typeof applyCartPromos === 'function') applyCartPromos(W);
 }
 /** حدود الخصم + حماية التكلفة قبل الحفظ */
 async function pricingGuard(W) {
@@ -268,56 +281,17 @@ function pBulk(box) {
 /* ===== 2) العروض والتخفيضات ===== */
 function pPromos(box) {
   const ST = { on: ['ساري', 'ok'], soon: ['قادم', 'info'], ended: ['منتهي', 'muted'], off: ['موقوف', 'muted'] };
+  const st0 = promoState; const promoStateUI = p => p.approval === 'pending' ? 'pend' : st0(p); ST.pend = ['بانتظار الاعتماد', 'warn'];
   const rows = S.promos.slice().reverse();
   const scopeTxt = p => { const s = p.scope || {}; return [s.depts && s.depts.length ? s.depts.join('، ') : '', s.codes ? 'أرقام ' + s.codes : '', s.widths && s.widths.length ? 'عرض ' + s.widths.join('/') : '', s.sizes && s.sizes.length ? 'مقاس ' + s.sizes.join('/') : ''].filter(Boolean).join(' · ') || 'كل الأصناف'; };
   const valTxt = p => p.type === 'pct' || p.type === 'qty' || p.type === 'leftover' || p.type === 'stale' ? (p.type === 'amount' ? money(p.value) : p.value + '%') + (p.type === 'qty' ? ' من ' + p.minQty : p.type === 'leftover' ? ' للرول ≤ ' + p.leftoverM + ' م' : p.type === 'stale' ? ' للراكد ' + p.staleDays + ' يوم' : '') : p.type === 'amount' ? money(p.value) + ' خصم' : p.type === 'fixed' ? money(p.value) : p.type === 'gift' ? `كل ${p.buyQty} ← ${p.giftQty} ${(item(p.giftItemId) || {}).name || ''}` : '';
-  box.innerHTML = `<div class="toolbar"><button class="btn primary" id="pr-new">+ عرض جديد</button><span class="muted small">العرض يتطبق تلقائياً في نقطة البيع والفواتير وعروض الأسعار، وتطلع البطاقة بسعر العرض والسعر القديم مشطوب.</span></div>
-    <div class="card">${table([{ k: 'no', t: 'الرقم' }, { k: 'name', t: 'العرض' }, { k: 'type', t: 'النوع', v: p => PROMO_T[p.type] }, { k: 'val', t: 'القيمة', v: valTxt }, { k: 'sc', t: 'النطاق', v: scopeTxt }, { k: 'n', t: 'أصناف', f: 'num', v: p => S.items.filter(i => inScope(p.scope, i)).length }, { k: 'from', t: 'من' }, { k: 'to', t: 'إلى' }, { k: 'b', t: 'الفروع', v: p => p.branches && p.branches.length ? p.branches.map(branchName).join('، ') : 'كل الفروع' }, { k: 'st', t: 'الحالة', f: 'html', v: p => badge(...ST[promoState(p)]) }], rows, { onRow: 1, empty: 'لا توجد عروض' })}</div>`;
+  box.innerHTML = `<div class="toolbar"><button class="btn primary" id="pr-new">+ عرض جديد</button><button class="btn" id="pr-loy">⭐ نقاط الولاء</button><span class="muted small">العرض يتطبق تلقائياً في نقطة البيع والفواتير وعروض الأسعار، وتطلع البطاقة بسعر العرض والسعر القديم مشطوب.</span></div>
+    <div class="card">${table([{ k: 'no', t: 'الرقم' }, { k: 'name', t: 'العرض' }, { k: 'type', t: 'النوع', v: p => PROMO_T[p.type] }, { k: 'val', t: 'القيمة', v: p => promoValTxt(p) || valTxt(p) }, { k: 'sc', t: 'النطاق', v: scopeTxt }, { k: 'n', t: 'أصناف', f: 'num', v: p => S.items.filter(i => inScope(p.scope, i)).length }, { k: 'from', t: 'من' }, { k: 'to', t: 'إلى' }, { k: 'b', t: 'الفروع', v: p => p.branches && p.branches.length ? p.branches.map(branchName).join('، ') : 'كل الفروع' }, { k: 'st', t: 'الحالة', f: 'html', v: p => badge(...ST[promoStateUI(p)]) }], rows, { onRow: 1, empty: 'لا توجد عروض' })}</div>`;
   bindRows(box, rows, p => promoModal(p));
   $('#pr-new').onclick = () => promoModal();
+  $('#pr-loy').onclick = () => loyaltyModal();
 }
-async function promoModal(p) {
-  const isNew = !p; p = p ? JSON.parse(JSON.stringify(p)) : { id: uid(), type: 'pct', value: 10, from: today(), to: addDays(today(), 14), active: true, branches: [], scope: { depts: [], widths: [], sizes: [], groups: [], models: [] } };
-  p.scope = p.scope || {}; ['depts', 'widths', 'sizes'].forEach(k => p.scope[k] = p.scope[k] || []);
-  const body = () => `<div class="form-grid">${fld('اسم العرض', `<input id="pp-name" value="${esc(p.name || '')}" placeholder="مثال: تخفيضات الصيف">`)}${fld('النوع', `<select id="pp-type">${Object.entries(PROMO_T).map(([k, t]) => opt(k, t, p.type)).join('')}</select>`)}
-    ${p.type !== 'gift' ? fld(p.type === 'amount' ? 'مبلغ الخصم (ر.س)' : p.type === 'fixed' ? 'سعر العرض (ر.س)' : 'نسبة الخصم %', `<input id="pp-val" type="number" step="0.01" value="${esc(p.value ?? '')}">`) : ''}
-    ${p.type === 'qty' ? fld('الحد الأدنى للكمية في السطر', `<input id="pp-minq" type="number" step="0.01" value="${esc(p.minQty ?? 50)}">`) : ''}
-    ${p.type === 'leftover' ? fld('الرول المتبقي منه أقل من أو يساوي (م)', `<input id="pp-left" type="number" step="0.1" value="${esc(p.leftoverM ?? 6)}">`) : ''}
-    ${p.type === 'stale' ? fld('لم يُبع منذ (يوم)', `<input id="pp-stale" type="number" value="${esc(p.staleDays ?? 180)}">`) : ''}
-    ${p.type === 'gift' ? `${fld('كل كمية مشتراة', `<input id="pp-buy" type="number" step="0.01" value="${esc(p.buyQty ?? 20)}">`)}${fld('الهدية (صنف)', `<select id="pp-gift">${S.items.map(i => opt(i.id, codeTxt(i.code) + ' ' + i.name, p.giftItemId)).join('')}</select>`)}${fld('كمية الهدية', `<input id="pp-gq" type="number" step="0.01" value="${esc(p.giftQty ?? 1)}">`)}` : ''}
-    ${fld('من تاريخ', `<input id="pp-from" type="date" value="${esc(p.from || '')}">`)}${fld('إلى تاريخ', `<input id="pp-to" type="date" value="${esc(p.to || '')}">`)}
-    ${fld('ساري', `<label class="chk"><input type="checkbox" id="pp-act" ${p.active ? 'checked' : ''}> مفعّل</label>`, 'chk')}${fld('العملاء', `<label class="chk"><input type="checkbox" id="pp-retail" ${p.retailOnly ? 'checked' : ''}> لعملاء القطاعي فقط (لا يُجمع مع قوائم الأسعار الخاصة)</label>`, 'chk')}</div>
-    <h4>الفروع <small class="muted">(بدون تحديد = كل الفروع)</small></h4><div class="chips">${S.branches.map(b => `<button type="button" class="chip ${p.branches.includes(b.id) ? 'on' : ''}" data-pb="${b.id}">${esc(b.name)}</button>`).join('')}</div>
-    <h4>النطاق <small class="muted">(بدون تحديد = كل الأصناف)</small></h4>
-    <div id="pp-scp">${scopePanel(p.scope)}</div>
-    <div class="form-grid">${fld('أرقام الأصناف (مثال: 1001-1010, 2003)', `<input id="pp-codes" dir="ltr" value="${esc(p.scope.codes || '')}">`)}${fld('ملاحظة', `<input id="pp-note" value="${esc(p.note || '')}">`)}</div>
-    <p class="muted small" id="pp-n"></p>`;
-  return modal(isNew ? 'عرض جديد' : 'العرض ' + p.no, body(), {
-    wide: true,
-    onOpen: ov => {
-      const rd = () => { p.name = $('#pp-name', ov).value.trim(); p.type = $('#pp-type', ov).value; const g = id => $(id, ov); if (g('#pp-val')) p.value = num(g('#pp-val').value); if (g('#pp-minq')) p.minQty = num(g('#pp-minq').value); if (g('#pp-left')) p.leftoverM = num(g('#pp-left').value); if (g('#pp-stale')) p.staleDays = num(g('#pp-stale').value); if (g('#pp-buy')) { p.buyQty = num(g('#pp-buy').value); p.giftItemId = g('#pp-gift').value; p.giftQty = num(g('#pp-gq').value); } p.from = g('#pp-from').value; p.to = g('#pp-to').value; p.active = g('#pp-act').checked; p.retailOnly = g('#pp-retail').checked; p.scope.codes = g('#pp-codes').value.trim(); p.note = g('#pp-note').value.trim(); };
-      const wire = () => {
-        $('#pp-type', ov).onchange = () => { rd(); $('.modal-b', ov).innerHTML = body(); wire(); };
-        $$('[data-pb]', ov).forEach(b => b.onclick = () => { const i = p.branches.indexOf(b.dataset.pb); if (i >= 0) p.branches.splice(i, 1); else p.branches.push(b.dataset.pb); b.classList.toggle('on'); });
-        const scp = () => bindScopePanel($('#pp-scp', ov), p.scope, () => { $('#pp-scp', ov).innerHTML = scopePanel(p.scope); scp(); cnt(); }); scp();
-        $('#pp-codes', ov).oninput = () => { p.scope.codes = $('#pp-codes', ov).value.trim(); cnt(); };
-        cnt();
-      };
-      const cnt = () => { const xs = S.items.filter(i => inScope(p.scope, i)); $('#pp-n', ov).textContent = `يشمل ${xs.length} صنف${xs.length && xs.length <= 6 ? ': ' + xs.map(i => i.name).join('، ') : ''}`; };
-      ov._rd = rd; wire();
-    },
-    actions: [{ label: 'حفظ', cls: 'primary', onClick: ov => {
-      ov._rd(); if (!p.name) throw new Error('اكتب اسم العرض'); if (p.from && p.to && p.to < p.from) throw new Error('تاريخ النهاية قبل البداية');
-      if (p.type !== 'gift' && !(num(p.value) > 0)) throw new Error('أدخل القيمة'); if (['pct', 'qty', 'leftover', 'stale'].includes(p.type) && p.value >= 100) throw new Error('النسبة لازم تكون أقل من 100%');
-      if (p.type === 'gift' && !(p.buyQty > 0 && p.giftQty > 0 && item(p.giftItemId))) throw new Error('أكمل بيانات الهدية');
-      if (canCost() && p.type !== 'gift') { const below = S.items.filter(i => inScope(p.scope, i) && isStock(i) && num(i.cost) > 0 && exVat(promoPrice(p, num(i.price))) < num(i.cost)); if (below.length && !confirm('تنبيه: سعر العرض تحت التكلفة لـ ' + below.length + ' صنف (' + below.slice(0, 3).map(i => i.name).join('، ') + '). حفظ؟')) return false; }
-      const ex = S.promos.find(x => x.id === p.id);
-      if (ex) Object.assign(ex, p); else { p.no = nextNo('PRM', 3); p.createdBy = me().name; p.createdAt = today(); S.promos.push(p); }
-      S.items.filter(i => inScope(p.scope, i)).forEach(i => i.priceChangedAt = new Date().toISOString());
-      logAct(ex ? 'تعديل عرض' : 'إضافة عرض', p.name); commit(); ROUTES.pricing(); return true;
-    } }, ...(isNew ? [] : [{ label: p.active ? 'إيقاف العرض' : 'تفعيل', onClick: () => { const ex = S.promos.find(x => x.id === p.id); ex.active = !ex.active; logAct('تغيير حالة عرض', ex.name); commit(); ROUTES.pricing(); return true; } }, { label: '🏷 بطاقات العرض', onClick: () => { openLabels('price', S.items.filter(i => inScope(p.scope, i) && i.active !== false && i.unit !== 'خدمة').map(i => ({ item: i, qty: 1 }))); return true; } }]), { label: 'إلغاء', value: null }]
-  });
-}
+/* محرر العروض: انظر 40-promos.js */
 /* ===== 3) قوائم الأسعار ===== */
 function pLists(box) {
   const rows = S.priceLists;

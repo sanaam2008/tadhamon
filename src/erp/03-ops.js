@@ -182,7 +182,7 @@ const cogsOf = d => r2(sum(d.lines, l => { const it = item(l.itemId); return isS
 /** ترحيل ذرّي: أي خطأ في المنتصف يرجّع كل شيء (قيود، حركات، رولات، ترقيم، تكلفة) */
 function postDoc(d, opts = {}) {
   const snap = { j: S.journals.length, m: S.moves.length, r: S.rolls.length, dc: S.docs.length, seq: { ...S.seq }, cost: S.items.map(i => [i, i.cost, i.lastCost]), no: d.no, st: d.status, je: (d.jeIds || []).slice(), mv: (d.moveIds || []).slice() };
-  try { const res = postDocInner(d, opts); afterPostRolls(d); return res; }
+  try { const res = postDocInner(d, opts); afterPostRolls(d); if (d.type === 'inv' && typeof promoAfterPost === 'function') promoAfterPost(d); return res; }
   catch (e) {
     S.journals.length = snap.j; S.moves.length = snap.m; S.rolls.length = snap.r; S.docs.length = snap.dc; S.seq = snap.seq;
     for (const [i, c, lc] of snap.cost) { i.cost = c; i.lastCost = lc; }

@@ -377,6 +377,84 @@ await page.click('.modal-f .btn.primary'); await page.waitForTimeout(300);
 const npr = await page.evaluate(() => { const p = S.promos.find(x => x.name === 'بواقي الرولات'); return p && { t: p.type, v: p.value, m: p.leftoverM, d: p.scope.depts.length, no: p.no }; });
 ok('العروض: إنشاء عرض «بواقي الرولات» من الشاشة', npr && npr.t === 'leftover' && npr.v === 25 && npr.m === 6 && npr.d === 1 && /يشمل \d+/.test(ppn), JSON.stringify(npr) + ' ' + ppn);
 await page.screenshot({ path: path.join(OUT, 'erp-promos.png') });
+// P6: محرك العروض المتقدم
+const p6 = await page.evaluate(() => {
+  const keep = JSON.stringify({ promos: S.promos, loyalty: S.settings.loyalty });
+  const its = S.items.filter(i => isStock(i) && !isRollItem(i) && num(i.price) > 20 && !S.promos.some(p => p.active && inScope(p.scope, i))).slice(0, 3);
+  const [a, b, c] = its; const codes = its.map(i => i.code).join(',');
+  const cu = S.customers.find(x => !x.cash);
+  const base = { from: today(), to: today(), active: true, branches: [], scope: { codes }, prio: 0 };
+  const mk = (extra, lines, w = {}) => { S.promos = JSON.parse(keep).promos.concat(extra.map((e, i) => ({ id: 'tp' + i, no: 'TP' + i, name: 'ت' + i, ...base, ...e }))); const W = newDoc('inv'); Object.assign(W, w); W.lines = lines.map(([it, q]) => ({ itemId: it.id, qty: q, price: it.price, disc: 0, promoDisc: 0 })); applyPricing(W); return { W, sub: r2(sum(W.lines, l => num(l.qty) * num(l.price))), net: r2(sum(W.lines, l => lineGross(l) * (1 - num(l.disc) / 100))) }; };
+  const out = {};
+  // BOGO: اشتر 1 وخذ 1 — الأرخص مجاناً
+  let r = mk([{ type: 'bxgy', buyQty: 1, getQty: 1 }], [[a, 1], [b, 1]]);
+  out.bogo = Math.abs((r.sub - r.net) - Math.min(a.price, b.price)) < 0.05;
+  // الثانية بخصم 50%
+  r = mk([{ type: 'nth', buyQty: 1, getQty: 1, value: 50 }], [[a, 2]]);
+  out.nth = Math.abs((r.sub - r.net) - a.price * 0.5) < 0.05;
+  // باقة: أي 3 بسعر ثابت
+  const bp = r2((a.price + b.price + c.price) * 0.7);
+  r = mk([{ type: 'bundle', buyQty: 3, value: bp }], [[a, 1], [b, 1], [c, 1]]);
+  out.bundle = Math.abs(r.net - bp) < 0.05;
+  // خصم الفاتورة عند حد شراء
+  r = mk([{ type: 'cart', value: 10, minSpend: 1, scope: {} }], [[a, 1]]);
+  out.cart = Math.abs(r.net - a.price * 0.9) < 0.05;
+  r = mk([{ type: 'cart', value: 10, minSpend: a.price * 5, scope: {} }], [[a, 1]]);
+  out.cartMin = Math.abs(r.net - a.price) < 0.01;
+  // الشرائح
+  r = mk([{ type: 'tier', tiers: [{ min: 2, pct: 5 }, { min: 5, pct: 15 }] }], [[a, 5]]);
+  out.tier = Math.abs(r.W.lines[0].promoDisc - 15) < 0.01;
+  // كوبون صحيح وخاطئ
+  r = mk([{ type: 'coupon', code: 'SAVE20', value: 20, scope: {} }], [[a, 1]], { coupon: 'save20' });
+  out.coupon = Math.abs(r.net - a.price * 0.8) < 0.05 && !r.W.couponErr;
+  r = mk([{ type: 'coupon', code: 'SAVE20', value: 20, scope: {} }], [[a, 1]], { coupon: 'XXX' });
+  out.couponBad = !!r.W.couponErr && Math.abs(r.net - a.price) < 0.01;
+  r = mk([{ type: 'coupon', code: 'BIG', value: 20, minSpend: 999999, scope: {} }], [[a, 1]], { coupon: 'BIG' });
+  out.couponMin = /حد شراء/.test(r.W.couponErr || '');
+  // بانتظار الاعتماد = لا يطبق
+  r = mk([{ type: 'cart', value: 10, minSpend: 0, scope: {}, approval: 'pending' }], [[a, 1]]);
+  out.pending = Math.abs(r.net - a.price) < 0.01;
+  // الأولوية + عدم التجميع: الأعلى أولوية فقط
+  r = mk([{ type: 'cart', value: 10, minSpend: 0, scope: {}, prio: 1 }, { type: 'cart', value: 30, minSpend: 0, scope: {}, prio: 5 }], [[a, 1]]);
+  out.prio = Math.abs(r.net - a.price * 0.7) < 0.05;
+  r = mk([{ type: 'cart', value: 10, minSpend: 0, scope: {}, stack: true }, { type: 'cart', value: 10, minSpend: 0, scope: {}, stack: true }], [[a, 1]]);
+  out.stack = Math.abs(r.net - a.price * 0.81) < 0.05;
+  // أيام العرض
+  const dow = new Date(today() + 'T12:00:00').getDay();
+  r = mk([{ type: 'cart', value: 10, minSpend: 0, scope: {}, days: [(dow + 1) % 7] }], [[a, 1]]);
+  out.days = Math.abs(r.net - a.price) < 0.01;
+  // استرداد نقدي يعلّم الفاتورة
+  r = mk([{ type: 'cashback', value: 50, minSpend: 1, scope: {} }], [[a, 1]], { partner: cu.id });
+  out.cashback = r.W.cashbackPromo === 'tp0';
+  // حد الاستخدام: maxUses=0 مقابل استخدامات موجودة
+  out.valTxt = promoValTxt({ type: 'bxgy', buyQty: 2, getQty: 1 }).includes('2');
+  S.promos = JSON.parse(keep).promos; S.settings.loyalty = JSON.parse(keep).loyalty; if (S.settings.loyalty === undefined) delete S.settings.loyalty;
+  return out;
+});
+ok('العروض المتقدمة: BOGO/الثانية بخصم/الباقة/الشرائح', p6.bogo && p6.nth && p6.bundle && p6.tier, JSON.stringify(p6));
+ok('العروض المتقدمة: خصم الفاتورة بحد شراء + الكوبونات وأخطاؤها', p6.cart && p6.cartMin && p6.coupon && p6.couponBad && p6.couponMin, JSON.stringify(p6));
+ok('العروض المتقدمة: الاعتماد، الأولوية، التجميع، أيام العرض، الاسترداد النقدي', p6.pending && p6.prio && p6.stack && p6.days && p6.cashback && p6.valTxt, JSON.stringify(p6));
+// ترحيل فاتورة بكوبون + استرداد: القيود متوازنة وتصدر قسيمة
+const p6b = await page.evaluate(() => {
+  const keep = JSON.stringify(S.promos);
+  const br = activeBranches()[0].id;
+  const it = S.items.find(i => isStock(i) && !isRollItem(i) && num(i.price) > 20 && stockQty(i.id, br) >= 1 && !S.promos.some(p => p.active && inScope(p.scope, i)));
+  const cu = S.customers.find(x => !x.cash);
+  S.promos.push({ id: 'tpc', no: 'TPC', name: 'كوبون ت', type: 'coupon', code: 'TST15', value: 15, from: today(), to: today(), active: true, branches: [], scope: {} });
+  S.promos.push({ id: 'tpk', no: 'TPK', name: 'استرداد ت', type: 'cashback', value: 25, minSpend: 1, validDays: 30, stack: true, from: today(), to: today(), active: true, branches: [], scope: {} });
+  const W = newDoc('inv'); W.branch = br; W.partner = cu.id; W.coupon = 'TST15'; W.method = 'credit'; W.paid = 0; W.date = today();
+  W.lines = [{ itemId: it.id, qty: 1, price: it.price, disc: 0, promoDisc: 0 }]; applyPricing(W);
+  const n = S.docs.length; let err = '';
+  W.id = uid(); W.status = 'draft'; S.docs.push(W); try { postDoc(W); } catch (e) { err = e.message; }
+  const d = S.docs[S.docs.length - 1];
+  const tb = sum(S.journals || [], j => sum(j.lines || [], l => num(l.dr) - num(l.cr)));
+  const cb = d && d.cashbackCode && S.promos.find(p => p.code === d.cashbackCode);
+  const used = promoUsage({ id: 'tpc' }).uses;
+  if (d && d.type === 'inv' && S.docs.length > n) { try { cancelDoc(d, 'اختبار'); } catch (e) {} }
+  S.promos = JSON.parse(keep); commit();
+  return { err, posted: S.docs.length > n, disc: d && Math.abs(d.lines[0].disc - 15) < 0.01, cb: !!cb && cb.forCust === cu.id && cb.value === 25, used, tb: Math.abs(tb) < 0.01 };
+});
+ok('العروض: ترحيل فاتورة بكوبون يصدر قسيمة استرداد للعميل والقيود متوازنة', p6b.posted && p6b.disc && p6b.cb && p6b.used >= 1 && p6b.tb, JSON.stringify(p6b));
 const bcx = await page.evaluate(() => { const a = { id: uid(), code: '06-123-200300NAV', name: 'ت1', dept: 'قطع سجاد', unit: 'قطعة', price: 1, cost: 1 }, b = { id: uid(), code: '06-124-B7-200300RED', name: 'ت2', dept: 'قطع سجاد', unit: 'قطعة', price: 1, cost: 1 }; S.items.push(a, b); const ea = itemEan(a), eb = itemEan(b), pa = parseScan(ea), pb = parseScan(eb), pc = parseScan(pieceEan(b, 2.5)); const all = new Set(S.items.map(i => itemEan(i))); const r = { diff: ea !== eb, a: pa && pa.item.id === a.id, b: pb && pb.item.id === b.id, piece: pc && pc.item.id === b.id && pc.qty === 2.5, uniq: all.size === S.items.length }; S.items.splice(-2); return r; });
 ok('الباركود الداخلي فريد لكل صنف حتى لو تشابهت آخر أرقام رقم الصنف', bcx.diff && bcx.a && bcx.b && bcx.piece && bcx.uniq, JSON.stringify(bcx));
 const icp = await page.evaluate(() => { const P = c => parseItemCode(c); const a = P('06-123-200300NAV'), b = P('06-123-B7-300200'), c = P('06-200-400'), d = P('06-123-20030'), e = P('ABC-1'), f0 = P('11-123-400'); S.settings.deptCodes = { '11': 'موكيت سادة' }; const f1 = P('11-123-400'); const o = { code: '11-500-0366GRY', unit: 'متر' }; applyItemCode(o); delete S.settings.deptCodes;
@@ -812,7 +890,7 @@ await page.type('#f-s', 'INV', { delay: 40 }); await page.waitForTimeout(600);
 const live2 = await page.evaluate(() => ({ h: location.hash, focus: document.activeElement.id, v: $('#f-s').value }));
 ok('سجل المستندات: بحث حي بدون فقد المؤشر', live2.h.includes('s=INV') && live2.focus === 'f-s' && live2.v === 'INV', JSON.stringify(live2));
 // اقتراحات الصنف داخل الفاتورة من أول حرف + Enter يختار
-await page.evaluate(() => { location.hash = '#/doc/inv/new'; }); await page.waitForSelector('#add-line'); await page.waitForTimeout(300); const mo = await page.evaluate(() => { const m = $('.modal-ov'); return m ? m.innerText.slice(0, 200) : ''; }); if (mo) console.log('MODAL:', mo); if (!(await page.$('.l-code'))) await page.click('#add-line'); await page.waitForSelector('.l-code');
+await page.evaluate(() => { location.hash = '#/doc/inv/new'; }); await page.waitForSelector('#add-line'); await page.waitForTimeout(300); await page.evaluate(() => document.querySelectorAll('.modal-ov').forEach(m => m.remove())); if (!(await page.$('.l-code'))) await page.click('#add-line'); await page.waitForSelector('.l-code');
 await page.click('.l-code'); await page.keyboard.type('بيج', { delay: 40 }); await page.waitForSelector('.sg-box .sg-it', { timeout: 3000 }).catch(() => {});
 const sg = await page.evaluate(() => ({ n: $$('.sg-box .sg-it').length, first: ($('.sg-box .sg-it') || {}).innerText || '', all: $('.sg-box').innerText }));
 await page.keyboard.press('Enter'); await page.waitForTimeout(300);

@@ -89,7 +89,9 @@ route('pos', () => {
       <input type="hidden" id="p-paid" value="${pp.paid}">`;
   };
 
+  const knownCust = () => P.custId || ((P.qc.phone && S.customers.find(x => normPhone(x.phone) === normPhone(P.qc.phone))) || {}).id || (cashCustomer() || {}).id;
   const draw = () => {
+    W.partner = knownCust(); W.coupon = P.coupon || ''; W.redeemPts = num(P.redeemPts) || 0;
     applyPricing(W);
     const t = docTotals(W), holds = posHolds(), depts = [...new Set(S.items.filter(i => i.active !== false).map(i => i.dept).filter(Boolean))];
     const c = P.custId && cust(P.custId), items = W.lines.reduce((s, l) => s + 1, 0);
@@ -108,6 +110,8 @@ route('pos', () => {
               <span class="pos-step"><button class="p-dec">−</button><input class="p-qty" type="number" step="0.01" value="${esc(l.qty)}"><button class="p-inc">+</button></span>
               <label>× <input class="p-price" type="number" step="0.01" value="${esc(l.price)}"></label><label>خصم% <input class="p-disc" type="number" step="0.01" value="${esc(l.disc || 0)}"></label><b class="pos-lt">${money(lt)}</b></div></div>`; }).join('')
           : '<div class="pos-empty">🛒<p>السلة فاضية — امسح أو اختر صنفاً</p></div>'}</div>
+        <div class="pos-promo"><input id="p-cp" dir="ltr" placeholder="🎟 كوبون" value="${esc(P.coupon || '')}">${loyaltyCfg().on && W.partner && !(cust(W.partner) || {}).cash ? `<input id="p-pts" type="number" placeholder="⭐ نقاط (الرصيد ${custPoints(W.partner)})" value="${esc(P.redeemPts || '')}">` : ''}</div>
+        ${W.couponErr ? `<small class="bad">${esc(W.couponErr)}</small>` : ''}${(W.promoInfo || []).length ? `<div class="pos-pi">${W.promoInfo.map(x => `<span>🎁 ${esc(x.name)} <b>−${money(x.amount)}</b></span>`).join('')}</div>` : ''}${W.cashbackPromo ? `<div class="pos-pi"><span>🎟 يستحق قسيمة استرداد للزيارة القادمة</span></div>` : ''}
         <div class="pos-sum"><div><span>الأصناف</span><b>${items}</b></div><div><span>قبل الضريبة</span><b>${money(r2(t.total - t.vat))}</b></div><div><span>الضريبة ${S.settings.vat || 15}%</span><b>${money(t.vat)}</b></div><div class="pos-grand"><span>الإجمالي</span><b>${money(t.total)}</b></div></div>
         <div class="pos-pay">${payBox(t)}</div>
         <div class="pos-act"><button class="btn primary big" id="p-go">✔ إتمام البيع <kbd>F9</kbd></button>
@@ -146,6 +150,8 @@ route('pos', () => {
       const r = $('.p-roll', row); if (r) r.onchange = e => { l.rollId = e.target.value; draw(); };
       $('.pos-del', row).onclick = () => { W.lines.splice(+row.dataset.i, 1); draw(); };
     });
+    const cp = $('#p-cp'); if (cp) cp.onchange = () => { P.coupon = enDigits(cp.value).trim().toUpperCase(); draw(); };
+    const pts = $('#p-pts'); if (pts) pts.onchange = () => { P.redeemPts = num(pts.value); draw(); };
     // الدفع
     $$('.pos-m').forEach(b => b.onclick = () => { P.method = b.dataset.m; P.tendered = ''; if (P.method === 'split' && !P.cashPart) P.cashPart = ''; draw(); if (P.method === 'split') setTimeout(() => { const i = $('#p-cash'); i && i.focus(); }, 20); });
     const pc = $('#p-cash'); if (pc) pc.onchange = e => { P.cashPart = r2(Math.min(t.total, Math.max(0, num(e.target.value)))); draw(); };
@@ -179,7 +185,7 @@ route('pos', () => {
       if (sh) W.shiftId = sh.id;
       S.docs.push(W);
       try { postDoc(W); } catch (e) { S.docs = S.docs.filter(x => x !== W); if (S.customers.length > nCust && S.customers[S.customers.length - 1].quick) S.customers.length = nCust; throw e; }
-      commit(); toast('تم البيع: ' + W.no + (W.change > 0 ? ' — الباقي ' + money(W.change) : ''));
+      commit(); toast('تم البيع: ' + W.no + (W.change > 0 ? ' — الباقي ' + money(W.change) : '') + (W.cashbackCode ? ' — قسيمة العميل: ' + W.cashbackCode : ''));
       P.done = true; if (rcptAuto()) printReceipt(W); else openDocOutput(W);
       setTimeout(() => ROUTES.pos(), 0);
     } catch (e) { toast(e.message, 'err'); }

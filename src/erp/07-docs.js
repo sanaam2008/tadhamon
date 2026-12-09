@@ -165,7 +165,10 @@ function editDoc(type, W) {
   const bindHeader = () => {
     $('#hdr').addEventListener('change', e => {
       readHeader();
-      if (['branch', 'partyType', 'method', 'partner', 'toBranch', 'coSeller'].includes(e.target.name)) {
+      if (['branch', 'partyType', 'method', 'partner', 'toBranch', 'coSeller', 'coupon', 'redeemPts'].includes(e.target.name)) {
+        if (e.target.name === 'coupon') W.coupon = String(W.coupon || '').trim().toUpperCase();
+        if (e.target.name === 'redeemPts') W.redeemPts = num(W.redeemPts);
+        if (['coupon', 'redeemPts'].includes(e.target.name) && isItems) renderLines();
         if (e.target.name === 'branch' && isItems) W.lines.forEach(l => { if (STOCK_OUT.includes(type)) l.rollId = ''; });
         if (e.target.name === 'method' && type === 'inv') W.paid = W.method === 'credit' ? 0 : docTotals(W).total;
         $('#hdr').innerHTML = headerFields(type, W); if (isItems) { renderLines(); renderTotals(); }
@@ -290,6 +293,8 @@ function headerFields(type, W) {
   if (type === 'po') h.push(fld('تاريخ التوريد المتوقع', `<input type="date" name="expected" value="${esc(W.expected || addDays(today(), 14))}">`));
   if (type === 'bill') h.push(fld('رقم فاتورة المورد', `<input name="supplierRef" value="${esc(W.supplierRef || '')}">`), fld('تاريخ الاستحقاق', `<input type="date" name="dueDate" value="${esc(W.dueDate || '')}">`));
   if (type === 'inv') h.push(fld('طريقة الدفع', `<select name="method">${payOptions(W.method, false, true)}</select>`), ...(W.method === 'split' ? [fld('💵 نقدي', `<input type="number" step="0.01" name="payCash" value="${esc(W.payCash ?? '')}" placeholder="0.00">`), fld('💳 مدى', `<input type="number" step="0.01" name="payMada" value="${esc(W.payMada ?? '')}" oninput="this.dataset.touched=1">`)] : [fld('المبلغ المدفوع الآن', `<input type="number" step="0.01" name="paid" value="${esc(W.paid ?? '')}" oninput="this.dataset.touched=1">`)]));
+  if (['quote', 'so', 'inv'].includes(type)) h.push(fld('كوبون خصم', `<input name="coupon" dir="ltr" value="${esc(W.coupon || '')}" placeholder="CODE" style="text-transform:uppercase">${W.couponErr ? `<small class="bad">${esc(W.couponErr)}</small>` : ''}`));
+  if (type === 'inv' && loyaltyCfg().on && W.partner && !(cust(W.partner) || {}).cash) h.push(fld(`نقاط الولاء (الرصيد ${custPoints(W.partner)})`, `<input type="number" name="redeemPts" value="${esc(W.redeemPts || '')}" placeholder="عدد النقاط للاستبدال">`));
   if (['quote', 'so', 'inv'].includes(type) && (!W.partner || (cust(W.partner) || {}).cash)) h.push(fld('عميل سريع — الاسم', `<input name="qcName" value="${esc(W.qcName || '')}" placeholder="اختياري">`), fld('عميل سريع — الجوال', `<input name="qcPhone" value="${esc(W.qcPhone || '')}" inputmode="tel" dir="ltr" placeholder="05xxxxxxxx">`));
   if (type === 'sret') h.push(fld('سبب الإرجاع', `<select name="reason">${opt('', '— اختر —', W.reason)}${RETURN_REASONS.map(r => opt(r, r, W.reason)).join('')}</select>`), fld('رد المبلغ', `<select name="refund">${opt('credit', 'رصيد دائن للعميل', W.refund)}${payOptions(W.refund, true)}</select>`), fld('إرجاع للمخزون', `<input type="checkbox" name="restock" ${W.restock !== false ? 'checked' : ''}>`, 'chk'));
   if (type === 'trf') h.push(fld('إلى فرع', `<select name="toBranch">${S.branches.map(b => opt(b.id, b.name, W.toBranch)).join('')}</select>`));
@@ -318,7 +323,7 @@ function headerFields(type, W) {
 async function customerModal(c) {
   const isNew = !c; c = c || { id: uid(), terms: 0, limit: 0, active: true, createdAt: today() };
   return modal(isNew ? 'عميل جديد' : 'تعديل عميل', `<div class="form-grid">${fld('الاسم', `<input name="name" value="${esc(c.name || '')}">`)}${fld('الجوال', `<input name="phone" value="${esc(c.phone || '')}" inputmode="tel">`)}
-    ${fld('الرقم الضريبي', `<input name="vatNo" value="${esc(c.vatNo || '')}">`)}${fld('شروط الدفع (أيام)', `<input type="number" name="terms" value="${esc(c.terms)}">`)}
+    ${fld('الرقم الضريبي', `<input name="vatNo" value="${esc(c.vatNo || '')}">`)}${fld('عميل مميز', `<label class="chk"><input type="checkbox" name="vip" ${c.vip ? 'checked' : ''}> ⭐ VIP (عروض العملاء المميزين)</label>`, 'chk')}${fld('شروط الدفع (أيام)', `<input type="number" name="terms" value="${esc(c.terms)}">`)}
     ${fld('حد الائتمان (ر.س)', `<input type="number" name="limit" value="${esc(c.limit)}">`)}${fld('العنوان', `<input name="address" value="${esc(c.address || '')}">`)}${fld('المدينة', `<input name="city" value="${esc(c.city || '')}">`)}${fld('قائمة الأسعار', `<select name="priceList">${opt('', 'القطاعي (السعر الأساسي)', c.priceList || '')}${(S.priceLists || []).filter(l => l.active !== false || l.id === c.priceList).map(l => opt(l.id, l.name, c.priceList || '')).join('')}</select>`)}</div>`, {
     actions: [{ label: 'حفظ', cls: 'primary', onClick: ov => { const f = readForm(ov); if (!f.name.trim()) throw new Error('الاسم مطلوب'); Object.assign(c, f, { terms: num(f.terms), limit: num(f.limit) }); if (isNew) { c.no = nextNo('C', 4); S.customers.push(c); } logAct(isNew ? 'إضافة عميل' : 'تعديل عميل', c.name); commit(); return c; } }, { label: 'إلغاء', value: null }]
   });

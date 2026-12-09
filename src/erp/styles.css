@@ -498,3 +498,5 @@ kbd{font:11px/1 monospace;background:rgba(0,0,0,.12);border-radius:4px;padding:2
 .rc-f{text-align:center;font-size:10.5px;border-top:1px dashed #000;padding-top:3px}
 .rc-prev{background:#eef0ee;padding:10px;border-radius:10px;max-height:60vh;overflow:auto}.rc-prev .receipt{box-shadow:0 4px 14px rgba(0,0,0,.12)}
 @media print{#print-root.rc-root .receipt{width:72mm;margin:0;padding:2mm}}
+.pos-promo{display:flex;gap:6px}.pos-promo input{flex:1;min-width:0;padding:8px 10px;border:1px dashed var(--g2);border-radius:9px;font-size:14px}
+.pos-pi{display:flex;flex-direction:column;gap:3px}.pos-pi span{display:flex;justify-content:space-between;background:#fff7e0;border-radius:8px;padding:5px 10px;font-size:12.5px;color:#7a5200}
