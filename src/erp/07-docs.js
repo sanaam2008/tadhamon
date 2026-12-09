@@ -142,6 +142,7 @@ function editDoc(type, W) {
     view().innerHTML = `<div class="toolbar"><a class="btn" href="#/list/${type}">→ رجوع</a><b>${esc(T.t)}</b>${W.srcId ? badge('من ' + (doc(W.srcId) || {}).no, 'info') : ''}</div>
       <div class="card"><div class="form-grid" id="hdr">${headerFields(type, W)}</div></div>
       ${isItems ? `<div class="card"><div id="lines"></div>${W.srcId && type !== 'bill' ? '' : '<div class="row lines-act"><button class="btn" id="add-line">+ سطر</button><button class="btn ghost" id="paste-lines" title="انسخ من Excel: رقم الصنف · الكمية · السعر · الخصم">📋 لصق من Excel</button><span class="muted small">تقدر تلصق مباشرة في خانة رقم الصنف</span></div>'}${itemDatalist()}</div><div class="card" id="tot"></div>` : ''}
+      ${type === 'quote' ? '<div class="card" id="qx"></div>' : ''}
       ${type === 'mj' ? `<div class="card"><div id="jl"></div><button class="btn" id="add-jl">+ سطر</button></div>` : ''}
       <div class="toolbar sticky-actions"><button class="btn primary" id="post">${esc(POST_LABEL[type] || 'ترحيل')}</button><button class="btn" id="save">حفظ كمسودة</button><button class="btn" id="prev">معاينة</button>${doc(W.id) ? '<button class="btn danger" id="del">حذف المسودة</button>' : ''}</div>`;
     bindHeader(); if (isItems) { renderLines(); renderTotals(); }
@@ -223,7 +224,7 @@ function editDoc(type, W) {
     });
   };
   const usedRolls = skip => { const u = {}; W.lines.forEach((l, j) => { if (j !== skip && l.rollId) u[l.rollId] = (u[l.rollId] || 0) + num(l.qty); }); return u; };
-  const renderTotals = () => {
+  const renderTotals = () => { if (type === 'quote' && typeof qxRender === 'function') qxRender(W);
     if (!$('#tot')) return;
     if (['trf', 'adj', 'dn', 'iss'].includes(type)) { $('#tot').innerHTML = `<b>عدد السطور: ${W.lines.length} — إجمالي الكمية: ${fmtQ(sum(W.lines, l => num(l.qty)))}</b>`; return; }
     const t = docTotals(W);

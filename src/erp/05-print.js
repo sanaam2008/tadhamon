@@ -338,7 +338,7 @@ function docPaper(d) {
       ${d.type === 'inv' ? `<div><span>المدفوع</span><b>${money(invPaid(d))}</b></div><div><span>المتبقي</span><b>${money(Math.max(0, invDue(d)))}</b></div>` : ''}</div>`;
   }
   if (d.notes) body += `<p class="notes"><b>ملاحظات:</b> ${esc(d.notes)}</p>`;
-  if (d.type === 'quote') body += `<div class="terms"><b>الشروط:</b><ol>${QUOTE_TERMS.map(x => `<li>${esc(x)}</li>`).join('')}</ol></div>`;
+  if (d.type === 'quote') body += qxPaper(d);
   const sigs = sale ? [{ role: 'البائع', name: d.seller ? userName(d.seller) : d.by }, { role: 'المستلم / العميل' }, { role: 'المدير', stamp: true }]
     : d.type === 'trf' ? [{ role: 'المرسل' }, { role: 'المستلم', name: d.receivedBy || '' }, { role: 'أمين المستودع' }]
       : [{ role: 'أمين المستودع' }, { role: 'المحاسب' }, { role: 'المدير', stamp: true }];

@@ -596,3 +596,12 @@ kbd{font:11px/1 monospace;background:rgba(0,0,0,.12);border-radius:4px;padding:2
 .pt-thumb{height:470px;overflow:hidden;background:#eef0ee;position:relative;cursor:zoom-in}.pt-thumb .paper{position:absolute;top:10px;right:50%;transform:translateX(50%) scale(.44);transform-origin:top center;box-shadow:0 4px 18px rgba(0,0,0,.12);pointer-events:none;max-width:none}
 .pt-no{display:inline-grid;place-items:center;width:26px;height:26px;border-radius:50%;background:var(--g);color:#fff;font-weight:700;margin-inline-end:6px}
 @media (max-width:640px){.pt-gal{grid-template-columns:1fr}.pt-thumb{height:400px}.pt-thumb .paper{transform:translateX(50%) scale(.4)}}
+/* عرض السعر: الشروط والمواصفات والحساب البنكي */
+.qx-terms{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:4px 14px;margin-bottom:8px}
+.qx-spec input{min-width:110px}
+.paper .qx-sec{margin:10px 0}.paper .qx-sec h4{margin:0 0 4px;color:var(--g);font-size:13px}
+.paper .qx-bank{display:flex;justify-content:space-between;align-items:center;gap:14px;margin:10px 0;border:1px solid #d5e5d7;border-right:4px solid var(--g);border-radius:8px;padding:8px 12px;background:#f8fbf8;break-inside:avoid}
+.paper .qx-bank-t{display:grid;grid-template-columns:auto auto;gap:2px 14px;font-size:12px;align-content:start}.paper .qx-bank-t>b{grid-column:1/-1;color:var(--g);font-size:13px;margin-bottom:2px}
+.paper .qx-bank-t div{display:contents}.paper .qx-bank-t span{color:#666}.paper .qx-bank-t div b{font-variant-numeric:tabular-nums;letter-spacing:.03em}
+.paper .qx-qr{text-align:center}.paper .qx-qr svg{display:block;margin:0 auto}.paper .qx-qr small{font-size:9.5px;color:#666}
+.paper.pt9 .qx-bank,.paper.pt4 .qx-bank{background:none;border:1px solid #000}.paper.pt8 .qx-bank{border-right-color:#14305a}.paper.pt3 .qx-bank{border-color:#e6d6ab;border-right-color:#b8963e;background:#fffdf7}
