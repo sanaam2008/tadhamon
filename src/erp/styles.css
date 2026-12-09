@@ -397,3 +397,6 @@ tr.gp-ok td{background:color-mix(in srgb,var(--ok,#16a34a) 10%,transparent)}
 
 /* توقيعات أسفل كل صفحة في الطباعة */
 .psig-src,.psig-print{display:none}
+
+/* فرع واحد: إخفاء خانات اختيار الفرع */
+.fld.fld-br{display:none!important}

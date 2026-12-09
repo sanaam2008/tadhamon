@@ -1036,6 +1036,16 @@ await page.fill('.ms-i[data-id="pt-b"][data-k="price"]', '61'); await page.fill(
 await page.click('#ms-save'); await page.waitForSelector('.modal'); await page.click('.modal .btn.primary'); await page.waitForTimeout(400);
 const ms1 = await page.evaluate(() => { const it = item('pt-b'), d = S.docs.filter(d => d.type === 'ob').pop(), j = S.journals[S.journals.length - 1]; return { price: it.price, own: it.ownPrice, q: stockQty('pt-b'), rolls: S.rolls.filter(r => r.itemId === 'pt-b').length, cost: it.cost, ob: S.docs.filter(d => d.type === 'ob').length, st: d.status, bal: j ? Math.abs(j.lines.reduce((a, l) => a + (+l.dr || 0) - (+l.cr || 0), 0)) < 0.01 : false, v: j ? j.lines.reduce((a, l) => a + (+l.dr || 0), 0) : 0 }; });
 ok('أصناف ناقصة: سعر يدوي (سعر خاص) + كمية وتكلفة ورولات ← رصيد افتتاحي مرحّل بقيد متوازن', ms0.rows >= 1 && ms1.price === 61 && ms1.own === true && ms1.q === 40 && ms1.rolls === 2 && ms1.cost === 18 && ms1.ob === ms0.ob + 1 && ms1.st === 'posted' && ms1.bal && Math.abs(ms1.v - 720) < 0.01, JSON.stringify({ ms0, ms1 }));
+// إدخال الأرقام: إنجليزية + انتقال بإنتر/تاب + فرع واحد
+await page.evaluate(() => { location.hash = '#/doc/inv/new'; }); await page.waitForTimeout(600);
+const ni = await page.evaluate(() => { const ins = [...document.querySelectorAll('#view input')]; return { num: ins.filter(i => i.dataset.num).length, raw: ins.filter(i => i.type === 'number').length, conv: enDigits('١٢٫٥ ۳') }; });
+if (await page.$('#add-line')) { await page.click('#add-line'); await page.waitForTimeout(150); }
+const q1 = await page.$('#lines .l-qty');
+let nav = { skip: true };
+if (q1) { await q1.click(); await page.keyboard.type('١٢'); const v = await page.evaluate(() => document.activeElement.value); await page.keyboard.press('Enter'); await page.waitForTimeout(200); nav = await page.evaluate(v => ({ v, moved: !document.activeElement.classList.contains('l-qty') && document.activeElement.tagName === 'INPUT' }), v); }
+ok('إدخال الأرقام: تحويل الأرقام العربية للإنجليزية، حقول نصية رقمية، وإنتر ينقل للحقل التالي', ni.num > 0 && ni.raw === 0 && ni.conv === '12.5 3' && (nav.skip || (nav.v === '12' && nav.moved)), JSON.stringify({ ni, nav }));
+const ob = await page.evaluate(() => { const save = S.branches.map(b => b.active); S.branches.forEach((b, i) => { b.active = i === 0; }); const r = { one: oneBranch(), act: activeBranches().length, opts: branchOptions('', true).includes('كل الفروع') }; S.branches.forEach((b, i) => { b.active = save[i]; }); return r; });
+ok('وضع الفرع الواحد: إخفاء اختيار الفرع و«كل الفروع»', ob.one && ob.act === 1 && !ob.opts, JSON.stringify(ob));
 await page.evaluate(() => { location.hash = '#/home'; }); await page.waitForTimeout(300); await page.screenshot({ path: path.join(OUT, 'erp-home.png'), fullPage: true });
 await page.evaluate(() => { S.items = S.items.filter(i => !String(i.id).startsWith('pt-')); S.moves = S.moves.filter(m => !/^x\d$/.test(m.refId)); delete gpAll()['01-777']; delete gpAll()['06-778']; prodTouch(); });
 const mp = await m.newPage(); mp.on('pageerror', e => errors.push('mobile: ' + e.message));

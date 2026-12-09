@@ -83,7 +83,7 @@ function bindRows(root, rows, fn) { $$('tr.click', root).forEach(tr => tr.onclic
 
 /* ---------- حقول ---------- */
 const opt = (v, t, sel) => `<option value="${esc(v)}" ${String(v) === String(sel) ? 'selected' : ''}>${esc(t)}</option>`;
-const branchOptions = (sel, all) => (all ? opt('', 'كل الفروع', sel) : '') + (all ? S.branches : myBranches()).map(b => opt(b.id, b.name, sel)).join('');
+const branchOptions = (sel, all) => (all && !oneBranch() ? opt('', 'كل الفروع', sel) : '') + (all ? activeBranches() : myBranches()).map(b => opt(b.id, b.name, sel)).join('');
 const accOptions = (sel, filter) => postable().filter(a => !filter || filter(a)).map(a => opt(a.code, a.code + ' - ' + a.name, sel)).join('');
 const custOptions = sel => S.customers.filter(c => c.active !== false).map(c => opt(c.id, c.name + (c.phone ? ' — ' + c.phone : ''), sel)).join('');
 const suppOptions = sel => S.suppliers.map(c => opt(c.id, c.name, sel)).join('');
@@ -91,7 +91,7 @@ const empOptions = sel => S.employees.filter(e => e.active !== false).map(e => o
 const userOptions = sel => S.users.filter(u => u.active !== false).map(u => opt(u.id, u.name, sel)).join('');
 const payOptions = (sel, noCredit) => Object.entries(PAY).filter(([k]) => !noCredit || k !== 'credit').map(([k, v]) => opt(k, v, sel)).join('');
 const itemDatalist = () => `<datalist id="dl-items">${S.items.filter(i => i.active !== false).map(i => `<option value="${esc(i.code)}">${esc(i.name)}</option>`).join('')}</datalist>`;
-function fld(label, inner, cls = '') { return `<label class="fld ${cls}"><span>${esc(label)}</span>${inner}</label>`; }
+function fld(label, inner, cls = '') { if (/^(الفرع|الفرع المصدر|من فرع|فرع البيع)$/.test(label) && typeof oneBranch === 'function' && oneBranch()) cls += ' fld-br'; return `<label class="fld ${cls}"><span>${esc(label)}</span>${inner}</label>`; }
 function readForm(root) {
   const o = {};
   $$('[name]', root).forEach(el => { o[el.name] = el.type === 'checkbox' ? el.checked : el.value; });

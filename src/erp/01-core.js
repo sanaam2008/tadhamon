@@ -205,7 +205,10 @@ const canCost = () => { const u = me(); return !!u && (COST_ROLES.includes(u.rol
 const isManager = u => u && ['owner', 'gm', 'branch_manager', 'sales_manager'].includes(u.role);
 const userName = id => (S.users.find(u => u.id === id) || {}).name || '—';
 /** فروع المستخدم المسموحة (فاضي = الكل) */
-const myBranches = () => { const u = me(); if (!u || !u.branches || !u.branches.length || ['owner', 'gm', 'accountant'].includes(u.role)) return S.branches; return S.branches.filter(b => u.branches.includes(b.id)); };
+/** الفروع الفعّالة (الموقوفة/المدموجة تختفي من كل الشاشات وتبقى بياناتها) */
+const activeBranches = () => S.branches.filter(b => b.active !== false);
+const oneBranch = () => activeBranches().length === 1;
+const myBranches = () => { const u = me(); const bs = activeBranches(); if (!u || !u.branches || !u.branches.length || ['owner', 'gm', 'accountant'].includes(u.role)) return bs; const m = bs.filter(b => u.branches.includes(b.id)); return m.length ? m : bs.slice(0, 1); };
 const defaultBranch = () => { const u = me(); return (u && u.branch) || (myBranches()[0] || {}).id; };
 
 /* ---------- الرقم السري: لا يُخزن نصاً واضحاً ---------- */
