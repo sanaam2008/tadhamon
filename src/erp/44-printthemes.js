@@ -22,17 +22,17 @@ const ptPaper = n => { const h = ptSample(); return h.replace(/\bpt\d+\b/, 'pt' 
 
 route('print-themes', () => {
   setTitle('تصاميم الطباعة');
-  const cur = ptheme(), boss = ['owner', 'gm'].includes((me() || {}).role);
-  view().innerHTML = `<div class="card"><h3>اختر تصميم الطباعة المعتمد</h3>
-    <p class="muted">التصميم المعتمد يطبَّق على كل الفواتير والسندات والتقارير (طباعة و PDF). الاتجاه الافتراضي <b>عمودي</b>، والأعمدة الفارغة تُخفى تلقائياً. اضغط على أي تصميم لمعاينته بالحجم الكامل.</p>
-    <p>المعتمد حالياً: <b>${cur} — ${esc(PRINT_THEMES[cur - 1].n)}</b></p></div>
+  const cur = ptOk(+S.settings.printTheme) ? +S.settings.printTheme : 1, boss = ['owner', 'gm'].includes((me() || {}).role);
+  view().innerHTML = `<div class="card"><h3>تصاميم الطباعة — العشرة كلها معتمدة</h3>
+    <p class="muted">عند طباعة أي فاتورة أو سند أو تقرير تختار التصميم من قائمة <b>🎨 التصميم</b> أعلى المعاينة، والبرنامج يتذكر آخر اختيار لك على نفس الجهاز. التصميم الافتراضي يُستخدم أول مرة أو على جهاز جديد. الاتجاه <b>عمودي</b>، والأعمدة الفارغة تُخفى تلقائياً. اضغط على أي تصميم لمعاينته بالحجم الكامل.</p>
+    <p>الافتراضي حالياً: <b>${cur} — ${esc(PRINT_THEMES[cur - 1].n)}</b></p></div>
     <div class="pt-gal">${PRINT_THEMES.map((t, i) => `<div class="pt-card${cur === i + 1 ? ' on' : ''}" data-n="${i + 1}">
       <header><div><b><span class="pt-no">${i + 1}</span>${esc(t.n)}</b><small>${esc(t.d)}</small></div>
-      ${cur === i + 1 ? '<span class="badge ok">✓ المعتمد</span>' : boss ? `<button class="btn primary sm pt-ok" data-n="${i + 1}">اعتمد</button>` : ''}</header>
+      ${cur === i + 1 ? '<span class="badge ok">✓ الافتراضي</span>' : boss ? `<button class="btn primary sm pt-ok" data-n="${i + 1}">اجعله الافتراضي</button>` : ''}</header>
       <div class="pt-thumb" data-n="${i + 1}">${ptPaper(i + 1)}</div></div>`).join('')}</div>`;
   $$('.pt-thumb').forEach(el => el.onclick = () => { const n = +el.dataset.n; showOutput('تصميم ' + n + ' — ' + PRINT_THEMES[n - 1].n, ptPaper(n), { fileName: 'تصميم-' + n }); });
   $$('.pt-ok').forEach(b => b.onclick = () => {
-    const n = +b.dataset.n; S.settings.printTheme = n; logAct('تصميم الطباعة', 'اعتماد التصميم ' + n + ' — ' + PRINT_THEMES[n - 1].n); commit();
-    toast('تم اعتماد التصميم ' + n + ' — ' + PRINT_THEMES[n - 1].n, 'ok'); go('#/print-themes');
+    const n = +b.dataset.n; S.settings.printTheme = n; ptRemember(n); logAct('تصميم الطباعة', 'التصميم الافتراضي ' + n + ' — ' + PRINT_THEMES[n - 1].n); commit();
+    toast('أصبح الافتراضي: التصميم ' + n + ' — ' + PRINT_THEMES[n - 1].n, 'ok'); go('#/print-themes');
   });
 });

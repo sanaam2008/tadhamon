@@ -20,7 +20,10 @@ const PRINT_THEMES = [
   { n: 'اقتصادي للحبر', d: 'أبيض وأسود بدون خلفيات — يوفر الحبر ويطبع واضح على أي طابعة' },
   { n: 'رسمي متوسط', d: 'الشعار والاسم في المنتصف، عنوان داخل إطار، بيانات بجدول رسمي' }
 ];
-const ptheme = () => { const v = +((S.settings || {}).printTheme || 1); return v >= 1 && v <= PRINT_THEMES.length ? v : 1; };
+/** التصميم الحالي: آخر تصميم اختاره المستخدم على هذا الجهاز، وإلا الافتراضي من الإعدادات */
+const ptOk = v => v >= 1 && v <= PRINT_THEMES.length;
+const ptheme = () => { let v = 0; try { v = +localStorage.getItem('t-pth') || 0; } catch (e) { } if (ptOk(v)) return v; v = +((S.settings || {}).printTheme || 1); return ptOk(v) ? v : 1; };
+const ptRemember = n => { try { localStorage.setItem('t-pth', String(n)); } catch (e) { } };
 const setPaperTheme = (p, n) => { p.className = p.className.replace(/\bpt\d+\b/g, '').trim() + ' pt' + n; };
 /** الترويسة الموحدة: الاسم الرسمي ← الفرع ← الجوالات، والشعار بالجهة الثانية، ثم اسم المستند بالأخضر وخط أخضر */
 /** أسطر الترويسة: [عربي…] و[إنجليزي…] — الاسم، النشاط، قسم المشاريع، الرقم الضريبي */
@@ -56,12 +59,12 @@ function showOutput(title, paperHtml, { fileName, phone, waText, beforeOut, rece
   const ov = document.createElement('div'); ov.className = 'viewer';
   ov.innerHTML = `<div class="viewer-bar"><b>${esc(title)}</b><div class="out-btns">
       <button class="btn sm" data-a="print">🖨 طباعة</button><button class="btn sm" data-a="vpdf" title="نص قابل للنسخ والبحث، حجم صغير، أعلى دقة">PDF عالي الدقة</button><button class="btn sm" data-a="pdf" title="ملف جاهز للتنزيل والمشاركة">PDF سريع</button>
-      <button class="btn sm" data-a="doc">Word</button><button class="btn sm" data-a="xls">Excel</button><select class="pth" title="تصميم الطباعة">${PRINT_THEMES.map((t, i) => `<option value="${i + 1}">🎨 ${esc(t.n)}</option>`).join('')}</select><select class="ori" data-a="ori" title="اتجاه الصفحة"><option value="p">عمودي</option><option value="l">أفقي</option></select><button class="btn sm wa" data-a="share">مشاركة واتساب</button>${receipt ? '<button class="btn sm" data-a="rcpt" title="طابعة حرارية 80 مم">🧾 إيصال 80مم</button>' : ''}
+      <button class="btn sm" data-a="doc">Word</button><button class="btn sm" data-a="xls">Excel</button><select class="pth" title="تصميم الطباعة">${PRINT_THEMES.map((t, i) => `<option value="${i + 1}">🎨 ${i + 1} — ${esc(t.n)}</option>`).join('')}</select><select class="ori" data-a="ori" title="اتجاه الصفحة"><option value="p">عمودي</option><option value="l">أفقي</option></select><button class="btn sm wa" data-a="share">مشاركة واتساب</button>${receipt ? '<button class="btn sm" data-a="rcpt" title="طابعة حرارية 80 مم">🧾 إيصال 80مم</button>' : ''}
       <button class="btn sm" data-a="close">إغلاق</button></div></div><div class="viewer-body">${paperHtml}</div>`;
   document.body.appendChild(ov); document.body.classList.add('has-viewer');
   const p = $('.paper', ov), name = (fileName || title).replace(/[\\/:*?"<>|]/g, '-');
   const ori = $('.ori', ov); ori.onchange = () => { p.classList.toggle('landscape', ori.value === 'l'); fitPaper(p, false); };
-  const pth = $('.pth', ov); pth.value = String(ptheme()); pth.onchange = () => { setPaperTheme(p, +pth.value); fitPaper(p, false); };
+  const pth = $('.pth', ov); pth.value = String(ptheme()); pth.onchange = () => { setPaperTheme(p, +pth.value); ptRemember(+pth.value); fitPaper(p, false); };
   // الافتراضي عمودي دائماً؛ الأفقي تلقائياً فقط للجداول العريضة جداً (13 عمود فأكثر) أو باختيار المستخدم
   try { if (fitPaper(p, paperCols(p) >= LAND_COLS).land) ori.value = 'l'; } catch (e) { console.warn(e); }
   $$('button[data-a]', ov).forEach(b => b.onclick = async () => {
