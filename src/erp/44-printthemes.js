@@ -23,7 +23,7 @@ const ptPaper = n => { const h = ptSample(); return h.replace(/\bpt\d+\b/, 'pt' 
 route('print-themes', () => {
   setTitle('تصاميم الطباعة');
   const cur = ptOk(+S.settings.printTheme) ? +S.settings.printTheme : 1, boss = ['owner', 'gm'].includes((me() || {}).role);
-  view().innerHTML = `<div class="card"><h3>تصاميم الطباعة — العشرة كلها معتمدة</h3>
+  view().innerHTML = `<div class="card"><h3>تصاميم الطباعة — ${PRINT_THEMES.length} تصميم كلها معتمدة</h3>
     <p class="muted">عند طباعة أي فاتورة أو سند أو تقرير تختار التصميم من قائمة <b>🎨 التصميم</b> أعلى المعاينة، والبرنامج يتذكر آخر اختيار لك على نفس الجهاز. التصميم الافتراضي يُستخدم أول مرة أو على جهاز جديد. الاتجاه <b>عمودي</b>، والأعمدة الفارغة تُخفى تلقائياً. اضغط على أي تصميم لمعاينته بالحجم الكامل.</p>
     <p>الافتراضي حالياً: <b>${cur} — ${esc(PRINT_THEMES[cur - 1].n)}</b></p></div>
     <div class="pt-gal">${PRINT_THEMES.map((t, i) => `<div class="pt-card${cur === i + 1 ? ' on' : ''}" data-n="${i + 1}">
