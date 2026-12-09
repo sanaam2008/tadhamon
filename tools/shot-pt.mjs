@@ -24,7 +24,7 @@ const login = async ctx => {
   const { p, errs } = await login(ctx);
   await p.evaluate(() => { location.hash = '#/print-themes'; }); await p.waitForSelector('.pt-card'); await p.waitForTimeout(500);
   await p.screenshot({ path: path.join(OUT, 'pt-gallery-d.png') });
-  for (let n = 1; n <= 20; n++) {
+  for (let n = +process.argv[4] || 1; n <= (+process.argv[3] || 20); n++) {
     await p.click(`.pt-thumb[data-n="${n}"]`); await p.waitForSelector('.viewer .paper');
     const land = await p.evaluate(() => document.querySelector('.viewer .paper').classList.contains('landscape'));
     await (await p.$('.viewer .paper')).screenshot({ path: path.join(OUT, `pt-${String(n).padStart(2, '0')}.png`) });

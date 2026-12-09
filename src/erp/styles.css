@@ -689,4 +689,87 @@ kbd{font:11px/1 monospace;background:rgba(0,0,0,.12);border-radius:4px;padding:2
 .paper.pt20 .ph-title{margin:6px 0;padding-bottom:3px;border:0}.paper.pt20 .ph-title h3{font-size:15px}
 .paper.pt20 .meta{padding:3px 6px;gap:1px 10px;border-radius:0}.paper.pt20 .meta div{font-size:10.5px}.paper.pt20 .wm{display:none}
 .paper.pt20 .tbl th{background:#333;padding:4px 5px}.paper.pt20 .tbl td{padding:2px 5px;font-size:11px}
-@media print{#print-root .paper.pt17{padding:8mm!important}#print-root .paper.pt11{background:linear-gradient(to left,#0b5d10 0 190px,#fff 190px)}}
+@media print{#print-root .paper.pt17{padding:8mm!important}#print-root .paper.pt21,#print-root .paper.pt24,#print-root .paper.pt29{padding:0 0 4mm!important}#print-root .paper.pt27{padding:4mm!important}#print-root .paper.pt31{padding:6mm 0!important}#print-root .paper.pt11{background:linear-gradient(to left,#0b5d10 0 190px,#fff 190px)}}
+
+/* ===== تصاميم الطباعة 21..32 ===== */
+/* 21 شعار طافٍ: شريط أخضر عريض والشعار في دائرة تنزل على حافته */
+.paper.pt21{padding-top:0!important}
+.paper.pt21 .ph{grid-template-columns:1fr 1fr;background:var(--g);margin:0 -38px;padding:20px 38px 58px;gap:30px}
+.paper.pt21 .ph h1,.paper.pt21 .ph p{color:#fff!important}.paper.pt21 .ph-co .ph-tag,.paper.pt21 .ph-en .ph-tag{color:#f3d98b!important}
+.paper.pt21 .ph-lw{position:absolute;bottom:-48px;left:50%;transform:translateX(-50%);padding:6px;box-shadow:0 0 0 4px var(--gold),0 4px 12px rgba(0,0,0,.2)}
+.paper.pt21 .ph-co{grid-column:1}.paper.pt21 .ph-en{grid-column:2}
+.paper.pt21 .ph-rule{display:none}.paper.pt21 .ph-title{margin-top:58px;flex-direction:column;align-items:center;text-align:center;border:0}.paper.pt21 .ph-title>div{text-align:center}
+.paper.pt21 .meta{border-radius:999px;padding:8px 22px}.paper.pt21 .tbl th{border-radius:0}
+/* 22 بيانات جانبية: عمود بيانات ضيق يسار الجدول */
+.paper.pt22 .pb{display:grid;grid-template-columns:1fr 190px;gap:0 16px;align-items:start}
+.paper.pt22 .pb>*{grid-column:1;min-width:0}.paper.pt22 .pb>.meta{grid-column:2;grid-row:1/span 6;grid-template-columns:1fr;background:#f2f7f3;border:0;border-top:4px solid var(--g);border-radius:0;padding:10px}
+.paper.pt22 .meta div{flex-direction:column;gap:0;border-bottom:1px solid #dbe7de;padding-bottom:5px}.paper.pt22 .meta span{font-size:10.5px}.paper.pt22 .meta span::after{content:''}.paper.pt22 .meta b{font-size:13px}
+.paper.pt22 .ph-title{border-bottom:3px solid var(--g)}
+/* 23 شريط مائل في الزاوية */
+.paper.pt23 .ph-title{border:0;padding-left:120px}
+.paper.pt23 .ph-title h3{position:absolute;top:34px;left:-74px;width:300px;transform:rotate(-45deg);background:var(--g);color:#fff;text-align:center;font-size:15px;padding:6px 0;box-shadow:0 3px 8px rgba(0,0,0,.2);z-index:2}
+.paper.pt23 .ph-title{position:static}.paper.pt23 .ph-title small{font-size:14px;color:var(--g);font-weight:800}
+.paper.pt23 .ph{padding-left:120px}.paper.pt23 .tbl th{background:#fff;color:var(--g);border-bottom:2px solid var(--g)}.paper.pt23 .tbl tbody tr:nth-child(even) td{background:#f4f8f4}
+/* 24 غلاف ملوّن: الجزء العلوي أخضر كامل */
+.paper.pt24{padding-top:0!important;background:linear-gradient(#0b5d10,#0b5d10) top/100% 0 no-repeat,#fff}
+.paper.pt24 .ph,.paper.pt24 .ph-title,.paper.pt24 .ph-rule{background:#0b5d10;margin-inline:-38px;padding-inline:38px}
+.paper.pt24 .ph{padding-top:24px}.paper.pt24 .ph h1,.paper.pt24 .ph p{color:#fff!important}.paper.pt24 .ph-tag{color:#f3d98b!important}
+.paper.pt24 .ph-rule{margin-top:0;padding-top:12px}.paper.pt24 .ph-rule i{background:rgba(255,255,255,.35);height:1px}.paper.pt24 .ph-rule b{display:none}
+.paper.pt24 .ph-title{margin-top:0;margin-bottom:18px;padding-top:16px;padding-bottom:24px;border:0}
+.paper.pt24 .ph-title h3{color:#fff;font-size:30px}.paper.pt24 .ph-title small{color:#f3d98b}.paper.pt24 .ph-title span{background:rgba(255,255,255,.15);color:#fff;border-color:rgba(255,255,255,.35)}
+.paper.pt24 .meta{background:#fff;margin-top:-34px;box-shadow:0 4px 14px rgba(0,0,0,.12);border:0}
+.paper.pt24 .tbl th{background:#fff;color:#0b5d10;border-bottom:2px solid #0b5d10}
+/* 25 مخطط هندسي: ورق شبكي أزرق */
+.paper.pt25{--g:#1d4f91;background:#fff linear-gradient(#e3ecf7 1px,transparent 1px) 0 0/16px 16px,#fff;background-image:linear-gradient(#e6eef8 1px,transparent 1px),linear-gradient(90deg,#e6eef8 1px,transparent 1px);background-size:16px 16px}
+.paper.pt25 .ph-rule i{background:#1d4f91;height:2px}.paper.pt25 .ph-rule b{background:#1d4f91;height:1px;margin-top:3px}
+.paper.pt25 .ph-title{border:2px solid #1d4f91;padding:6px 12px;background:#fff}.paper.pt25 .ph-title h3{color:#1d4f91;letter-spacing:.06em}.paper.pt25 .ph-title small{color:#1d4f91}
+.paper.pt25 .meta{background:#fff;border:1px solid #1d4f91;border-radius:0}.paper.pt25 .tbl{border:2px solid #1d4f91}.paper.pt25 .tbl th{background:#1d4f91}.paper.pt25 .tbl td{border:1px solid #b8cbe6;background:#fff!important;font-family:ui-monospace,Consolas,monospace,'IBM Plex Sans Arabic'}
+.paper.pt25 .totals .grand{border:2px solid #1d4f91;color:#1d4f91;padding:4px 10px}.paper.pt25 .ph-lw{border-radius:0;box-shadow:0 0 0 2px #1d4f91}
+/* 26 سويسري جريء: بلا خطوط، رقم المستند ضخم */
+.paper.pt26 .ph-rule,.paper.pt26 .wm{display:none}.paper.pt26 .ph-lw{box-shadow:none}.paper.pt26 .ph-en{display:none}.paper.pt26 .ph{grid-template-columns:1fr auto}
+.paper.pt26 .ph-title{border:0;margin:34px 0 26px;align-items:flex-end}
+.paper.pt26 .ph-title h3{font-size:46px;font-weight:900;color:#111;line-height:1}.paper.pt26 .ph-title small{font-size:13px;color:#e04e1b;font-weight:800;margin-bottom:6px}
+.paper.pt26 .ph-title span{font-size:26px;font-weight:900;background:none;border:0;color:#e04e1b;padding:0}
+.paper.pt26 .meta{background:none;border:0;padding:0 0 18px}.paper.pt26 .meta div{flex-direction:column;gap:0}.paper.pt26 .meta span{font-size:10px;text-transform:uppercase;color:#999}.paper.pt26 .meta span::after{content:''}.paper.pt26 .meta b{font-size:14px}
+.paper.pt26 .tbl th{background:none;color:#999;font-size:10.5px}.paper.pt26 .tbl td{border:0;padding:7px 6px}.paper.pt26 .tbl tbody tr:nth-child(even) td{background:none}
+.paper.pt26 .totals .grand{font-size:30px;font-weight:900;color:#111;border:0}.paper.pt26 .totals .grand b{color:#e04e1b}.paper.pt26 .sig{border-top:2px solid #111}.paper.pt26 .pf{border:0}
+/* 27 ملف بلسان */
+.paper.pt27{padding-top:56px!important}
+.paper.pt27 .pb,.paper.pt27 .ph,.paper.pt27 .ph-rule{position:relative}
+.paper.pt27::before{content:'';position:absolute;inset:44px 20px 18px;border:2px solid var(--g);border-radius:0 10px 10px 10px;pointer-events:none}
+.paper.pt27 .ph-title{border:0;flex-direction:column;align-items:flex-start;margin-top:10px}
+.paper.pt27 .ph-title>div{position:absolute;top:-62px;right:-18px;background:var(--g);color:#fff;padding:6px 26px 8px;border-radius:10px 10px 0 0}
+.paper.pt27 .ph-title h3{color:#fff;font-size:17px}.paper.pt27 .ph-title small{color:#f3d98b}
+.paper.pt27 .ph{margin-top:-6px}.paper.pt27 .ph-title{position:static;margin:4px 0 10px;padding:0}.paper.pt27 .ph-title>div{top:6px;right:20px}
+/* 28 تذييل داكن: الإجماليات والتوقيعات في كتلة داكنة */
+.paper.pt28 .totals{background:#1f2a22;color:#fff;margin:14px -38px 0;padding:14px 38px;border-radius:0}.paper.pt28 .totals>div{color:#cfd9d1}.paper.pt28 .totals b{color:#fff}
+.paper.pt28 .totals .grand{color:#7fd685;border-top:1px solid #3a4a3e;font-size:20px}.paper.pt28 .totals .grand b{color:#7fd685}
+.paper.pt28 .sigs{background:#1f2a22;margin:0 -38px;padding:80px 38px 14px}.paper.pt28 .sig{border-top-color:#7fd685}.paper.pt28 .sig b,.paper.pt28 .sig span,.paper.pt28 .sig small{color:#e5ece6}
+.paper.pt28 .pf{background:#141c16;margin:0 -38px -28px;padding:8px 38px;color:#9fb3a5;border:0}.paper.pt28 .pf b{color:#fff}
+.paper.pt28 .tbl th{background:#1f2a22}
+/* 29 خشبي دافئ: ألوان بنية وبيج */
+.paper.pt29{--g:#6b4423;--gold:#c08a4a;background:#fffaf3}
+.paper.pt29 .ph{background:#f3e7d6;margin:-30px -38px 0;padding:20px 38px;border-bottom:6px solid #6b4423}.paper.pt29 .ph-rule{display:none}
+.paper.pt29 .ph-lw{box-shadow:0 0 0 3px #c08a4a}.paper.pt29 .meta{background:#f8efe3;border-color:#e4d0b5}
+.paper.pt29 .tbl th{background:#6b4423;border-left:1px solid #8a5d36}.paper.pt29 .tbl td{border-left:1px solid #ead9c2}.paper.pt29 .tbl tbody tr:nth-child(even) td{background:#f8efe3}
+.paper.pt29 .ph-title{border-bottom:2px dotted #c08a4a}.paper.pt29 .totals .grand{background:#6b4423;color:#fff;padding:6px 12px;border:0;border-radius:4px}
+/* 30 موجة: ترويسة تنتهي بحافة موجية */
+.paper.pt30{padding-top:0!important}
+.paper.pt30 .ph{background:var(--g);margin:0 -38px;padding:22px 38px 46px;-webkit-mask:radial-gradient(28px at 50% calc(100% + 14px),#0000 98%,#000) 0 0/56px 100%;mask:radial-gradient(28px at 50% calc(100% + 14px),#0000 98%,#000) 0 0/56px 100%}
+.paper.pt30 .ph h1,.paper.pt30 .ph p{color:#fff!important}.paper.pt30 .ph-tag{color:#f3d98b!important}.paper.pt30 .ph-rule{display:none}
+.paper.pt30 .ph-title{border:0}.paper.pt30 .meta{border-radius:14px}.paper.pt30 .tbl th:first-child{border-radius:0 12px 0 0}.paper.pt30 .tbl th:last-child{border-radius:12px 0 0 0}
+.paper.pt30 .pf{background:var(--g);color:#e3f1e4;margin:18px -38px -28px;padding:30px 38px 12px;border:0;-webkit-mask:radial-gradient(28px at 50% -14px,#0000 98%,#000) 0 0/56px 100%;mask:radial-gradient(28px at 50% -14px,#0000 98%,#000) 0 0/56px 100%}.paper.pt30 .pf b{color:#fff}
+/* 31 قسيمة مثقّبة */
+.paper.pt31{background:#fff;-webkit-mask:radial-gradient(9px at 50% 0,#0000 98%,#000) 0 0/26px 51%,radial-gradient(9px at 50% 100%,#0000 98%,#000) 0 100%/26px 51%;-webkit-mask-repeat:repeat-x;mask:radial-gradient(9px at 50% 0,#0000 98%,#000) 0 0/26px 51% repeat-x,radial-gradient(9px at 50% 100%,#0000 98%,#000) 0 100%/26px 51% repeat-x;padding-top:40px!important}
+.paper.pt31 .ph-rule{border-top:2px dashed #999;margin-top:16px}.paper.pt31 .ph-rule i,.paper.pt31 .ph-rule b{display:none}
+.paper.pt31 .ph-title{border:0;background:#f3f8f3;border-radius:8px;padding:8px 12px}.paper.pt31 .ph-title span{font-size:15px;font-weight:800}
+.paper.pt31 .totals{border-top:2px dashed #999;padding-top:8px}.paper.pt31 .sigs{border-top:2px dashed #999;padding-top:80px;margin-top:20px}
+.paper.pt31 .pf::before{content:'✂';position:absolute;top:-11px;right:10px;color:#999;background:#fff;padding:0 4px}.paper.pt31 .pf{border-top:2px dashed #999}
+/* 32 أرقام دائرية */
+.paper.pt32 .tbl{counter-reset:r}.paper.pt32 .tbl th{background:none;color:var(--g);border-bottom:2px solid var(--g)}
+.paper.pt32 .tbl tbody td{border-bottom:1px solid #e4ece5;background:none!important;padding:7px 6px}
+.paper.pt32 .tbl tbody td:first-child{color:transparent;position:relative;width:34px}
+.paper.pt32 .tbl tbody tr{counter-increment:r}.paper.pt32 .tbl tbody td:first-child::after{content:counter(r);position:absolute;inset:50% auto auto 50%;transform:translate(-50%,-50%);width:24px;height:24px;line-height:24px;border-radius:50%;background:var(--g);color:#fff;text-align:center;font-size:11px;font-weight:700}
+.paper.pt32 .meta{background:none;border:0;border-bottom:1px solid #e4ece5;border-radius:0}
+.paper.pt32 .ph-title{border:0}.paper.pt32 .ph-title span{background:var(--g);color:#fff;border:0}
+.paper.pt32 .totals .grand{display:inline-flex;flex-direction:column;align-items:center;justify-content:center;width:150px;height:150px;border-radius:50%;border:4px solid var(--g);color:var(--g);text-align:center;margin-inline-start:auto}
