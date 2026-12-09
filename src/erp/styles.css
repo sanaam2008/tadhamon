@@ -862,3 +862,35 @@ a.rp-dl{color:var(--pri,#1f5fae);text-decoration:none;border-bottom:1px dotted c
   .rp-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}
   .rp-pbar{flex-wrap:nowrap;overflow-x:auto;padding-bottom:4px}.rp-pbar .chip{flex:0 0 auto;white-space:nowrap}
 }
+/* ===== منظومة الذكاء ===== */
+.ix-bar .chips{flex-wrap:wrap}
+.ix-tabs .chip{font-weight:600}
+.ix-per{align-items:center;margin-top:8px}
+.ix-fl{display:inline-flex;gap:4px;align-items:center;font-size:13px}
+.ix-fl input{max-width:150px}
+.ix-sub{margin:0 0 10px;flex-wrap:wrap}
+.ix-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:12px}
+.ix-grid>.card{margin:0}
+.ix-card h3{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.ix-nodata{padding:18px;border:1px dashed var(--line,#ccd);border-radius:10px;text-align:center;color:var(--muted,#667);background:var(--bg2,#f7f8fa)}
+.ix-ban{padding:10px 12px;border-radius:10px;background:var(--bg2,#f4f6fb);margin:0 0 12px;font-size:14px}
+.ix-list{margin:0;padding:0 18px 0 0;display:grid;gap:6px}
+.ix-list li{line-height:1.6}
+.ix-rec .ix-rec-h{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.ix-dl{display:grid;grid-template-columns:90px 1fr;gap:4px 10px;margin:10px 0}
+.ix-dl dt{color:var(--muted,#667);font-weight:600}
+.ix-dl dd{margin:0}
+.ix-ai-in{display:flex;gap:8px;margin:8px 0}
+.ix-ai-in input{flex:1;font-size:16px}
+.ix-ex{flex-wrap:wrap;margin-bottom:10px}
+.ix-ans{border-top:1px solid var(--line,#e3e6ee);padding-top:10px;margin-top:6px}
+.ix-q{font-weight:700;margin-bottom:8px}
+@media (max-width:700px){
+  .ix-grid{grid-template-columns:minmax(0,1fr)}
+  .ix-dl{grid-template-columns:minmax(0,1fr)}
+  .ix-fl input{max-width:130px}
+}
+.ix a.chip{text-decoration:none;color:inherit;display:inline-flex;align-items:center}
+.ix a.chip.on{color:#fff}
+.ix-per select{width:auto;min-width:160px}
+.ix .rp-kpis{margin-bottom:12px}
