@@ -1201,7 +1201,26 @@ await mp.goto(URL0); await mp.waitForTimeout(400);
 await mp.evaluate(async st => { S = JSON.parse(st); await Store.save(S); }, state);
 await mp.reload(); await mp.waitForSelector('#l-go'); await mp.fill('#l-pin', '1234'); await mp.click('#l-go'); await mp.waitForSelector('#menu-btn');
 let overflow = [];
-for (const h of ['#/systems', '#/sys/sales', '#/sys/pos', '#/sys/purchases', '#/sys/inventory', '#/sys/promos', '#/sys/gl', '#/sys/treasury', '#/sys/assets', '#/sys/hr', '#/sys/projects', '#/sys/commissions', '#/sys/forms', '#/sys/bi', '#/sys/admin', '#/exits?t=reg', '#/exits?t=pending', '#/exits?t=gps', '#/list/iss', '#/reports?r=x-reg', '#/missing', '#/products', '#/analytics', '#/analytics?p=y12', '#/comm', '#/comm?t=cycles', '#/comm?t=sellers', '#/comm?t=goals', '#/reports?r=m-goals', '#/reports?r=m-depts', '#/home', '#/journals', '#/reports?r=i-nrv', '#/rolls', '#/count', '#/reports?r=k-abc-plan', '#/reports?r=i-rolls', '#/reports?r=c-close-list', '#/list/inv', '#/pos', '#/reports?r=acc-tb', '#/forms', '#/request/' + reqIds[0], '#/settings?tab=excel', '#/leads', '#/doc/quote/new', '#/settings?tab=users', '#/labels', '#/count', '#/count/' + cinfo.id, '#/pricing?t=bulk', '#/settings?tab=links', '#/reports?r=acc-tb-dim', '#/settings?tab=itemcode', '#/pricing?t=promos', '#/pricing?t=lists', '#/pricing?t=hist', '#/pricing?t=alerts', '#/pricing?t=clear', '#/reports?r=q-clearance', '#/reports?r=i-sizes', '#/reports?r=i-balance']) {
+// P7: إعادة الطلب الذكية ← أوامر شراء مسودة لكل مورد
+const ro = await page.evaluate(() => {
+  const b = defaultBranch(), its = S.items.filter(i => isStock(i) && i.active !== false && i.supplierId).slice(0, 2);
+  its.forEach(i => { i.minQty = stockQty(i.id, b) + 1000; i.maxQty = stockQty(i.id, b) + 2000; });
+  const mine = reorderPlan({ b, method: 'min' }).filter(r => its.includes(r.it));
+  return { n: mine.length, need: mine.map(r => r.need), keep: its.map(i => i.id) };
+});
+await page.evaluate(() => { location.hash = '#/reorder?m=min'; }); await page.waitForSelector('#ro-t');
+const ro2 = await page.evaluate(() => ({ rows: $$('.ro-c').length, n0: S.docs.filter(d => d.type === 'po').length }));
+await page.evaluate(ids => { $('#ro-all').checked = false; $('#ro-all').dispatchEvent(new Event('change')); ids.forEach(id => { const c = $(`.ro-c[data-id="${id}"]`); if (c) { c.checked = true; c.dispatchEvent(new Event('change')); } }); }, ro.keep);
+await page.click('#ro-go'); await page.waitForTimeout(500);
+const ro3 = await page.evaluate(({ ids, n0 }) => {
+  const pos = S.docs.filter(d => d.type === 'po' && d.auto === 'reorder'), lines = pos.flatMap(d => d.lines);
+  const r = { made: S.docs.filter(d => d.type === 'po').length - n0, ok: ids.every(id => lines.some(l => l.itemId === id && l.qty >= 1000)), sup: pos.every(d => d.lines.every(l => item(l.itemId).supplierId === d.partner)), draft: pos.every(d => d.status === 'draft'), h: location.hash };
+  S.docs = S.docs.filter(d => !(d.type === 'po' && d.auto === 'reorder')); ids.forEach(id => { const i = item(id); delete i.minQty; delete i.maxQty; }); commit(); return r;
+}, { ids: ro.keep, n0: ro2.n0 });
+ok('إعادة الطلب الذكية: تحت الحد الأدنى ← أوامر شراء مسودة مجمّعة حسب المورد', ro.n === 2 && ro2.rows >= 2 && ro3.made >= 1 && ro3.ok && ro3.sup && ro3.draft, JSON.stringify({ ro, ro2, ro3 }));
+const axz = await page.evaluate(() => { const o = REPORTS.find(r => r.id === 'i-abcxyz').run({ from: '', to: today(), b: '' }); return { n: o.rows.length, cls: [...new Set(o.rows.map(r => r.cls))].every(c => /^[ABC][XYZ]$/.test(c)), share: Math.round(o.rows.reduce((s, r) => s + r.share, 0)) }; });
+ok('تحليل ABC-XYZ: فئات صحيحة ومجموع الحصص 100%', axz.n > 0 && axz.cls && Math.abs(axz.share - 100) <= 1, JSON.stringify(axz));
+for (const h of ['#/systems', '#/sys/sales', '#/sys/pos', '#/sys/purchases', '#/sys/inventory', '#/sys/promos', '#/sys/gl', '#/sys/treasury', '#/sys/assets', '#/sys/hr', '#/sys/projects', '#/sys/commissions', '#/sys/forms', '#/sys/bi', '#/sys/admin', '#/exits?t=reg', '#/exits?t=pending', '#/exits?t=gps', '#/list/iss', '#/reports?r=x-reg', '#/missing', '#/products', '#/analytics', '#/analytics?p=y12', '#/comm', '#/comm?t=cycles', '#/comm?t=sellers', '#/comm?t=goals', '#/reports?r=m-goals', '#/reports?r=m-depts', '#/home', '#/journals', '#/reports?r=i-nrv', '#/rolls', '#/count', '#/reports?r=k-abc-plan', '#/reports?r=i-rolls', '#/reports?r=c-close-list', '#/list/inv', '#/pos', '#/reports?r=acc-tb', '#/forms', '#/request/' + reqIds[0], '#/settings?tab=excel', '#/leads', '#/doc/quote/new', '#/settings?tab=users', '#/labels', '#/count', '#/count/' + cinfo.id, '#/pricing?t=bulk', '#/settings?tab=links', '#/reports?r=acc-tb-dim', '#/settings?tab=itemcode', '#/pricing?t=promos', '#/pricing?t=lists', '#/pricing?t=hist', '#/pricing?t=alerts', '#/pricing?t=clear', '#/reports?r=q-clearance', '#/reports?r=i-sizes', '#/reports?r=i-balance', '#/reorder', '#/reorder?u=1', '#/reports?r=i-abcxyz']) {
   await mp.evaluate(h => { location.hash = h; }, h); await mp.waitForTimeout(200);
   const w = await mp.evaluate(() => document.documentElement.scrollWidth);
   if (w > 392) overflow.push(h + ':' + w);
