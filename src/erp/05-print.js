@@ -7,6 +7,21 @@ const QUOTE_TERMS = [
   'الزل يُستبدل أو يُسترجع خلال 24 ساعة إذا لم يُستخدم.',
   'العرض صالح 7 أيام.'
 ];
+/** تصاميم الطباعة العشرة — تطبَّق كصنف pt1..pt10 على الورقة (الطباعة وPDF) */
+const PRINT_THEMES = [
+  { n: 'كلاسيكي أخضر', d: 'الترويسة الحالية بخط أخضر وذهبي، جدول برأس أخضر' },
+  { n: 'تنفيذي — شريط علوي', d: 'ترويسة بشريط أخضر كامل ونص أبيض، بيانات في صناديق، إجمالي بارز' },
+  { n: 'ذهبي فاخر', d: 'إطار مزدوج ذهبي، عنوان في المنتصف، خطوط ذهبية رفيعة' },
+  { n: 'حديث بسيط', d: 'بدون تعبئة، خطوط أفقية رفيعة، عنوان كبير — أنيق وواضح' },
+  { n: 'شريط جانبي', d: 'عمود أخضر على يمين الصفحة، رأس جدول فاتح، إجمالي بإطار' },
+  { n: 'بطاقات', d: 'البيانات والإجماليات في بطاقات مستديرة، جدول بحواف ناعمة' },
+  { n: 'محاسبي شبكي', d: 'جدول بشبكة كاملة ورأس رمادي، مضغوط — الأنسب للتقارير الطويلة' },
+  { n: 'كحلي متباين', d: 'ألوان كحلي وفيروزي، رأس جدول داكن، تباين عالٍ' },
+  { n: 'اقتصادي للحبر', d: 'أبيض وأسود بدون خلفيات — يوفر الحبر ويطبع واضح على أي طابعة' },
+  { n: 'رسمي متوسط', d: 'الشعار والاسم في المنتصف، عنوان داخل إطار، بيانات بجدول رسمي' }
+];
+const ptheme = () => { const v = +((S.settings || {}).printTheme || 1); return v >= 1 && v <= PRINT_THEMES.length ? v : 1; };
+const setPaperTheme = (p, n) => { p.className = p.className.replace(/\bpt\d+\b/g, '').trim() + ' pt' + n; };
 /** الترويسة الموحدة: الاسم الرسمي ← الفرع ← الجوالات، والشعار بالجهة الثانية، ثم اسم المستند بالأخضر وخط أخضر */
 /** أسطر الترويسة: [عربي…] و[إنجليزي…] — الاسم، النشاط، قسم المشاريع، الرقم الضريبي */
 function headLines() {
@@ -32,7 +47,7 @@ function paperFooter(sigs = [], opts = {}) {
 const metaGrid = pairs => `<div class="meta">${pairs.filter(p => p && p[1] !== undefined && p[1] !== '').map(([k, v]) => `<div><span>${esc(k)}</span><b>${esc(v)}</b></div>`).join('')}</div>`;
 function paper(title, body, { sub, sigs, by, kind, psigs } = {}) {
   const ps = (psigs || []).length ? `<div class="sigs psig-src">${psigs.map(r => `<div class="sig"><div class="sig-blank"></div><b>${esc(r)}</b><span></span></div>`).join('')}</div><div class="psig-print">${psigs.map(r => `<div><i></i><b>${esc(r)}</b></div>`).join('')}</div>` : '';
-  return `<div class="paper rep${/^تقرير/.test(kind || '') ? ' rpt' : ' docp'}" data-title="${esc(title)}"${ps ? ` data-psigs="${esc(JSON.stringify(psigs))}"` : ''}><img class="wm" src="${LOGO}" alt="">${paperHeader(title, sub, kind)}<div class="pb">${body}</div>${paperFooter(sigs || [], { by })}${ps}</div>`;
+  return `<div class="paper rep pt${ptheme()}${/^تقرير/.test(kind || '') ? ' rpt' : ' docp'}" data-title="${esc(title)}"${ps ? ` data-psigs="${esc(JSON.stringify(psigs))}"` : ''}><img class="wm" src="${LOGO}" alt="">${paperHeader(title, sub, kind)}<div class="pb">${body}</div>${paperFooter(sigs || [], { by })}${ps}</div>`;
 }
 const paperPsigs = p => { try { return JSON.parse(p.dataset.psigs || '[]'); } catch (e) { return []; } };
 
@@ -41,13 +56,14 @@ function showOutput(title, paperHtml, { fileName, phone, waText, beforeOut, rece
   const ov = document.createElement('div'); ov.className = 'viewer';
   ov.innerHTML = `<div class="viewer-bar"><b>${esc(title)}</b><div class="out-btns">
       <button class="btn sm" data-a="print">🖨 طباعة</button><button class="btn sm" data-a="vpdf" title="نص قابل للنسخ والبحث، حجم صغير، أعلى دقة">PDF عالي الدقة</button><button class="btn sm" data-a="pdf" title="ملف جاهز للتنزيل والمشاركة">PDF سريع</button>
-      <button class="btn sm" data-a="doc">Word</button><button class="btn sm" data-a="xls">Excel</button><select class="ori" data-a="ori" title="اتجاه الصفحة"><option value="p">عمودي</option><option value="l">أفقي</option></select><button class="btn sm wa" data-a="share">مشاركة واتساب</button>${receipt ? '<button class="btn sm" data-a="rcpt" title="طابعة حرارية 80 مم">🧾 إيصال 80مم</button>' : ''}
+      <button class="btn sm" data-a="doc">Word</button><button class="btn sm" data-a="xls">Excel</button><select class="pth" title="تصميم الطباعة">${PRINT_THEMES.map((t, i) => `<option value="${i + 1}">🎨 ${esc(t.n)}</option>`).join('')}</select><select class="ori" data-a="ori" title="اتجاه الصفحة"><option value="p">عمودي</option><option value="l">أفقي</option></select><button class="btn sm wa" data-a="share">مشاركة واتساب</button>${receipt ? '<button class="btn sm" data-a="rcpt" title="طابعة حرارية 80 مم">🧾 إيصال 80مم</button>' : ''}
       <button class="btn sm" data-a="close">إغلاق</button></div></div><div class="viewer-body">${paperHtml}</div>`;
   document.body.appendChild(ov); document.body.classList.add('has-viewer');
   const p = $('.paper', ov), name = (fileName || title).replace(/[\\/:*?"<>|]/g, '-');
   const ori = $('.ori', ov); ori.onchange = () => { p.classList.toggle('landscape', ori.value === 'l'); fitPaper(p, false); };
-  if (p.querySelector('table') && Math.max(0, ...$$('table', p).map(t => (t.rows[0] || { cells: [] }).cells.length)) >= 9) { ori.value = 'l'; p.classList.add('landscape'); }
-  try { if (fitPaper(p).land) ori.value = 'l'; } catch (e) { console.warn(e); }
+  const pth = $('.pth', ov); pth.value = String(ptheme()); pth.onchange = () => { setPaperTheme(p, +pth.value); fitPaper(p, false); };
+  // الافتراضي عمودي دائماً؛ الأفقي تلقائياً فقط للجداول العريضة جداً (13 عمود فأكثر) أو باختيار المستخدم
+  try { if (fitPaper(p, paperCols(p) >= LAND_COLS).land) ori.value = 'l'; } catch (e) { console.warn(e); }
   $$('button[data-a]', ov).forEach(b => b.onclick = async () => {
     const a = b.dataset.a;
     try {
@@ -65,6 +81,9 @@ function showOutput(title, paperHtml, { fileName, phone, waText, beforeOut, rece
   });
   return ov;
 }
+/** أقصى عدد أعمدة في جداول الورقة */
+const paperCols = p => Math.max(0, ...$$('table', p).map(t => (t.rows[0] || { cells: [] }).cells.length));
+const LAND_COLS = 13;
 /** قاعدة @page للطباعة: الاتجاه، والتوقيعات أسفل كل صفحة (psigs) في هامش الصفحة */
 function printPageCss(p) { const psg = paperPsigs(p); return `@page{size:A4 ${p.classList.contains('landscape') ? 'landscape' : 'portrait'};margin:10mm${psg.length ? ` 10mm 24mm;@bottom-center{content:${JSON.stringify(psg.map(r => r + ': ......................').join('          '))};font:bold 11px 'IBM Plex Sans Arabic',Tahoma,sans-serif;color:#333;direction:rtl;vertical-align:middle}` : ''}}`; }
 /** يقيس الجداول على ورقة A4 خارج الشاشة: يصغّر خط الجدول حتى يدخل بالعرض، وإن ما دخل بالعمودي يحوّلها أفقي */
@@ -305,7 +324,9 @@ function docPaper(d) {
   const cols = [{ k: 'i', t: '#' }, { k: 'code', t: 'رقم الصنف' }, { k: 'name', t: 'الصنف' }, { k: 'size', t: 'المقاس' }, { k: 'roll', t: 'الرول' }, { k: 'qty', t: 'الكمية', f: 'num' }, { k: 'unit', t: 'الوحدة' }];
   if (showPrice) cols.push({ k: 'price', t: buy ? 'السعر (غير شامل)' : 'السعر (شامل)', f: 'money' }, { k: 'disc', t: 'خصم %', f: 'num' }, { k: 'total', t: 'الإجمالي', f: 'money' });
   const rows = d.lines.map((l, i) => { const it = item(l.itemId) || {}; return { i: i + 1, code: it.code, name: it.name + (it.color ? ' — ' + it.color : ''), size: l.size || '', roll: l.rollId ? (roll(l.rollId) || {}).no : (l.rolls || ''), qty: num(l.qty), unit: it.unit, price: num(l.price), disc: num(l.disc) || '', total: lineTotal(l) }; });
-  body += table(cols, rows);
+  // إخفاء الأعمدة الفارغة (المقاس، الرول، الخصم…) عشان الفاتورة تدخل عمودي بوضوح
+  const used = cols.filter(c => ['i', 'name', 'qty', 'price', 'total'].includes(c.k) || rows.some(r => r[c.k] !== '' && r[c.k] != null && r[c.k] !== 0));
+  body += table(used, rows);
   if (showPrice) {
     body += `<div class="totals">${t.totalDiscount ? `<div><span>إجمالي الخصم</span><b>${money(t.totalDiscount)}</b></div>` : ''}
       <div><span>الإجمالي قبل الضريبة</span><b>${money(t.net)}</b></div><div><span>ضريبة القيمة المضافة ${S.settings.vat}%</span><b>${money(t.vat)}</b></div>
