@@ -20,7 +20,7 @@ function rptIssue(rep, F) {
   logAct('إصدار تقرير', no + ' ' + rep.t + ' · ' + (F.from || 'البداية') + ' ← ' + F.to + (F.b ? ' · ' + branchName(F.b) : ''), k); commit();
   const n = old ? old.n + 1 : 1; return { no, n, label: no + (n > 1 ? ' (نسخة ' + n + ')' : '') };
 }
-function R(id, cat, t, run, o = {}) { REPORTS.push({ id, cat, t, run, cost: !!o.cost, f: o.f || [], asOf: !!o.asOf, fn: o.fn, nd: o.nd, ft: o.ft, opts: o.opts, psigs: o.psigs }); }
+function R(id, cat, t, run, o = {}) { REPORTS.push({ id, cat, t, run, cost: !!o.cost, f: o.f || [], asOf: !!o.asOf, fn: o.fn, nd: o.nd, ft: o.ft, opts: o.opts, psigs: o.psigs, own: !!o.own, perm: o.perm }); }
 const inP = (d, F) => (!F.from || d >= F.from) && (!F.to || d <= F.to);
 const inB = (b, F) => !F.b || b === F.b;
 const C = (k, t, f, v) => ({ k, t, f, v });
@@ -32,22 +32,22 @@ function agg(rows, keyFn, labelFn, fields) {
 const totals = (rows, fields) => Object.fromEntries(fields.map(f => [f, r2(sum(rows, f))]));
 /** سطور المبيعات (فواتير مرحّلة) مع توزيع الخصم العام */
 function saleLines(F, onlyInv = true) {
-  const out = [];
+  const out = []; rpLH('s');
   for (const d of S.docs) {
-    if (d.type !== 'inv' || !live(d) || !inP(d.date, F) || !inB(d.branch, F)) continue;
+    if (d.type !== 'inv' || !live(d) || !inP(d.date, F) || !inB(d.branch, F) || !rpDocOk(F, d, 's')) continue;
     const t = docTotals(d), k = t.sub ? t.net / t.sub : 0, kt = t.sub ? t.total / t.sub : 0;
     for (const l of d.lines) {
-      const it = item(l.itemId) || {}; if (F.prod && prodOf(it) !== F.prod) continue; const lt = lineTotal(l);
+      const it = item(l.itemId) || {}; if (F.prod && prodOf(it) !== F.prod || !rpLineOk(F, l, it)) continue; const lt = lineTotal(l);
       out.push({ doc: d, date: d.date, no: d.no, branch: d.branch, partner: d.partner, seller: d.seller, method: d.method, itemId: l.itemId, code: it.code, name: it.name, dept: it.dept, unit: it.unit, qty: num(l.qty), total: r2(lt * kt), net: r2(lt * k), cost: isStock(it) ? r2(num(l.qty) * num(l.cost ?? it.cost)) : 0, disc: r2(lineDisc(l) + (t.sub ? num(d.discount) * lt / t.sub : 0)), hour: (d.time || '00').slice(0, 2) });
     }
   }
   return out;
 }
 function retLines(F) {
-  const out = [];
-  for (const d of docsOf('sret', d => live(d) && inP(d.date, F) && inB(d.branch, F))) {
+  const out = []; rpLH('s');
+  for (const d of docsOf('sret', d => live(d) && inP(d.date, F) && inB(d.branch, F) && rpDocOk(F, d, 's'))) {
     const t = docTotals(d), k = t.sub ? t.net / t.sub : 0;
-    for (const l of d.lines) { const it = item(l.itemId) || {}; if (F.prod && prodOf(it) !== F.prod) continue; out.push({ doc: d, date: d.date, reason: d.reason, branch: d.branch, partner: d.partner, itemId: l.itemId, name: it.name, qty: num(l.qty), total: lineTotal(l), net: r2(lineTotal(l) * k), cost: r2(num(l.qty) * num(l.cost ?? it.cost)) }); }
+    for (const l of d.lines) { const it = item(l.itemId) || {}; if (F.prod && prodOf(it) !== F.prod || !rpLineOk(F, l, it)) continue; out.push({ doc: d, date: d.date, reason: d.reason, branch: d.branch, partner: d.partner, itemId: l.itemId, name: it.name, qty: num(l.qty), total: lineTotal(l), net: r2(lineTotal(l) * k), cost: r2(num(l.qty) * num(l.cost ?? it.cost)) }); }
   }
   return out;
 }
@@ -169,8 +169,8 @@ R('s-branchprofit', 'المبيعات', 'ربح كل فرع', F => { const rows 
 
 /* ===================== المشتريات (12) ===================== */
 function buyLines(F, types = ['grn', 'bill']) {
-  const out = [];
-  for (const d of S.docs) { if (!types.includes(d.type) || !live(d) || !inP(d.date, F) || !inB(d.branch, F)) continue; if (d.type === 'bill' && d.lines.every(l => l.src)) continue; for (const l of d.lines) { const it = item(l.itemId) || {}; if (F.prod && prodOf(it) !== F.prod) continue; out.push({ type: d.type, no: d.no, date: d.date, partner: d.partner, itemId: l.itemId, name: it.code + ' ' + it.name, qty: num(l.qty), price: num(l.price), total: lineTotal(l) }); } }
+  const out = []; rpLH('b');
+  for (const d of S.docs) { if (!types.includes(d.type) || !live(d) || !inP(d.date, F) || !inB(d.branch, F) || !rpDocOk(F, d, 'b')) continue; if (d.type === 'bill' && d.lines.every(l => l.src)) continue; for (const l of d.lines) { const it = item(l.itemId) || {}; if (F.prod && prodOf(it) !== F.prod || !rpLineOk(F, l, it)) continue; out.push({ type: d.type, no: d.no, date: d.date, partner: d.partner, itemId: l.itemId, name: it.code + ' ' + it.name, qty: num(l.qty), price: num(l.price), total: lineTotal(l) }); } }
   return out;
 }
 R('p-monthly', 'المشتريات', 'تحليل المشتريات الشهري', F => { const rows = agg(buyLines(F), l => monthOf(l.date), l => monthName(monthOf(l.date)), ['qty', 'total']).sort(by(r => r.key)); return { cols: [C('label', 'الشهر'), C('count', 'السطور', 'num'), C('qty', 'الكمية', 'num'), C('total', 'القيمة قبل الضريبة', 'money')], rows, total: totals(rows, ['qty', 'total']), note: 'من سندات الاستلام وفواتير الموردين المباشرة.' }; });
@@ -313,7 +313,8 @@ R('d-log', 'لوحة المدير العام', 'سجل النشاط', F => { con
 const RCODE = { 'المبيعات': 'S', 'المشتريات': 'P', 'المخزون': 'I', 'الجرد والرقابة': 'K', 'نقطة البيع': 'N', 'المحاسبة': 'A', 'الموارد البشرية': 'H', 'المشاريع والتركيب': 'J', 'العملاء المحتملون': 'L', 'النماذج': 'F', 'لوحة المدير العام': 'D' };
 const RICON = { 'المبيعات': '🛒', 'المشتريات': '📦', 'المخزون': '🧶', 'الجرد والرقابة': '🔎', 'نقطة البيع': '🧾', 'المحاسبة': '📒', 'الموارد البشرية': '👥', 'المشاريع والتركيب': '🛠', 'العملاء المحتملون': '🎯', 'النماذج': '📝', 'لوحة المدير العام': '📊' };
 function reportCodes() { const n = {}; for (const r of REPORTS) { n[r.cat] = (n[r.cat] || 0) + 1; r.code = (RCODE[r.cat] || 'R') + '-' + String(n[r.cat]).padStart(2, '0'); } }
-const visibleReports = () => { if (!REPORTS[0].code) reportCodes(); return REPORTS.filter(r => !r.cost || canCost()).filter(r => { const u = me(); if (u.role === 'hr') return r.cat === 'الموارد البشرية' || r.cat === 'النماذج' || r.cat === 'العمولات والحوافز'; return true; }); };
+/** التقارير المسموحة: صلاحية القسم (مصفوفة الصلاحيات) + التكلفة/الربح لأصحاب صلاحية التكلفة + «تقاريري» لبيانات المستخدم فقط */
+const visibleReports = () => { if (!REPORTS[0].code) reportCodes(); return REPORTS.filter(rpAllowed); };
 function reportsCatalog(reps) {
   setTitle('التقارير');
   view().innerHTML = `<div class="toolbar"><input type="search" id="rc-s" placeholder="ابحث في ${reps.length} تقرير…"><span class="muted small">${RCATS.filter(c => reps.some(r => r.cat === c)).length} أقسام · ${reps.length} تقرير</span></div><div id="rc-l"></div>`;
@@ -324,14 +325,17 @@ function reportsCatalog(reps) {
   $('#rc-s').oninput = debounce(draw, 120); draw();
 }
 route('reports', () => {
-  guard('reports');
+  if (!rpCanEnter()) { view().innerHTML = `<div class="card"><h3>لا تملك صلاحية</h3><p>مركز التقارير غير متاح لدورك.</p></div>`; return; }
   const reps = visibleReports();
-  if (!CUR.q.get('r')) return reportsCatalog(reps);
-  const rep = reps.find(r => r.id === CUR.q.get('r')) || reps[0];
+  if (!reps.length) { view().innerHTML = `<div class="card"><h3>لا تملك صلاحية</h3><p>لا توجد أقسام تقارير مسموحة لحسابك.</p></div>`; return; }
+  if (!CUR.q.get('r')) return rpHome(reps);
+  const rep = reps.find(r => r.id === CUR.q.get('r'));
+  if (!rep) { view().innerHTML = `<div class="card"><h3>لا تملك صلاحية</h3><p>هذا التقرير غير متاح لحسابك أو غير موجود. <a href="#/reports">فهرس التقارير</a></p></div>`; return; }
   setTitle(rep.t);
   const q = CUR.q, m0 = monthOf(today()) + '-01';
   const F = { from: q.get('from') ?? (rep.asOf ? '' : m0), to: q.get('to') || today(), b: q.get('b') || '', item: q.get('item') || '', prod: q.get('prod') || '', account: q.get('account') || '', customer: q.get('customer') || '', supplier: q.get('supplier') || '', month: q.get('month') || monthOf(today()), year: q.get('year') || yearOf(today()), days: q.get('days') || '', dept: q.get('dept') || '', list: q.get('list') || '', cc: q.get('cc') || '', project: q.get('project') || '', text: q.get('text') || '', n: q.get('n') || '', user: q.get('user') || '', emp: q.get('emp') || '', opt: q.get('opt') || '' };
   if (F.n === '' && rep.nd != null) F.n = String(rep.nd);
+  F.seller = q.get('seller') || ''; if (rep.own) F.seller = (me() || {}).id || '-';
   F.xc = q.get('xc') === 'true' || q.get('xc') === '1'; window.REP_XC = F.xc;
   if (F.customer || F.account || F.supplier) F.from = q.get('from') || '';
   const extra = rep.f.map(k => ({
@@ -353,25 +357,36 @@ route('reports', () => {
     xc: canCost() ? fld('التكلفة', `<label class="chk"><input type="checkbox" name="xc" value="1" ${F.xc ? 'checked' : ''}> إظهار التكلفة (تظهر في الطباعة والمشاركة)</label>`) : '',
     opt: fld((rep.opts || [])[0] || 'الخيار', `<select name="opt">${((rep.opts || [])[1] || []).map(([v, t]) => opt(v, t, F.opt)).join('')}</select>`)
   }[k])).join('');
-  let out;
+  let out; window.RP_LH = {};
   try { out = rep.run(F); } catch (e) { console.error(e); out = { cols: [C('e', 'خطأ')], rows: [{ e: e.message }], note: '' }; }
   try { addSizeCol(out); } catch (e) { console.error(e); }
   try { chronoSort(out, rep); } catch (e) { console.error(e); }
+  const LH = window.RP_LH || {};
+  let CMP = null; try { CMP = rpCompare(rep, F, out, q.get('cmp'), q.get('cmpk')); } catch (e) { console.error(e); }
+  window.RP_LH = LH;
+  try { rpSort(out, q.get('sk'), q.get('sd')); } catch (e) { console.error(e); }
   const period = rep.f.includes('month') ? monthName(F.month) : rep.f.includes('year') ? 'سنة ' + F.year : rep.asOf && !F.from ? 'حتى ' + F.to : (F.from || 'البداية') + ' ← ' + F.to;
   const meta = metaGrid([['رمز التقرير', rep.code], ['القسم', rep.cat], ['الفترة', period], ['الفرع', F.b ? branchName(F.b) : 'كل الفروع'],
     F.item ? ['الصنف', (item(F.item) || {}).name] : null, F.account ? ['الحساب', accLabel(F.account)] : null, F.customer ? ['العميل', (cust(F.customer) || {}).name] : null, F.supplier ? ['المورد', (supp(F.supplier) || {}).name] : null,
-    ['عدد السجلات', out.rows.length], ['تاريخ الإصدار', today() + ' ' + nowTime()], ['الرقم المتسلسل', (iss0 => iss0 ? iss0.no + ' (طُبع ' + iss0.n + ' مرة)' : 'يُصدر عند الطباعة')(rptIssued(rptKey(rep, F)))]]);
-  const body = meta + (out.kpis ? kpis(out.kpis) : '') + table(out.cols, out.rows, { total: out.total }) + (out.note ? `<p class="rnote"><b>طريقة الحساب:</b> ${esc(out.note)}</p>` : '');
+    F.seller ? ['البائع', userName(F.seller)] : null, F.dept && !rep.f.includes('dept') ? ['المجموعة', F.dept] : null, CMP ? ['المقارنة مع', CMP.label + ' (' + CMP.from + ' ← ' + CMP.to + ')'] : null,
+    ['عدد السجلات', out.rows.length], ['تاريخ الإصدار', today() + ' ' + nowTime()], ['آخر تحديث للبيانات', rpLastUpdate()], ['الرقم المتسلسل', (iss0 => iss0 ? iss0.no + ' (طُبع ' + iss0.n + ' مرة)' : 'يُصدر عند الطباعة')(rptIssued(rptKey(rep, F)))]]);
+  const body = meta + (out.kpis ? kpis(out.kpis) : '') + rpCmpHtml(CMP) + table(out.cols, out.rows, { total: out.total }) + (out.note ? `<p class="rnote"><b>طريقة الحساب:</b> ${esc(out.note)}</p>` : '');
   const pHtml = paper(rep.t, body, { kind: 'تقرير ' + rep.cat + ' · ' + rep.code, sub: period, psigs: rep.psigs });
   const idx = reps.indexOf(rep), prev = reps[idx - 1], next = reps[idx + 1];
   view().innerHTML = `<div class="reports">
     <div class="card rsel"><div class="toolbar"><a class="btn" href="#/reports">☰ فهرس التقارير</a>${prev ? `<a class="btn sm" href="#/reports?r=${prev.id}" title="${esc(prev.t)}">→ السابق</a>` : ''}${next ? `<a class="btn sm" href="#/reports?r=${next.id}" title="${esc(next.t)}">التالي ←</a>` : ''}</div>
       ${fld('التقرير (' + reps.length + ')', `<select id="r-sel">${RCATS.map(c => { const xs = reps.filter(r => r.cat === c); return xs.length ? `<optgroup label="${esc(c)} (${xs.length})">${xs.map(r => opt(r.id, r.code + ' · ' + r.t, rep.id)).join('')}</optgroup>` : ''; }).join('')}</select>`)}
-      <form class="form-grid filters" id="r-f">${fld('من', `<input type="date" name="from" value="${F.from}">`)}${fld('إلى', `<input type="date" name="to" value="${F.to}">`)}${fld('الفرع', `<select name="b">${branchOptions(F.b, true)}</select>`)}${extra}</form>
-      <div class="toolbar"><button class="btn primary" id="r-go">عرض</button><button class="btn" id="r-out">🖨 طباعة / PDF / Excel / واتساب</button><input type="search" id="r-find" placeholder="بحث داخل التقرير"></div></div>
+      ${rpPeriodBar(rep, F, q)}
+      <form class="form-grid filters" id="r-f">${fld('من', `<input type="date" name="from" value="${F.from}">`)}${fld('إلى', `<input type="date" name="to" value="${F.to}">`)}${fld('الفرع', `<select name="b">${branchOptions(F.b, true)}</select>`)}${extra}${rpExtraFilters(rep, F)}</form>
+      <div class="toolbar"><button class="btn primary" id="r-go">عرض</button><button class="btn" id="r-out">🖨 طباعة / PDF / Excel / واتساب</button><button class="btn" id="r-fav">⭐ حفظ الإعداد</button>${canX('rp_sched') && !rep.own ? '<button class="btn" id="r-sch">📬 جدولة</button>' : ''}<input type="search" id="r-find" placeholder="بحث داخل التقرير"></div></div>
     <div class="doc-preview report-paper">${pHtml}</div></div>`;
   try { fitPaper($('.report-paper .paper')); } catch (e) { console.warn(e); }
-  const apply = () => { const p = new URLSearchParams(readForm($('#r-f'))); p.set('r', $('#r-sel').value); for (const [k, v] of [...p]) if (!v || v === 'false') p.delete(k); if (!$('#r-f [name=from]').value) p.set('from', ''); go('#/reports?' + p); };
+  const apply = () => { const p = new URLSearchParams(readForm($('#r-f'))); p.set('r', $('#r-sel').value); for (const k of ['cmp', 'cmpk', 'sk', 'sd']) if (q.get(k)) p.set(k, q.get(k)); if ($('#r-cmp')) { if ($('#r-cmp').value) p.set('cmp', $('#r-cmp').value); else p.delete('cmp'); } for (const [k, v] of [...p]) if (!v || v === 'false') p.delete(k); if (!$('#r-f [name=from]').value) p.set('from', ''); go('#/reports?' + p); };
+  $$('[data-rp]').forEach(b => b.onclick = () => { const R0 = rpPreset(b.dataset.rp); $('#r-f [name=from]').value = R0.from; $('#r-f [name=to]').value = R0.to; apply(); });
+  if ($('#r-cmp')) $('#r-cmp').onchange = apply;
+  $('#r-fav').onclick = () => rpSaveFav(rep);
+  if ($('#r-sch')) $('#r-sch').onclick = () => rpSchedAdd(rep);
+  try { rpBindSort(view(), out, q); rpDrill(view(), out); } catch (e) { console.warn(e); }
   $('#r-sel').onchange = () => go('#/reports?r=' + $('#r-sel').value);
   if ($('#r-itq')) { itemSuggest($('#r-itq'), { onPick: it => { $('#r-itq').value = it.code + ' ' + it.name; $('#r-f [name=item]').value = it.id; } }); $('#r-itq').addEventListener('input', () => { if (!$('#r-itq').value.trim()) $('#r-f [name=item]').value = ''; }); }
   $('#r-go').onclick = apply; $('#r-f').onsubmit = e => { e.preventDefault(); apply(); };
