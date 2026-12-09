@@ -66,13 +66,13 @@ function paperHeader(title, sub, kind) {
 }
 function paperFooter(sigs = [], opts = {}) {
   const u = me();
-  const sigHtml = sigs.length ? `<div class="sigs">${sigs.map(sg => `<div class="sig">${sg.img ? `<img src="${esc(sg.img)}" alt="">` : '<div class="sig-blank"></div>'}${sg.stamp ? '<div class="stamp">ختم الشركة</div>' : ''}<b>${esc(sg.role)}</b><span>${esc(sg.name || '')}</span>${sg.at ? `<small>${esc(sg.at)}</small>` : ''}${sg.note ? `<small>${esc(sg.note)}</small>` : ''}</div>`).join('')}</div>` : '';
+  const sigHtml = sigs.length ? `<div class="sigs">${sigs.map(sg => `<div class="sig">${sg.img ? `<img src="${esc(sg.img)}" alt="">` : '<div class="sig-blank"></div>'}<b>${esc(sg.role)}</b><span>${esc(sg.name || '')}</span>${sg.at ? `<small>${esc(sg.at)}</small>` : ''}${sg.note ? `<small>${esc(sg.note)}</small>` : ''}</div>`).join('')}</div>` : '';
   return `${sigHtml}<footer class="pf"><span>أُعد بواسطة: <b>${esc(opts.by || (u ? u.name : ''))}</b> — ${esc(today())} ${esc(nowTime())}</span><span>${esc(S.settings.company)} · ${esc(S.settings.branchLine)}</span></footer>`;
 }
 const metaGrid = pairs => `<div class="meta">${pairs.filter(p => p && p[1] !== undefined && p[1] !== '').map(([k, v]) => `<div><span>${esc(k)}</span><b>${esc(v)}</b></div>`).join('')}</div>`;
 function paper(title, body, { sub, sigs, by, kind, psigs } = {}) {
   const ps = (psigs || []).length ? `<div class="sigs psig-src">${psigs.map(r => `<div class="sig"><div class="sig-blank"></div><b>${esc(r)}</b><span></span></div>`).join('')}</div><div class="psig-print">${psigs.map(r => `<div><i></i><b>${esc(r)}</b></div>`).join('')}</div>` : '';
-  return `<div class="paper rep pt${ptheme()}${/^تقرير/.test(kind || '') ? ' rpt' : ' docp'}" data-title="${esc(title)}"${ps ? ` data-psigs="${esc(JSON.stringify(psigs))}"` : ''}><img class="wm" src="${LOGO}" alt="">${paperHeader(title, sub, kind)}<div class="pb">${body}</div>${paperFooter(sigs || [], { by })}${ps}</div>`;
+  return `<div class="paper rep pt${ptheme()}${/^تقرير/.test(kind || '') ? ' rpt' : ' docp'}" data-title="${esc(title)}"${ps ? ` data-psigs="${esc(JSON.stringify(psigs))}"` : ''}>${paperHeader(title, sub, kind)}<div class="pb">${body}</div>${paperFooter(sigs || [], { by })}${ps}</div>`;
 }
 const paperPsigs = p => { try { return JSON.parse(p.dataset.psigs || '[]'); } catch (e) { return []; } };
 
