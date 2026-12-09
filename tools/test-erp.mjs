@@ -1067,6 +1067,34 @@ const sp = await page.evaluate(nC => { const d = S.docs.filter(x => x.type === '
   cancelDoc(d, 'اختبار'); r.cancelled = rvs.every(v => v.status === 'cancelled'); const c2 = checkBalanced(); r.bal = c2.tbOk && c2.bsOk; return r; }, nC);
 ok('نقطة البيع: تعليق واسترجاع + عميل سريع (اسم وجوال بأرقام عربية) + دفع مقسّم نقدي 100 + مدى الباقي + الباقي للعميل 100 + الإلغاء يعكس السندين', held.n >= 1 && held.empty && resumed === 1 && sp.method === 'split' && sp.rvs === `mada:${Math.round((tot - 100) * 100) / 100},cash:100` && sp.due === 0 && sp.phone === '0551234567' && sp.quick && sp.newC === 1 && sp.change === 100 && /نقدي 100.00 \+ مدى|مدى .* \+ نقدي/.test(sp.lab) && sp.cashRv && sp.cancelled && sp.bal && /100/.test(chg), JSON.stringify({ held, resumed, tot, chg, sp }));
 await page.evaluate(() => { location.hash = '#/home'; }); await page.waitForTimeout(150);
+// استيراد الفواتير من Excel (خطة + ترحيل ذرّي) + اللصق من Excel + الدفع المقسّم في الفاتورة + عميل سريع
+const imp = await page.evaluate(() => {
+  const its = S.items.filter(i => i.active !== false && isStock(i) && !isRollItem(i) && stockQty(i.id, defaultBranch()) >= 4).slice(0, 2);
+  const roll = S.items.find(i => isRollItem(i) && rollsOf(i.id, defaultBranch()).some(r => r.rem >= 3));
+  const H = diCols('inv').map(c => c[0]), row = o => Object.fromEntries(H.map((h, i) => [h, o[diCols('inv')[i][1]] ?? '']));
+  const raw = [row({ key: 'A1', party: 'عميل استيراد', phone: '0559998887', code: its[0].code, qty: 2, method: 'مقسّم', cash: 50, mada: '' }), row({ key: 'A1', code: roll.code, qty: '٣' }), row({ key: 'A2', code: its[1].code, qty: 1, method: 'مدى' })];
+  const plan = docImportPlan('inv', raw); const t1 = plan[0].total; plan[0].W.pays[1] = { m: 'mada', a: r2(t1 - 50) }; plan[0].W.paid = t1;
+  const bad = docImportPlan('inv', [row({ key: 'B', code: 'لا-يوجد', qty: 1 })]);
+  const nd = S.docs.length, nj = S.journals.length;
+  let atomic = false; const bad2 = docImportPlan('inv', [row({ key: 'C1', code: its[0].code, qty: 1 }), row({ key: 'C2', code: its[1].code, qty: 1, method: 'آجل' })]);
+  try { docImportRun('inv', bad2, 'post'); } catch (e) { atomic = S.docs.length === nd && S.journals.length === nj; }
+  const done = docImportRun('inv', plan, 'post'); const a = done[0], b = done[1], c2 = checkBalanced();
+  // اللصق
+  const W = newDoc('inv'); const r = pasteLines(W, 'inv', its[0].code + '\t5\t99\t10\n' + its[1].code + '\t٢\nXXX\t1', null);
+  return { plan: plan.length, lines: plan[0].n, rollOk: !!a.lines.find(l => l.itemId === roll.id && l.rollId), split: a.method === 'split' && (a.autoRvs || []).length === 2 && invDue(a) === 0, mada: b.method === 'mada' && invDue(b) === 0, newCust: (cust(a.partner) || {}).phone === '0559998887', bad: bad[0].errs.length > 0, atomic, bal: c2.tbOk && c2.bsOk, paste: r.n === 2 && W.lines[0].qty === 5 && W.lines[0].price === 99 && W.lines[0].disc === 10 && W.lines[1].qty === 2 && r.miss[0] === 'XXX' };
+});
+ok('استيراد فواتير من Excel: تجميع بالرقم، رول تلقائي، دفع مقسّم ومدى، عميل سريع، أخطاء بالمعاينة، ترحيل ذرّي، ولصق سطور من Excel', imp.plan === 2 && imp.lines === 2 && imp.rollOk && imp.split && imp.mada && imp.newCust && imp.bad && imp.atomic && imp.bal && imp.paste, JSON.stringify(imp));
+// الفاتورة عبر الواجهة: مقسّم + عميل سريع
+await page.evaluate(() => { location.hash = '#/doc/inv/new'; }); await page.waitForSelector('#hdr');
+await page.selectOption('#hdr [name=method]', 'split'); await page.waitForSelector('#hdr [name=payCash]');
+await page.click('#add-line'); const ic = await page.evaluate(() => S.items.find(i => i.active !== false && isStock(i) && !isRollItem(i) && stockQty(i.id, defaultBranch()) >= 2).code);
+await page.fill('#lines .l-code', ic); await page.press('#lines .l-code', 'Tab'); await page.waitForTimeout(200);
+await page.fill('#hdr [name=payCash]', '30'); await page.press('#hdr [name=payCash]', 'Tab'); await page.waitForTimeout(150);
+await page.fill('#hdr [name=qcName]', 'عميل فاتورة سريع'); await page.fill('#hdr [name=qcPhone]', '0551112223'); await page.press('#hdr [name=qcPhone]', 'Tab');
+await page.click('#post'); await page.waitForTimeout(700);
+const ui = await page.evaluate(() => { const d = S.docs.filter(x => x.type === 'inv' && live(x)).pop(); return { m: d.method, pays: (d.pays || []).map(p => p.m + ':' + p.a).join(','), due: invDue(d), c: (cust(d.partner) || {}).name, junk: 'qcName' in d || 'payCash' in d, rvs: (d.autoRvs || []).length }; });
+ok('الفاتورة: دفع مقسّم نقدي 30 + مدى الباقي آلياً + عميل سريع من الترويسة', ui.m === 'split' && /^cash:30,mada:/.test(ui.pays) && ui.due === 0 && ui.c === 'عميل فاتورة سريع' && !ui.junk && ui.rvs === 2, JSON.stringify(ui));
+await page.evaluate(() => { location.hash = '#/home'; }); await page.waitForTimeout(150);
 const ob = await page.evaluate(() => { const save = S.branches.map(b => b.active); S.branches.forEach((b, i) => { b.active = i === 0; }); const r = { one: oneBranch(), act: activeBranches().length, opts: branchOptions('', true).includes('كل الفروع') }; S.branches.forEach((b, i) => { b.active = save[i]; }); return r; });
 ok('وضع الفرع الواحد: إخفاء اختيار الفرع و«كل الفروع»', ob.one && ob.act === 1 && !ob.opts, JSON.stringify(ob));
 await page.evaluate(() => { location.hash = '#/home'; }); await page.waitForTimeout(300); await page.screenshot({ path: path.join(OUT, 'erp-home.png'), fullPage: true });

@@ -142,11 +142,12 @@ route('list', type => {
   view().innerHTML = `<div class="toolbar">${canNew ? `<a class="btn primary" href="#/doc/${type}/new">+ جديد</a>` : ''}
     <input type="search" id="f-s" placeholder="بحث: رقم المستند، العميل، الجوال، الصنف…" value="${esc(qs)}"><select id="f-b">${branchOptions(br, true)}</select>
     <select id="f-st">${opt('', 'كل الحالات', st)}${Object.entries(STATUS).map(([k, v]) => opt(k, v, st)).join('')}</select>
-    <button class="btn" id="f-out">طباعة / تصدير</button></div>
+    <button class="btn" id="f-out">طباعة / تصدير</button>${canNew && DI_TYPES.includes(type) ? '<button class="btn" id="f-imp" title="استيراد مستندات من ملف Excel">⬆ استيراد Excel</button><button class="btn ghost" id="f-tpl" title="تنزيل قالب الاستيراد">📄 القالب</button>' : ''}</div>
     ${type === 'dn' || type === 'sret' ? `<p class="muted small">${type === 'dn' ? 'سند التسليم يُنشأ من أمر البيع (زر "تسليم").' : 'المرتجع يُنشأ من الفاتورة (زر "مرتجع").'}</p>` : ''}
     <div class="card">${table(cols, rows, { onRow: 1 })}</div>`;
   bindRows(view(), rows, d => go('#/doc/' + type + '/' + d.id));
   const h = () => `#/list/${type}?s=${encodeURIComponent($('#f-s').value)}&b=${$('#f-b').value}&st=${$('#f-st').value}`, upd = () => go(h());
   $('#f-b').onchange = upd; $('#f-st').onchange = upd; liveInput($('#f-s'), () => goQuiet(h()));
+  if ($('#f-imp')) { $('#f-imp').onclick = () => docImportFlow(type); $('#f-tpl').onclick = () => { try { docImportTemplate(type); } catch (e) { toast(e.message, 'err'); } }; }
   $('#f-out').onclick = () => showOutput(T.t, paper('سجل ' + T.t, table(cols.filter(c => c.f !== 'html').concat([{ k: 'st', t: 'الحالة', v: d => STATUS[d.status] }]), rows)), { fileName: T.t });
 });

@@ -141,12 +141,19 @@ function editDoc(type, W) {
   const render = () => {
     view().innerHTML = `<div class="toolbar"><a class="btn" href="#/list/${type}">→ رجوع</a><b>${esc(T.t)}</b>${W.srcId ? badge('من ' + (doc(W.srcId) || {}).no, 'info') : ''}</div>
       <div class="card"><div class="form-grid" id="hdr">${headerFields(type, W)}</div></div>
-      ${isItems ? `<div class="card"><div id="lines"></div>${W.srcId && type !== 'bill' ? '' : '<button class="btn" id="add-line">+ سطر</button>'}${itemDatalist()}</div><div class="card" id="tot"></div>` : ''}
+      ${isItems ? `<div class="card"><div id="lines"></div>${W.srcId && type !== 'bill' ? '' : '<div class="row lines-act"><button class="btn" id="add-line">+ سطر</button><button class="btn ghost" id="paste-lines" title="انسخ من Excel: رقم الصنف · الكمية · السعر · الخصم">📋 لصق من Excel</button><span class="muted small">تقدر تلصق مباشرة في خانة رقم الصنف</span></div>'}${itemDatalist()}</div><div class="card" id="tot"></div>` : ''}
       ${type === 'mj' ? `<div class="card"><div id="jl"></div><button class="btn" id="add-jl">+ سطر</button></div>` : ''}
       <div class="toolbar sticky-actions"><button class="btn primary" id="post">${esc(POST_LABEL[type] || 'ترحيل')}</button><button class="btn" id="save">حفظ كمسودة</button><button class="btn" id="prev">معاينة</button>${doc(W.id) ? '<button class="btn danger" id="del">حذف المسودة</button>' : ''}</div>`;
     bindHeader(); if (isItems) { renderLines(); renderTotals(); }
     if (type === 'mj') renderJL();
     $('#add-line') && ($('#add-line').onclick = () => { W.lines.push({ itemId: '', qty: 1, price: 0, disc: 0 }); renderLines(); });
+    $('#paste-lines') && ($('#paste-lines').onclick = async () => { const r = await pasteLinesModal(W, type); if (r) { renderLines(); renderTotals(); toast('أُضيف ' + r.n + ' سطر' + (r.miss.length ? ' — غير موجود: ' + r.miss.slice(0, 5).join('، ') : ''), r.miss.length ? 'warn' : ''); } });
+    if (isItems && !(W.srcId && type !== 'bill')) $('#lines').addEventListener('paste', e => {
+      const txt = (e.clipboardData || window.clipboardData).getData('text'); if (!/[\t\n]/.test(txt.trim())) return;
+      const tr = e.target.closest('tr[data-i]'); e.preventDefault();
+      const r = pasteLines(W, type, txt, tr ? +tr.dataset.i : null); renderLines(); renderTotals();
+      toast('أُضيف ' + r.n + ' سطر من Excel' + (r.miss.length ? ' — غير موجود: ' + r.miss.slice(0, 5).join('، ') : ''), r.miss.length ? 'warn' : '');
+    });
     $('#add-jl') && ($('#add-jl').onclick = () => { W.jl.push({ acc: '', dr: '', cr: '' }); renderJL(); });
     $('#save').onclick = () => { saveDraft(); toast('تم حفظ المسودة'); go('#/doc/' + type + '/' + W.id); };
     $('#prev').onclick = () => showOutput(T.t, docPaper(W));
@@ -221,7 +228,8 @@ function editDoc(type, W) {
       <div><span>الإجمالي قبل الضريبة</span><b>${money(t.net)}</b></div><div><span>الضريبة ${S.settings.vat}%</span><b>${money(t.vat)}</b></div><div class="grand"><span>الإجمالي</span><b>${money(t.total)}</b></div>
       ${t.totalDiscount ? `<div><span>إجمالي الخصم</span><b>${money(t.totalDiscount)}</b></div>` : ''}<div class="words">${esc(tafqeet(t.total))}</div></div>`;
     const td = $('#t-disc'); if (td) td.onchange = e => { W.discount = num(e.target.value); renderTotals(); };
-    if (type === 'inv' && W.method !== 'credit' && !$('#hdr [name=paid]').dataset.touched) { W.paid = t.total; $('#hdr [name=paid]').value = t.total; }
+    if (type === 'inv' && W.method === 'split') { const m = $('#hdr [name=payMada]'); if (m && !m.dataset.touched) { W.payMada = r2(Math.max(0, t.total - num(W.payCash))); m.value = W.payMada; } }
+    else if (type === 'inv' && W.method !== 'credit' && $('#hdr [name=paid]') && !$('#hdr [name=paid]').dataset.touched) { W.paid = t.total; $('#hdr [name=paid]').value = t.total; }
   };
   const renderJL = () => {
     $('#jl').innerHTML = `<div class="tbl-wrap"><table class="tbl lines"><thead><tr><th>الحساب</th><th>البيان</th>${costCenters().length ? '<th>مركز التكلفة</th>' : ''}<th>مدين</th><th>دائن</th><th></th></tr></thead><tbody>${W.jl.map((l, i) => `<tr data-i="${i}"><td><select class="j-acc">${opt('', '— اختر —', l.acc)}${accOptions(l.acc)}</select></td><td><input class="j-memo" value="${esc(l.memo || '')}"></td>${costCenters().length ? `<td><select class="j-cc">${ccOptions(l.cc)}</select></td>` : ''}<td><input class="j-dr" type="number" step="0.01" value="${esc(l.dr)}"></td><td><input class="j-cr" type="number" step="0.01" value="${esc(l.cr)}"></td><td><button class="btn sm danger j-del">×</button></td></tr>`).join('')}</tbody>
@@ -250,7 +258,14 @@ function editDoc(type, W) {
         if (v.errs.length) throw new Error(v.errs.join('\n'));
         if (v.warns.length && !(await confirmBox(v.warns.join('\n') + '\n\nهل تؤكد المتابعة؟'))) return;
       }
+      if (['quote', 'so', 'inv'].includes(type)) {
+        if ((W.qcName || W.qcPhone) && (!W.partner || (cust(W.partner) || {}).cash)) W.partner = posResolveCustomer({ custId: '', qc: { name: W.qcName, phone: W.qcPhone } });
+        delete W.qcName; delete W.qcPhone;
+      }
       if (type === 'inv') {
+        if (W.method === 'split') { W.pays = [{ m: 'cash', a: r2(num(W.payCash)) }, { m: 'mada', a: r2(num(W.payMada)) }].filter(p => p.a > 0); W.paid = r2(sum(W.pays, 'a')); if (W.pays.length < 2) throw new Error('الدفع المقسّم: أدخل مبلغ النقدي ومبلغ المدى'); }
+        else delete W.pays;
+        delete W.payCash; delete W.payMada;
         const c = cust(W.partner), t = docTotals(W), unpaid = r2(t.total - Math.min(num(W.paid), t.total));
         if (c && unpaid > 0 && num(c.limit) > 0 && custBalance(c.id) + unpaid > num(c.limit) && !(await confirmBox('تحذير: العميل سيتجاوز حد الائتمان (' + money(c.limit) + '). الرصيد الحالي ' + money(custBalance(c.id)) + '. متابعة؟'))) return;
         const sh = myShift(); if (sh) W.shiftId = sh.id;
@@ -274,7 +289,8 @@ function headerFields(type, W) {
   if (type === 'quote') h.push(fld('صالح حتى', `<input type="date" name="validUntil" value="${esc(W.validUntil || addDays(W.date, 7))}">`));
   if (type === 'po') h.push(fld('تاريخ التوريد المتوقع', `<input type="date" name="expected" value="${esc(W.expected || addDays(today(), 14))}">`));
   if (type === 'bill') h.push(fld('رقم فاتورة المورد', `<input name="supplierRef" value="${esc(W.supplierRef || '')}">`), fld('تاريخ الاستحقاق', `<input type="date" name="dueDate" value="${esc(W.dueDate || '')}">`));
-  if (type === 'inv') h.push(fld('طريقة الدفع', `<select name="method">${payOptions(W.method)}</select>`), fld('المبلغ المدفوع الآن', `<input type="number" step="0.01" name="paid" value="${esc(W.paid ?? '')}" oninput="this.dataset.touched=1">`));
+  if (type === 'inv') h.push(fld('طريقة الدفع', `<select name="method">${payOptions(W.method, false, true)}</select>`), ...(W.method === 'split' ? [fld('💵 نقدي', `<input type="number" step="0.01" name="payCash" value="${esc(W.payCash ?? '')}" placeholder="0.00">`), fld('💳 مدى', `<input type="number" step="0.01" name="payMada" value="${esc(W.payMada ?? '')}" oninput="this.dataset.touched=1">`)] : [fld('المبلغ المدفوع الآن', `<input type="number" step="0.01" name="paid" value="${esc(W.paid ?? '')}" oninput="this.dataset.touched=1">`)]));
+  if (['quote', 'so', 'inv'].includes(type) && (!W.partner || (cust(W.partner) || {}).cash)) h.push(fld('عميل سريع — الاسم', `<input name="qcName" value="${esc(W.qcName || '')}" placeholder="اختياري">`), fld('عميل سريع — الجوال', `<input name="qcPhone" value="${esc(W.qcPhone || '')}" inputmode="tel" dir="ltr" placeholder="05xxxxxxxx">`));
   if (type === 'sret') h.push(fld('سبب الإرجاع', `<select name="reason">${opt('', '— اختر —', W.reason)}${RETURN_REASONS.map(r => opt(r, r, W.reason)).join('')}</select>`), fld('رد المبلغ', `<select name="refund">${opt('credit', 'رصيد دائن للعميل', W.refund)}${payOptions(W.refund, true)}</select>`), fld('إرجاع للمخزون', `<input type="checkbox" name="restock" ${W.restock !== false ? 'checked' : ''}>`, 'chk'));
   if (type === 'trf') h.push(fld('إلى فرع', `<select name="toBranch">${S.branches.map(b => opt(b.id, b.name, W.toBranch)).join('')}</select>`));
   if (type === 'adj') h.push(fld('السبب', `<select name="reason">${ADJ_REASONS.map(r => opt(r, r, W.reason)).join('')}</select>`));
