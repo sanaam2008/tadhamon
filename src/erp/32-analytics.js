@@ -82,7 +82,7 @@ route('analytics', () => {
   const card = (id, title, body, o = {}) => `<div class="card az-c ${o.cls || ''}" id="az-${id}"><div class="az-ch"><h3>${title}</h3><div class="az-tools">${o.hint ? `<small class="muted">${o.hint}</small>` : ''}${o.tbl ? `<button type="button" class="btn sm az-tv" data-t="${id}" title="عرض كجدول">▦ جدول</button>` : ''}</div></div><div class="az-body">${body}</div>${o.tbl ? `<div class="az-tbl" hidden>${o.tbl}</div>` : ''}</div>`;
   const tblOf = (rows, kt) => table([{ k: 'k', t: kt }, { k: 'v', t: 'المبيعات', f: 'money' }, { k: 'q', t: 'الكمية', f: 'num' }, ...(cost ? [{ k: 'gp', t: 'مجمل الربح', f: 'money' }] : []), { k: 's', t: 'النسبة', f: 'pct', v: r => T ? r.v / T * 100 : 0 }], rows);
   const sellers = [...new Set(saleLines({ from: R0.from, to: R0.to }).map(l => l.seller).filter(Boolean))];
-  view().innerHTML = `<div class="az">
+  view().innerHTML = `<div class="az">${biNav('sales')}
     <div class="az-sl card"><div class="chips">${Object.entries(AZ_P).map(([k, v]) => `<a class="chip ${k === per && !q.get('from') ? 'on' : ''}" href="${link({ p: k, from: '', to: '' })}">${v}</a>`).join('')}</div>
       <div class="az-f"><label>من <input type="date" id="az-from" value="${esc(R0.from)}"></label><label>إلى <input type="date" id="az-to" value="${esc(R0.to)}"></label>
       <select id="az-b">${bs.length > 1 ? opt('', 'كل الفروع', B) : ''}${bs.map(b => opt(b.id, b.name, B)).join('')}</select>
@@ -114,4 +114,5 @@ route('analytics', () => {
     if (el.classList.contains('hit')) { const xl = $('.az-x', az), r = el; const cx = +r.getAttribute('x') + +r.getAttribute('width') / 2; xl.setAttribute('x1', cx); xl.setAttribute('x2', cx); xl.style.display = ''; }
   });
   az.addEventListener('mouseleave', () => { tip.hidden = true; });
+  $('#bi-exp').onclick = () => biExport(az, 'لوحة المبيعات — ' + R0.from + ' ← ' + R0.to);
 });
