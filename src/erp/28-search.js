@@ -179,7 +179,7 @@ document.addEventListener('focusin', e => { const t = e.target; if (t && t.tagNa
 /* ---------- البحث العام (🔍 / Ctrl+K) ---------- */
 function globalSources(q) {
   const P = parseQ(q), out = [], add = (grp, arr, lim) => { const xs = arr.slice(0, lim); if (xs.length) out.push({ grp, xs, n: arr.length }); };
-  const pages = NAV.filter(n => can(n.mod)).flatMap(n => n.items ? n.items.map(([h, t]) => ({ h, t, sub: n.t })) : [{ h: n.href, t: n.t, sub: '' }]);
+  const pages = navVisible().flatMap(n => n.items ? n.items.map(([h, t]) => ({ h, t, sub: n.t })) : [{ h: n.href, t: n.t, sub: '' }]);
   add('الصفحات', pages.filter(p => smartMatch(p.t + ' ' + p.sub, null, P)).map(p => ({ html: `<b>${hl(p.t, q)}</b> <small class="muted">${esc(p.sub)}</small>`, act: () => go(p.h) })), 5);
   if (can('inventory') && typeof prodIndex === 'function') { const t = String(q).trim(), I = prodIndex(), nq = t.replace(/\s+/g, ''); const gs = Object.keys(I).filter(g => g === nq || (/^\d{2}-?\d{3}$/.test(nq) && g.replace('-', '') === nq.replace('-', '')) || (t.length >= 3 && !/^\d/.test(t) && smartMatch(g + ' ' + prodName(g), t))); add('أرقام الأصناف', gs.map(g => ({ html: `<b dir="ltr">${esc(g)}</b> ${esc(prodName(g))} <small class="muted">${I[g].length} لون/مقاس</small>`, act: () => go('#/product?g=' + g) })), 5); }
   if (can('inventory') || can('sales')) add('الأصناف', searchItems(q, { list: S.items }).map(it => ({ html: itemSugHtml(it, q), act: () => can('inventory') ? itemModal(it) : go('#/items') })), 8);

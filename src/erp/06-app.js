@@ -2,22 +2,24 @@
    هيكل التطبيق: الدخول، القائمة، الموجّه، الرئيسية، المستندات العامة
    ===================================================================== */
 const NAV = [
-  { mod: 'home', t: 'الرئيسية', ic: '⌂', href: '#/home' },
-  { mod: 'sales', t: 'المبيعات', ic: '🛒', items: [['#/pos', 'نقطة البيع السريعة'], ['#/list/quote', 'عروض الأسعار'], ['#/list/so', 'أوامر البيع'], ['#/list/dn', 'سندات التسليم'], ['#/list/inv', 'الفواتير'], ['#/list/sret', 'مرتجعات المبيعات'], ['#/exits?t=pending', 'بانتظار الخروج'], ['#/customers', 'العملاء'], ['#/shifts', 'ورديات الكاشير']] },
-  { mod: 'leads', t: 'العملاء المحتملون', ic: '🎯', href: '#/leads' },
-  { mod: 'installs', t: 'جدولة التركيب', ic: '🛠', href: '#/installs' },
-  { mod: 'purchases', t: 'المشتريات', ic: '📦', items: [['#/list/po', 'أوامر الشراء'], ['#/list/grn', 'سندات الاستلام'], ['#/list/bill', 'فواتير الموردين'], ['#/list/pret', 'مرتجعات المشتريات'], ['#/suppliers', 'الموردون']] },
-  { mod: 'inventory', t: 'المخزون', ic: '🧶', items: [['#/products', 'أرقام الأصناف'], ['#/items', 'الأصناف'], ['#/missing', 'أصناف ناقصة (سعر/كمية)'], ['#/rolls', 'الرولات'], ['#/list/trf', 'التحويل بين الفروع'], ['#/list/ob', 'الأرصدة الافتتاحية'], ['#/list/adj', 'الجرد والتسويات'], ['#/exits', 'سجل خروج البضاعة'], ['#/list/iss', 'أذونات الصرف (مشروع/عينات/داخلي)'], ['#/count', 'الجرد (مسح · يدوي · Excel)'], ['#/labels', 'الملصقات وبطاقات السعر']] },
-  { mod: 'inventory', t: 'الأسعار والعروض', ic: '🏷', items: [['#/pricing?t=bulk', 'تعديل الأسعار الجماعي'], ['#/pricing?t=promos', 'العروض والتخفيضات'], ['#/pricing?t=lists', 'قوائم الأسعار'], ['#/pricing?t=hist', 'سجل الأسعار'], ['#/pricing?t=batches', 'دفعات التعديل'], ['#/pricing?t=alerts', 'تنبيهات التسعير']] },
-  { mod: 'accounting', t: 'المحاسبة', ic: '📒', items: [['#/list/rv', 'سندات القبض'], ['#/list/pv', 'سندات الصرف'], ['#/list/tv', 'سندات التحويل'], ['#/journals', 'القيود اليومية'], ['#/accounts', 'دليل الحسابات'], ['#/cash', 'الصناديق والبنوك'], ['#/assets', 'الأصول والإهلاك'], ['#/budgets', 'الموازنات']] },
-  { mod: 'hr', t: 'الموارد البشرية', ic: '👥', items: [['#/employees', 'الموظفون'], ['#/attendance', 'الحضور'], ['#/leaves', 'الإجازات'], ['#/loans', 'السلف والراتب المقدم'], ['#/overtime', 'العمل الإضافي'], ['#/payroll', 'مسير الرواتب']] },
-  { mod: 'projects', t: 'المشاريع', ic: '🏨', href: '#/projects' },
+  { mod: 'home', t: 'لوحة التحكم', ic: '⌂', href: '#/home' },
+  { mod: 'home', t: 'الأنظمة', ic: '▦', href: '#/systems' },
+  { mod: 'sales', t: 'المبيعات والعملاء', ic: '🛒', items: [['#/sys/sales', '▦ لوحة النظام'], ['#/pos', 'نقطة البيع السريعة'], ['#/list/inv', 'الفواتير'], ['#/list/quote', 'عروض الأسعار'], ['#/list/so', 'أوامر البيع'], ['#/list/dn', 'سندات التسليم'], ['#/list/sret', 'مرتجعات المبيعات'], ['#/exits?t=pending', 'بانتظار الخروج'], ['#/customers', 'العملاء'], ['#/leads', 'العملاء المحتملون'], ['#/shifts', 'ورديات الكاشير']] },
+  { mod: 'purchases', t: 'المشتريات والموردون', ic: '📦', items: [['#/sys/purchases', '▦ لوحة النظام'], ['#/list/po', 'أوامر الشراء'], ['#/list/grn', 'سندات الاستلام'], ['#/list/bill', 'فواتير الموردين'], ['#/list/pret', 'مرتجعات المشتريات'], ['#/suppliers', 'الموردون']] },
+  { mod: 'inventory', t: 'المخزون والمستودعات', ic: '🧶', items: [['#/sys/inventory', '▦ لوحة النظام'], ['#/products', 'أرقام الأصناف'], ['#/items', 'الأصناف'], ['#/missing', 'أصناف ناقصة (سعر/كمية)'], ['#/rolls', 'الرولات'], ['#/list/trf', 'التحويل المخزني'], ['#/list/ob', 'الأرصدة الافتتاحية'], ['#/list/adj', 'الجرد والتسويات'], ['#/exits', 'سجل خروج البضاعة'], ['#/list/iss', 'أذونات الصرف'], ['#/count', 'الجرد (مسح · يدوي · Excel)'], ['#/labels', 'الملصقات وبطاقات السعر']] },
+  { mod: 'inventory', t: 'التسعير والعروض', ic: '🏷', items: [['#/sys/promos', '▦ لوحة النظام'], ['#/pricing?t=promos', 'العروض والتخفيضات'], ['#/pricing?t=bulk', 'تعديل الأسعار الجماعي'], ['#/pricing?t=lists', 'قوائم الأسعار'], ['#/pricing?t=clear', 'التصفية'], ['#/pricing?t=hist', 'سجل الأسعار'], ['#/pricing?t=batches', 'دفعات التعديل'], ['#/pricing?t=alerts', 'تنبيهات التسعير']] },
+  { mod: 'accounting', t: 'الأستاذ العام', ic: '📒', items: [['#/sys/gl', '▦ لوحة النظام'], ['#/journals', 'القيود اليومية'], ['#/list/mj', 'القيود اليدوية'], ['#/accounts', 'دليل الحسابات'], ['#/budgets', 'الموازنات'], ['#/reports?r=acc-tb', 'ميزان المراجعة']] },
+  { mod: 'accounting', t: 'الحسابات والخزينة', ic: '🏦', items: [['#/sys/treasury', '▦ لوحة النظام'], ['#/list/rv', 'سندات القبض'], ['#/list/pv', 'سندات الصرف'], ['#/list/tv', 'سندات التحويل'], ['#/cash', 'الصناديق والبنوك'], ['#/assets', 'الأصول والإهلاك']] },
+  { mod: 'hr', t: 'الأجور والمرتبات', ic: '👥', items: [['#/sys/hr', '▦ لوحة النظام'], ['#/employees', 'الموظفون'], ['#/attendance', 'الحضور'], ['#/leaves', 'الإجازات'], ['#/loans', 'السلف والراتب المقدم'], ['#/overtime', 'العمل الإضافي'], ['#/payroll', 'مسير الرواتب']] },
+  { mod: 'projects', t: 'المشاريع والتركيب', ic: '🏨', items: [['#/sys/projects', '▦ لوحة النظام'], ['#/projects', 'المشاريع'], ['#/installs', 'جدولة التركيب', 'installs']] },
+  { mod: 'commissions', t: 'العمولات والحوافز', ic: '💰', items: [['#/sys/commissions', '▦ لوحة النظام'], ['#/comm', 'لوحة العمولات'], ['#/comm?t=plans', 'خطط العمولات'], ['#/comm?t=sellers', 'ملفات البائعين'], ['#/comm?t=cycles', 'دورات الاحتساب'], ['#/comm?t=pay', 'الصرف والتسويات'], ['#/comm?t=mine', 'عمولتي']] },
   { mod: 'forms', t: 'النماذج والموافقات', ic: '📝', items: [['#/forms', 'رفع نموذج'], ['#/requests', 'سجل النماذج'], ['#/approvals', 'الموافقات المطلوبة مني']] },
-  { mod: 'commissions', t: 'العمولات والحوافز', ic: '💰', items: [['#/comm', 'لوحة العمولات'], ['#/comm?t=plans', 'خطط العمولات'], ['#/comm?t=sellers', 'ملفات البائعين'], ['#/comm?t=cycles', 'دورات الاحتساب'], ['#/comm?t=pay', 'الصرف والتسويات'], ['#/comm?t=mine', 'عمولتي']] },
-  { mod: 'reports', t: 'التحليلات', ic: '📈', href: '#/analytics' },
-  { mod: 'reports', t: 'التقارير', ic: '📊', href: '#/reports' },
-  { mod: 'settings', t: 'الإعدادات', ic: '⚙', href: '#/settings' }
+  { mod: 'reports', t: 'التحليلات والتقارير', ic: '📈', items: [['#/analytics', 'التحليلات التفاعلية'], ['#/reports', 'مركز التقارير']] },
+  { mod: 'settings', t: 'الإدارة والصلاحيات', ic: '🛡', items: [['#/sys/admin', '▦ لوحة النظام'], ['#/settings', 'الإعدادات'], ['#/settings?tab=users', 'المستخدمون والصلاحيات'], ['#/settings?tab=log', 'سجل النشاط']] }
 ];
+/** عناصر القائمة المسموحة: صلاحية المجموعة، أو صلاحية العنصر نفسه (العنصر الثالث) */
+const navItems = n => (n.items || []).filter(([, , m]) => (m ? can(m) : can(n.mod)));
+const navVisible = () => NAV.filter(n => n.items ? navItems(n).length : can(n.mod)).map(n => n.items ? { ...n, items: navItems(n) } : n);
 const ROUTES = {};
 const route = (name, fn) => ROUTES[name] = fn;
 let CUR = { name: '', args: [] };
@@ -26,7 +28,7 @@ function renderShell() {
   const u = me();
   document.body.innerHTML = `<div id="app" class="app">
     <aside id="side"><div class="side-h"><img src="${LOGO}" alt=""><div><b>التضامن الأول</b><small>${esc(S.settings.branchLine)}</small></div></div>
-      <nav>${NAV.filter(n => can(n.mod)).map(n => n.items ? `<details ${location.hash.includes(n.items[0][0].split('/')[1]) ? 'open' : ''}><summary><i>${n.ic}</i>${esc(n.t)}</summary>${n.items.map(([h, t]) => `<a href="${h}">${esc(t)}</a>`).join('')}</details>` : `<a class="top" href="${n.href}"><i>${n.ic}</i>${esc(n.t)}</a>`).join('')}</nav>
+      <nav>${navVisible().map(n => n.items ? `<details ${n.items.some(([h]) => location.hash === h || (h.split('?')[0].length > 2 && location.hash.split('?')[0] === h.split('?')[0])) ? 'open' : ''}><summary><i>${n.ic}</i>${esc(n.t)}</summary>${n.items.map(([h, t]) => `<a href="${h}">${esc(t)}</a>`).join('')}</details>` : `<a class="top" href="${n.href}"><i>${n.ic}</i>${esc(n.t)}</a>`).join('')}</nav>
       <div class="side-f">${S.demo ? '<span class="badge warn">بيانات تجريبية</span>' : ''}<small class="muted app-ver" title="تاريخ آخر تحديث للنظام — إذا كان قديماً اضغط Ctrl+Shift+R">نسخة ${typeof APP_BUILD !== 'undefined' ? esc(APP_BUILD) : '—'}</small></div></aside>
     <div class="main"><header class="topbar"><button id="menu-btn" class="btn sm" aria-label="القائمة">☰</button><h1 id="page-title"></h1><button class="btn sm gs-btn" id="gs-open" title="بحث عام (Ctrl+K)">🔍 <span>بحث</span></button>
       <div class="tb-r"><span id="cloud-st" class="cloud-st"></span><span class="who">${esc(u.name)} · ${esc(ROLES[u.role])}</span><button class="btn sm" id="logout">خروج</button></div></header>
