@@ -413,7 +413,7 @@ function xInvOf() {
   for (const d of S.docs) if (d.type === 'inv' && live(d)) for (const l of d.lines || []) if (l.src && l.src.id && !m.has(l.src.id)) m.set(l.src.id, d);
   return m;
 }
-const xPayLabel = inv => !inv ? '' : (PAY[inv.method] || inv.method || '') + (inv.method === 'credit' && num(inv.paid) > 0 ? ' (دفعة ' + fmt(num(inv.paid)) + ')' : '');
+const xPayLabel = inv => !inv ? '' : payLabel(inv) + (inv.method === 'credit' && num(inv.paid) > 0 ? ' (دفعة ' + fmt(num(inv.paid)) + ')' : '');
 const XPOPT = ['طريقة الدفع', [['', 'كل طرق الدفع'], ...Object.entries(PAY), ['none', 'بدون فاتورة (تحويل/صرف/تالف)']]];
 R('x-daily-d', 'خروج البضاعة', 'الخروج اليومي (تفصيلي: الأصناف والدفع والاعتمادات)', F => {
   const invOf = xInvOf(), cost = xCost(), det = [];

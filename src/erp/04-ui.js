@@ -89,7 +89,7 @@ const custOptions = sel => S.customers.filter(c => c.active !== false).map(c => 
 const suppOptions = sel => S.suppliers.map(c => opt(c.id, c.name, sel)).join('');
 const empOptions = sel => S.employees.filter(e => e.active !== false).map(e => opt(e.id, e.name, sel)).join('');
 const userOptions = sel => S.users.filter(u => u.active !== false).map(u => opt(u.id, u.name, sel)).join('');
-const payOptions = (sel, noCredit) => Object.entries(PAY).filter(([k]) => !noCredit || k !== 'credit').map(([k, v]) => opt(k, v, sel)).join('');
+const payOptions = (sel, noCredit, split) => Object.entries(PAY).filter(([k]) => (!noCredit || k !== 'credit') && (split || k !== 'split')).map(([k, v]) => opt(k, v, sel)).join('');
 const itemDatalist = () => `<datalist id="dl-items">${S.items.filter(i => i.active !== false).map(i => `<option value="${esc(i.code)}">${esc(i.name)}</option>`).join('')}</datalist>`;
 function fld(label, inner, cls = '') { if (/^(الفرع|الفرع المصدر|من فرع|فرع البيع)$/.test(label) && typeof oneBranch === 'function' && oneBranch()) cls += ' fld-br'; return `<label class="fld ${cls}"><span>${esc(label)}</span>${inner}</label>`; }
 function readForm(root) {

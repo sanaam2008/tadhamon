@@ -193,10 +193,10 @@ ok('قص قطعة من رول (الرصيد ثابت والقطعة رول مس�
 await bal('بعد قص قطعة');
 // البيع بالمسح في نقطة البيع: قطعة + رول + صنف بالمتر
 await page.evaluate(() => { location.hash = '#/pos'; }); await page.waitForSelector('#p-q');
-const posInfo = await page.evaluate(pid => { const r = roll(pid), it = item(r.itemId); const other = S.rolls.find(x => x.itemId !== it.id && !x.piece && x.branch === $('#p-b').value && rollRemaining(x.id) > 6); return { piece: pieceEan(it, 2.5), rollNo: other ? other.no : '', rollItem: other ? item(other.itemId).code : '' }; }, cut.pid);
+const posInfo = await page.evaluate(pid => { const r = roll(pid), it = item(r.itemId); const other = S.rolls.find(x => x.itemId !== it.id && !x.piece && x.branch === POS.W.branch && rollRemaining(x.id) > 6); return { piece: pieceEan(it, 2.5), rollNo: other ? other.no : '', rollItem: other ? item(other.itemId).code : '' }; }, cut.pid);
 await page.fill('#p-q', posInfo.piece); await page.press('#p-q', 'Enter'); await page.waitForTimeout(150);
 if (posInfo.rollNo) { await page.fill('#p-q', posInfo.rollNo); await page.press('#p-q', 'Enter'); await page.waitForSelector('#mq'); await page.fill('#mq', '4'); await page.press('#mq', 'Enter'); await page.waitForTimeout(150); }
-const posLines = await page.$$eval('.pos-cart tbody tr[data-i], table tbody tr[data-i]', trs => trs.length);
+const posLines = await page.$$eval('.pos-ln', trs => trs.length);
 ok('نقطة البيع بالمسح: قطعة مقصوصة بطولها + رول بالأمتار', posLines >= (posInfo.rollNo ? 2 : 1), posLines + ' سطر');
 await page.click('#p-go'); await page.waitForSelector('.viewer', { timeout: 10000 }); await page.click('.viewer [data-a=close]');
 ok('القطعة المباعة انتهى رصيدها', await page.evaluate(pid => rollRemaining(pid) === 0, cut.pid));
@@ -346,12 +346,12 @@ ok('اشترِ وخذ: سطر هدية تلقائي مجاني ويختفي با
 ok('حدود الخصم: البائع 5% · مدير الفرع 15% · المدير العام بدون حد', eng.lim.seller === 5 && eng.lim.bm === 15 && eng.lim.gm === 100, JSON.stringify(eng.lim));
 // العرض في نقطة البيع + البيع + التوازن + البطاقة
 await page.evaluate(() => { location.hash = '#/pos'; }); await page.waitForSelector('#p-q');
-const posItem = await page.evaluate(() => { const p = S.promos.find(x => x.no === 'PRM-T1'); const br = document.querySelector('#p-b').value; const it = S.items.find(i => inScope(p.scope, i) && isStock(i) && !isRollItem(i) && stockQty(i.id, br) >= 2) || S.items.find(i => inScope(p.scope, i) && isStock(i) && stockQty(i.id, br) >= 2); return it && { id: it.id, roll: isRollItem(it), price: it.price }; });
+const posItem = await page.evaluate(() => { const p = S.promos.find(x => x.no === 'PRM-T1'); const br = POS.W.branch; const it = S.items.find(i => inScope(p.scope, i) && isStock(i) && !isRollItem(i) && stockQty(i.id, br) >= 2) || S.items.find(i => inScope(p.scope, i) && isStock(i) && stockQty(i.id, br) >= 2); return it && { id: it.id, roll: isRollItem(it), price: it.price }; });
 if (posItem) {
   await page.click(`.pos-it[data-id="${posItem.id}"]`);
   if (posItem.roll) { await page.waitForSelector('.modal-b input'); await page.fill('.modal-b input', '2'); await page.click('.modal-f .btn.primary'); }
   await page.waitForTimeout(300);
-  const pl = await page.evaluate(() => { const tr = document.querySelector('tr[data-i="0"]'); return { disc: +tr.querySelector('.p-disc').value, n: S.docs.length }; });
+  const pl = await page.evaluate(() => { const tr = document.querySelector('.pos-ln[data-i="0"]'); return { disc: +tr.querySelector('.p-disc').value, n: S.docs.length }; });
   await page.click('#p-go'); await page.waitForTimeout(700);
   const ms = await page.$('.modal-f .btn.primary'); if (ms) { await ms.click(); await page.waitForTimeout(500); }
   const sold = await page.evaluate(n => { const d = S.docs.filter(x => x.type === 'inv').pop(); const m = document.querySelector('.modal'); return { ok: S.docs.length > n, promo: d.lines[0].promoName, disc: d.lines[0].disc, modal: m ? m.innerText.slice(0, 120) : '', toast: (document.querySelector('.toast') || {}).innerText || '' }; }, pl.n);
@@ -1044,6 +1044,29 @@ const q1 = await page.$('#lines .l-qty');
 let nav = { skip: true };
 if (q1) { await q1.click(); await page.keyboard.type('١٢'); const v = await page.evaluate(() => document.activeElement.value); await page.keyboard.press('Enter'); await page.waitForTimeout(200); nav = await page.evaluate(v => ({ v, moved: !document.activeElement.classList.contains('l-qty') && document.activeElement.tagName === 'INPUT' }), v); }
 ok('إدخال الأرقام: تحويل الأرقام العربية للإنجليزية، حقول نصية رقمية، وإنتر ينقل للحقل التالي', ni.num > 0 && ni.raw === 0 && ni.conv === '12.5 3' && (nav.skip || (nav.v === '12' && nav.moved)), JSON.stringify({ ni, nav }));
+// نقطة البيع الحديثة: عميل سريع + دفع مقسّم نقدي + مدى + الباقي + تعليق واسترجاع
+await page.evaluate(() => { POS = null; location.hash = '#/home'; }); await page.waitForTimeout(100);
+await page.evaluate(() => { location.hash = '#/pos'; }); await page.waitForSelector('#p-q');
+const spItem = await page.evaluate(() => { const it = S.items.find(i => i.active !== false && isStock(i) && !isRollItem(i) && stockQty(i.id, POS.W.branch) >= 3); return it && it.id; });
+await page.click(`.pos-it[data-id="${spItem}"]`); await page.waitForTimeout(150);
+await page.click('#p-hold'); await page.waitForTimeout(200);
+const held = await page.evaluate(() => ({ n: posHolds().length, empty: POS.W.lines.length === 0 }));
+await page.click('#p-holds'); await page.waitForSelector('.pos-hi'); await page.click('.pos-hi >> nth=-1'); await page.waitForTimeout(250);
+const resumed = await page.evaluate(() => POS.W.lines.length);
+await page.click('.pos-ln .p-inc'); await page.waitForTimeout(150);
+await page.fill('#p-qn', 'عميل سريع اختبار'); await page.fill('#p-qp', '٠٥٥١٢٣٤٥٦٧');
+await page.click('.pos-m[data-m="split"]'); await page.waitForSelector('#p-cash');
+const tot = await page.evaluate(() => docTotals(POS.W).total);
+await page.fill('#p-cash', '100'); await page.press('#p-cash', 'Tab'); await page.waitForTimeout(200);
+await page.fill('#p-tend', '200'); await page.press('#p-tend', 'Tab'); await page.waitForTimeout(200);
+const chg = await page.evaluate(() => $('.pos-chg b').textContent);
+const nC = await page.evaluate(() => S.customers.length);
+await page.click('#p-go'); await page.waitForSelector('.viewer', { timeout: 10000 }); await page.click('.viewer [data-a=close]');
+const sp = await page.evaluate(nC => { const d = S.docs.filter(x => x.type === 'inv').pop(), c = cust(d.partner); const rvs = (d.autoRvs || []).map(doc); const cashAcc = branchCash(d.branch);
+  const r = { method: d.method, pays: JSON.stringify(d.pays), rvs: rvs.map(v => v.method + ':' + v.amount).join(','), due: invDue(d), cust: c && c.name, phone: c && c.phone, quick: !!(c && c.quick), newC: S.customers.length - nC, change: d.change, lab: payLabel(d), cashRv: rvs.some(v => v.method === 'cash' && payAcc(v.method, v.branch) === cashAcc) };
+  cancelDoc(d, 'اختبار'); r.cancelled = rvs.every(v => v.status === 'cancelled'); const c2 = checkBalanced(); r.bal = c2.tbOk && c2.bsOk; return r; }, nC);
+ok('نقطة البيع: تعليق واسترجاع + عميل سريع (اسم وجوال بأرقام عربية) + دفع مقسّم نقدي 100 + مدى الباقي + الباقي للعميل 100 + الإلغاء يعكس السندين', held.n >= 1 && held.empty && resumed === 1 && sp.method === 'split' && sp.rvs === `mada:${Math.round((tot - 100) * 100) / 100},cash:100` && sp.due === 0 && sp.phone === '0551234567' && sp.quick && sp.newC === 1 && sp.change === 100 && /نقدي 100.00 \+ مدى|مدى .* \+ نقدي/.test(sp.lab) && sp.cashRv && sp.cancelled && sp.bal && /100/.test(chg), JSON.stringify({ held, resumed, tot, chg, sp }));
+await page.evaluate(() => { location.hash = '#/home'; }); await page.waitForTimeout(150);
 const ob = await page.evaluate(() => { const save = S.branches.map(b => b.active); S.branches.forEach((b, i) => { b.active = i === 0; }); const r = { one: oneBranch(), act: activeBranches().length, opts: branchOptions('', true).includes('كل الفروع') }; S.branches.forEach((b, i) => { b.active = save[i]; }); return r; });
 ok('وضع الفرع الواحد: إخفاء اختيار الفرع و«كل الفروع»', ob.one && ob.act === 1 && !ob.opts, JSON.stringify(ob));
 await page.evaluate(() => { location.hash = '#/home'; }); await page.waitForTimeout(300); await page.screenshot({ path: path.join(OUT, 'erp-home.png'), fullPage: true });

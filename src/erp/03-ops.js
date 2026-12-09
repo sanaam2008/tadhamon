@@ -2,7 +2,7 @@
    العمليات: دورات المستندات (مبيعات/مشتريات/مخزون/سندات/رواتب/أصول)
    كل مستند مرحّل يسوّي قيده تلقائياً، والإلغاء يعكس ولا يحذف.
    ===================================================================== */
-const PAY = { cash: 'نقدي', mada: 'مدى', transfer: 'تحويل بنكي', tabby: 'تابي', tamara: 'تمارا', credit: 'آجل' };
+const PAY = { cash: 'نقدي', mada: 'مدى', transfer: 'تحويل بنكي', tabby: 'تابي', tamara: 'تمارا', credit: 'آجل', split: 'مقسّم (نقدي + مدى)' };
 const RETURN_REASONS = ['تغيير المقاس', 'عدم رغبة العميل', 'عيب مصنعي', 'اختلاف اللون', 'خطأ في الطلب', 'أخرى'];
 const ADJ_REASONS = ['فرق جرد', 'تالف', 'مفقود', 'فرق قياس'];
 /** إذن الصرف (خروج بدون بيع): السبب يحدد حساب المصروف */
@@ -38,6 +38,10 @@ const partnerName = d => d ? ((DOC_TYPES[d.type] || {}).side === 'buy' || d.part
 const cashCustomer = () => S.customers.find(c => c.cash) || null;
 const vatRate = () => (S.settings.vat || 15) / 100;
 
+/** طرق دفع الفاتورة: d.pays = [{m:'cash',a},{m:'mada',a}] للدفع المقسّم، وإلا طريقة واحدة بالمبلغ المدفوع */
+const invPays = d => d.method === 'credit' && !(d.pays || []).length ? [] : (d.pays || []).length ? d.pays.filter(p => p && p.m && p.m !== 'credit' && num(p.a) > 0).map(p => ({ m: p.m, a: r2(num(p.a)) })) : num(d.paid) > 0 ? [{ m: d.method || 'cash', a: r2(num(d.paid)) }] : [];
+const autoRvIds = d => d.autoRvs || (d.autoRv ? [d.autoRv] : []);
+const payLabel = d => { const p = invPays(d); return p.length > 1 ? p.map(x => (PAY[x.m] || x.m) + ' ' + fmt(x.a)).join(' + ') : (PAY[d.method] || d.method || ''); };
 function payAcc(method, branch) {
   switch (method) {
     case 'cash': return branchCash(branch);
@@ -182,7 +186,7 @@ function postDoc(d, opts = {}) {
   catch (e) {
     S.journals.length = snap.j; S.moves.length = snap.m; S.rolls.length = snap.r; S.docs.length = snap.dc; S.seq = snap.seq;
     for (const [i, c, lc] of snap.cost) { i.cost = c; i.lastCost = lc; }
-    d.no = snap.no; d.status = snap.st === 'posted' ? 'draft' : snap.st; d.jeIds = snap.je; d.moveIds = snap.mv; delete d.autoRv; delete d.autoPv;
+    d.no = snap.no; d.status = snap.st === 'posted' ? 'draft' : snap.st; d.jeIds = snap.je; d.moveIds = snap.mv; delete d.autoRv; delete d.autoRvs; delete d.autoPv;
     throw e;
   }
 }
@@ -209,7 +213,7 @@ function postDocInner(d, opts = {}) {
     case 'inv': {
       const c0 = cust(d.partner);
       if (!c0) throw new Error('اختر العميل');
-      const t = docTotals(d), paid = d.method === 'credit' ? 0 : r2(Math.max(0, Math.min(num(d.paid), t.total)));
+      const t = docTotals(d), pays = invPays(d), paid = r2(Math.max(0, Math.min(sum(pays, p => p.a), t.total)));
       if (paid + 0.004 < t.total && c0.cash) throw new Error('الفاتورة الآجلة أو الجزئية تحتاج عميل بالاسم (مو "عميل نقدي")');
       const direct = d.lines.some(l => !l.src);
       if (direct) {
@@ -229,8 +233,14 @@ function postDocInner(d, opts = {}) {
       d.dueDate = d.dueDate || addDays(d.date, c0.terms || S.settings.creditDays || 0);
       d.status = 'posted';
       if (paid > 0) {
-        const rv = { id: uid(), type: 'rv', date: d.date, branch: d.branch, partyType: 'customer', partner: d.partner, amount: paid, method: d.method || 'cash', memo: 'تحصيل فاتورة ' + ref, auto: true, shiftId: d.shiftId, allocations: [] };
-        S.docs.push(rv); postDoc(rv, { prefer: d.id }); d.autoRv = rv.id;
+        // دفع مقسّم (نقدي + مدى …): سند قبض آلي لكل طريقة، والزيادة (الباقي للعميل) تُخصم من النقدي
+        let left = paid; const ids = [];
+        for (const p of pays.slice().sort((a, b) => (a.m === 'cash') - (b.m === 'cash'))) {
+          const a = r2(Math.min(p.a, left)); if (a <= 0) continue; left = r2(left - a);
+          const rv = { id: uid(), type: 'rv', date: d.date, branch: d.branch, partyType: 'customer', partner: d.partner, amount: a, method: p.m, memo: 'تحصيل فاتورة ' + ref + (pays.length > 1 ? ' — ' + (PAY[p.m] || p.m) : ''), auto: true, shiftId: d.shiftId, allocations: [] };
+          S.docs.push(rv); postDoc(rv, { prefer: d.id }); ids.push(rv.id);
+        }
+        d.autoRv = ids[0]; if (ids.length > 1) d.autoRvs = ids; else delete d.autoRvs;
       }
       break;
     }
@@ -452,15 +462,15 @@ function receiveTransfer(d) {
 
 /* ---------- الإلغاء: يعكس القيد وحركات المخزون ---------- */
 function downstream(d) {
-  return S.docs.filter(x => live(x) && x.id !== d.id && ((x.lines || []).some(l => l.src && l.src.id === d.id) || x.srcId === d.id || (x.allocations || []).some(a => a.id === d.id && !(d.autoRv === x.id))));
+  return S.docs.filter(x => live(x) && x.id !== d.id && ((x.lines || []).some(l => l.src && l.src.id === d.id) || x.srcId === d.id || (x.allocations || []).some(a => a.id === d.id && !autoRvIds(d).includes(x.id))));
 }
 function cancelDoc(d, reason) {
   if (d.status === 'cancelled') return;
   if (typeof gpGuardCancel === 'function') gpGuardCancel(d);
   if (d.type === 'so') for (const r of S.rolls) if (r.res && r.res.soId === d.id) releaseRoll(r, 'إلغاء ' + d.no);
-  const ds = downstream(d).filter(x => x.id !== d.autoRv && x.id !== d.autoPv);
+  const ds = downstream(d).filter(x => !autoRvIds(d).includes(x.id) && x.id !== d.autoPv);
   if (ds.length) throw new Error('لا يمكن الإلغاء: يوجد مستندات مرتبطة (' + ds.map(x => x.no).join('، ') + ')');
-  if (d.autoRv) { const rv = doc(d.autoRv); if (rv && rv.status !== 'cancelled') cancelDoc(rv, 'إلغاء تلقائي مع ' + d.no); }
+  for (const id of autoRvIds(d)) { const rv = doc(id); if (rv && rv.status !== 'cancelled') cancelDoc(rv, 'إلغاء تلقائي مع ' + d.no); }
   if (d.autoPv) { const pv = doc(d.autoPv); if (pv && pv.status !== 'cancelled') cancelDoc(pv, 'إلغاء تلقائي مع ' + d.no); }
   for (const id of d.jeIds || []) reverseJE(id, 'إلغاء ' + d.no + (reason ? ' — ' + reason : ''));
   const rev = [];
