@@ -418,7 +418,8 @@ function pfRecon(F, R) {
   add('sales', 'المبيعات (الفواتير) ↔ حسابات الإيرادات 41/42', sum(invL, 'net'), -gsum(k => /^4[12]/.test(k)), 'الفرق يعني قيد يدوي على حساب إيراد أو فاتورة بدون قيد', '#/reports?r=acc-tb');
   const dns = docsOf('dn', d => live(d) && d.date >= F.from && d.date <= F.to && (!F.b || d.branch === F.b));
   const docCogs = r2(sum(invL.filter(l => !(l.d.lines[l.line] || {}).src), 'cost') + sum(dns, d => cogsOf(d)) + sum(retL, 'cost'));
-  add('cogs', 'تكلفة المبيعات (المستندات) ↔ حسابات التكلفة 51/53', docCogs, gsum(k => pfKind(k) === 'cogs'), 'سندات التسليم تُقيد تكلفتها بتاريخ التسليم؛ الفرق غير ذلك = قيد يدوي أو إعادة تقييم', '#/reports?r=acc-tb');
+  let pdGL = 0; for (const j of S.journals) { if (j.date < F.from || j.date > F.to || !['bill', 'pret'].includes(j.refType)) continue; for (const l of j.lines) if (l.acc === L('priceDiff') && (!F.b || (l.branch || j.branch) === F.b)) pdGL += l.dr - l.cr; }
+  add('cogs', 'تكلفة المبيعات (المستندات + فروقات أسعار الشراء) ↔ حسابات التكلفة 51/53', r2(docCogs + pdGL), gsum(k => pfKind(k) === 'cogs'), 'سندات التسليم تُقيد تكلفتها بتاريخ التسليم؛ الفرق غير ذلك = قيد يدوي أو إعادة تقييم', '#/reports?r=acc-tb');
   add('ret', 'المرتجعات (المستندات) ↔ حساب مردودات المبيعات', sum(retL, 'ret'), gsum(k => k === L('salesRet')), '', '#/list/sret');
   const docVat = r2(sum(docsOf('inv', d => live(d) && d.date >= F.from && d.date <= F.to && (!F.b || d.branch === F.b)), d => docTotals(d).vat) - sum(docsOf('sret', d => live(d) && d.date >= F.from && d.date <= F.to && (!F.b || d.branch === F.b)), d => docTotals(d).vat));
   let glVatOut = 0; for (const j of S.journals) { if (j.date < F.from || j.date > F.to || !['inv', 'sret'].includes(j.refType)) continue; for (const l of j.lines) if (l.acc === L('vatOut') && (!F.b || (l.branch || j.branch) === F.b)) glVatOut += l.cr - l.dr; }

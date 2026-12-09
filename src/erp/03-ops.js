@@ -318,9 +318,9 @@ function postDocInner(d, opts = {}) {
       for (const l of direct) {
         const it = item(l.itemId); if (!it) continue;
         if (isStock(it)) {
-          const q = num(l.qty); updateAvgCost(it.id, q, num(l.price));
+          const q = num(l.qty), uc = q ? r2(lineTotal(l) / q) : num(l.price); updateAvgCost(it.id, q, uc); // تكلفة الوحدة بعد خصم السطر = نفس المقيد على المخزون
           const lens = isRollItem(it) ? parseRolls(l.rolls, q) : [q];
-          for (const len of lens) { const r = isRollItem(it) ? newRoll(it.id, d.branch, len) : null; if (r && l.lot) r.lot = String(l.lot).trim(); d.moveIds.push(addMove({ date: d.date, itemId: it.id, branch: d.branch, qty: len, cost: num(l.price), rollId: r ? r.id : '', refType: 'bill', refId: d.id, refNo: ref }).id); }
+          for (const len of lens) { const r = isRollItem(it) ? newRoll(it.id, d.branch, len) : null; if (r && l.lot) r.lot = String(l.lot).trim(); d.moveIds.push(addMove({ date: d.date, itemId: it.id, branch: d.branch, qty: len, cost: uc, rollId: r ? r.id : '', refType: 'bill', refId: d.id, refNo: ref }).id); }
         }
         if (isStock(it)) { directVal += lineTotal(l); dInv.push([DL(it.dept, 'inv'), lineTotal(l)]); } else directExp += lineTotal(l);
       }
