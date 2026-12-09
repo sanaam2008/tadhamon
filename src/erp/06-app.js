@@ -15,7 +15,7 @@ const NAV = [
   { mod: 'commissions', t: 'العمولات والحوافز', ic: '💰', items: [['#/sys/commissions', '▦ لوحة النظام'], ['#/comm', 'لوحة العمولات'], ['#/comm?t=plans', 'خطط العمولات'], ['#/comm?t=sellers', 'ملفات البائعين'], ['#/comm?t=cycles', 'دورات الاحتساب'], ['#/comm?t=pay', 'الصرف والتسويات'], ['#/comm?t=mine', 'عمولتي']] },
   { mod: 'forms', t: 'النماذج والموافقات', ic: '📝', items: [['#/forms', 'رفع نموذج'], ['#/requests', 'سجل النماذج'], ['#/approvals', 'الموافقات المطلوبة مني']] },
   { mod: 'reports', t: 'التحليلات والتقارير', ic: '📈', items: [['#/analytics', 'التحليلات التفاعلية'], ['#/reports', 'مركز التقارير']] },
-  { mod: 'settings', t: 'الإدارة والصلاحيات', ic: '🛡', items: [['#/sys/admin', '▦ لوحة النظام'], ['#/settings', 'الإعدادات'], ['#/settings?tab=users', 'المستخدمون والصلاحيات'], ['#/settings?tab=log', 'سجل النشاط']] }
+  { mod: 'settings', t: 'الإدارة والصلاحيات', ic: '🛡', items: [['#/sys/admin', '▦ لوحة النظام'], ['#/settings', 'الإعدادات'], ['#/settings?tab=users', 'المستخدمون والصلاحيات'], ['#/security', 'الأمان ومصفوفة الصلاحيات'], ['#/settings?tab=log', 'سجل النشاط']] }
 ];
 /** عناصر القائمة المسموحة: صلاحية المجموعة، أو صلاحية العنصر نفسه (العنصر الثالث) */
 const navItems = n => (n.items || []).filter(([, , m]) => (m ? can(m) : can(n.mod)));
@@ -77,7 +77,7 @@ function showLogin() {
   const pin = $('#l-pin');
   if (first) {
     $('#l-create').onclick = async () => {
-      if (!pinOk(pin.value)) return toast('الرقم السري 4 أرقام أو أكثر', 'err');
+      if (!pinOk(pin.value)) return toast(pinRule(), 'err');
       if (!S.branches.length) seedBase();
       const u = { id: uid(), name: $('#l-name').value.trim() || 'المالك', username: 'owner', role: 'owner', branches: [], approvalRoles: [], allowedForms: [], active: true };
       await setPin(u, pin.value); S.users.push(u); SESSION.userId = u.id; sessionStorage.setItem('t-user', u.id); logAct('إنشاء حساب المالك'); commit(); go('#/home');
@@ -86,8 +86,15 @@ function showLogin() {
   } else {
     const login = async () => {
       const u = S.users.find(x => x.id === $('#l-user').value);
-      if (!(await checkPin(u, pin.value))) { logAct('محاولة دخول فاشلة', u ? u.name : ''); commit(); return toast('الرقم السري غير صحيح', 'err'); }
+      const c = secCfg(), now = Date.now();
+      if (u && u.lockUntil && u.lockUntil > now) return toast('الحساب مقفل مؤقتاً بسبب محاولات خاطئة — باقي ' + Math.ceil((u.lockUntil - now) / 60000) + ' دقيقة، أو يفتحه المالك', 'err');
+      if (!(await checkPin(u, pin.value))) {
+        if (u) { u.fails = (u.fails || 0) + 1; if (num(c.maxFails) > 0 && u.fails >= num(c.maxFails)) { u.lockUntil = now + num(c.lockMin) * 60000; u.fails = 0; logAct('قفل حساب', u.name + ' — ' + c.maxFails + ' محاولات خاطئة'); } }
+        logAct('محاولة دخول فاشلة', u ? u.name : ''); commit(); return toast('الرقم السري غير صحيح' + (u && u.fails ? ' (' + u.fails + '/' + c.maxFails + ')' : ''), 'err');
+      }
+      u.fails = 0; u.lockUntil = 0; u.lastLogin = new Date().toISOString();
       SESSION.userId = u.id; sessionStorage.setItem('t-user', u.id); logAct('تسجيل دخول'); commit(); renderShell(); router();
+      if (num(c.pinDays) > 0 && (!u.pinAt || daysBetween(today(), u.pinAt) >= num(c.pinDays))) pinChangeModal(true);
     };
     $('#l-go').onclick = login; pin.onkeydown = e => { if (e.key === 'Enter') login(); };
   }

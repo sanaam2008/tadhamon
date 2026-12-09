@@ -194,13 +194,23 @@ const XPERMS = {
   gp_out: ['اعتماد خروج البضاعة', ['owner', 'gm', 'branch_manager']],
   gp_force: ['تجاوز عدم المطابقة', ['owner', 'gm']],
   gp_cancel: ['إلغاء إذن خروج قبل الخروج', ['owner', 'gm', 'branch_manager', 'storekeeper']],
-  iss_ok: ['اعتماد أذونات الصرف (مشروع/عينات/داخلي)', ['owner', 'gm', 'branch_manager', 'accountant']]
+  iss_ok: ['اعتماد أذونات الصرف (مشروع/عينات/داخلي)', ['owner', 'gm', 'branch_manager', 'accountant']],
+  doc_cancel: ['إلغاء المستندات المرحّلة', ['owner', 'gm', 'accountant', 'branch_manager', 'sales_manager']],
+  backdate: ['الترحيل بتاريخ رجعي (أقدم من المسموح)', ['owner', 'gm', 'accountant']],
+  export: ['تصدير PDF وExcel', ['owner', 'gm', 'accountant', 'branch_manager', 'sales_manager', 'seller', 'storekeeper', 'hr', 'cashier']],
+  price_below: ['البيع بأقل من الحد الأدنى للسعر', ['owner', 'gm']],
+  view_log: ['مشاهدة سجل النشاط والأمان', ['owner', 'gm', 'accountant']]
 };
-const canX = k => { const u = me(); if (!u) return false; if (u.xperms && u.xperms[k] !== undefined) return !!u.xperms[k]; return ((XPERMS[k] || [])[1] || []).includes(u.role); };
+/** أدوار الإجراء الافتراضية (قابلة للتعديل من مصفوفة الصلاحيات) */
+const xRoles = k => (((S && S.settings.roleX) || {})[k]) || (XPERMS[k] || [])[1] || [];
+const canX = k => { const u = me(); if (!u) return false; if (u.role === 'owner') return true; if (u.xperms && u.xperms[k] !== undefined) return !!u.xperms[k]; return xRoles(k).includes(u.role); };
+/** وحدات الدور (قابلة للتعديل) ووحدات المستخدم (تخصيص فردي يغلب الدور) */
+const roleMods = r => r === 'owner' ? Object.keys(MODULES) : ((((S && S.settings.roleMods) || {})[r]) || ROLE_MODULES[r] || []);
+const userMods = u => !u ? [] : u.role === 'owner' ? Object.keys(MODULES) : (Array.isArray(u.mods) ? u.mods : roleMods(u.role));
 
 const me = () => S && S.users.find(u => u.id === SESSION.userId);
 const isOwner = (u = me()) => u && u.role === 'owner';
-const can = mod => { const u = me(); return !!u && (ROLE_MODULES[u.role] || []).includes(mod); };
+const can = mod => { const u = me(); return !!u && userMods(u).includes(mod); };
 const canCost = () => { const u = me(); return !!u && (COST_ROLES.includes(u.role) || u.canCost); };
 const isManager = u => u && ['owner', 'gm', 'branch_manager', 'sales_manager'].includes(u.role);
 const userName = id => (S.users.find(u => u.id === id) || {}).name || '—';
@@ -214,7 +224,11 @@ const defaultBranch = () => { const u = me(); return (u && u.branch) || (myBranc
 /* ---------- الرقم السري: لا يُخزن نصاً واضحاً ---------- */
 /** الرقم السري يقبل الأرقام العربية (١٢٣٤) والفارسية والإنجليزية، وتُحوّل كلها للإنجليزية */
 const normPin = p => String(p ?? '').replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/[۰-۹]/g, d => '۰۱۲۳۴۵۶۷۸۹'.indexOf(d)).replace(/\s/g, '');
-const pinOk = p => /^\d{4,}$/.test(normPin(p));
+const secCfg = () => ({ pinMin: 4, noWeak: true, maxFails: 5, lockMin: 15, idleMin: 30, pinDays: 0, backdateDays: 3, ...((S && S.settings.sec) || {}) });
+/** رقم سري ضعيف: كله نفس الرقم أو متسلسل (1234، 4321) */
+const pinWeak = p => { p = normPin(p); if (/^(\d)\1+$/.test(p)) return true; const up = '01234567890', dn = '09876543210'; return up.includes(p) || dn.includes(p); };
+const pinOk = p => { const c = secCfg(), x = normPin(p); return new RegExp('^\\d{' + Math.max(4, num(c.pinMin)) + ',}$').test(x) && !(c.noWeak && pinWeak(x)); };
+const pinRule = () => 'الرقم السري ' + Math.max(4, num(secCfg().pinMin)) + ' أرقام أو أكثر' + (secCfg().noWeak ? '، وما يكون متسلسل (1234) أو مكرر (1111)' : '');
 async function hashPin(pin, salt) {
   pin = normPin(pin);
   const data = new TextEncoder().encode(salt + ':' + pin + ':tadhamon');
@@ -224,7 +238,7 @@ async function hashPin(pin, salt) {
   }
   let h = 2166136261; for (const b of data) { h ^= b; h = Math.imul(h, 16777619); } return 'f' + (h >>> 0).toString(16);
 }
-async function setPin(user, pin) { user.salt = uid(); user.pinHash = await hashPin(pin, user.salt); }
+async function setPin(user, pin) { user.salt = uid(); user.pinHash = await hashPin(pin, user.salt); user.pinAt = today(); delete user.fails; delete user.lockUntil; }
 async function checkPin(user, pin) { return !!user && !!user.pinHash && (await hashPin(pin, user.salt)) === user.pinHash; }
 
 /* ---------- سجل النشاط ---------- */

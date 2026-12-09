@@ -547,7 +547,7 @@ ok('استلام التحويل: يقفل حساب الطريق والمطابق
 ok('مخصص انخفاض المخزون: 360 ومنع التكرار والتقرير مطابق', ph2.nrv1 === 360 && ph2.prov === -360 && ph2.dup === 'مُنع' && ph2.nrvRep[2].startsWith('0.00'), JSON.stringify(ph2));
 ok('قفل الفترة: يمنع الترحيل بتاريخ مقفل ولا يقبل اليوم', ph2.locked && ph2.lockPost.startsWith('مُنع') && ph2.future === 'مُنع' && ph2.unlocked === '', JSON.stringify(ph2));
 await bal('بعد قيود المرحلة 2');
-const pinAr = await page.evaluate(async () => { const u = {}; await setPin(u, '١٢٣٤'); return { ok: pinOk('١٢٣٤') && pinOk('۱۲۳۴') && !pinOk('١٢٣'), same: await checkPin(u, '1234'), ar: await checkPin(u, '١٢٣٤'), wrong: await checkPin(u, '1235') }; });
+const pinAr = await page.evaluate(async () => { const u = {}; await setPin(u, '١٢٣٤'); return { ok: pinOk('٢٥٨٠') && pinOk('۲۵۸۰') && !pinOk('١٢٣') && !pinOk('١٢٣٤'), same: await checkPin(u, '1234'), ar: await checkPin(u, '١٢٣٤'), wrong: await checkPin(u, '1235') }; });
 ok('الرقم السري يقبل الأرقام العربية ويطابق الإنجليزية', pinAr.ok && pinAr.same && pinAr.ar && !pinAr.wrong, JSON.stringify(pinAr));
 // ===== المرحلة 3: التشغيلة، المواقع، الحجز =====
 const ph3 = await page.evaluate(() => {
@@ -1220,7 +1220,50 @@ const ro3 = await page.evaluate(({ ids, n0 }) => {
 ok('إعادة الطلب الذكية: تحت الحد الأدنى ← أوامر شراء مسودة مجمّعة حسب المورد', ro.n === 2 && ro2.rows >= 2 && ro3.made >= 1 && ro3.ok && ro3.sup && ro3.draft, JSON.stringify({ ro, ro2, ro3 }));
 const axz = await page.evaluate(() => { const o = REPORTS.find(r => r.id === 'i-abcxyz').run({ from: '', to: today(), b: '' }); return { n: o.rows.length, cls: [...new Set(o.rows.map(r => r.cls))].every(c => /^[ABC][XYZ]$/.test(c)), share: Math.round(o.rows.reduce((s, r) => s + r.share, 0)) }; });
 ok('تحليل ABC-XYZ: فئات صحيحة ومجموع الحصص 100%', axz.n > 0 && axz.cls && Math.abs(axz.share - 100) <= 1, JSON.stringify(axz));
-for (const h of ['#/systems', '#/sys/sales', '#/sys/pos', '#/sys/purchases', '#/sys/inventory', '#/sys/promos', '#/sys/gl', '#/sys/treasury', '#/sys/assets', '#/sys/hr', '#/sys/projects', '#/sys/commissions', '#/sys/forms', '#/sys/bi', '#/sys/admin', '#/exits?t=reg', '#/exits?t=pending', '#/exits?t=gps', '#/list/iss', '#/reports?r=x-reg', '#/missing', '#/products', '#/analytics', '#/analytics?p=y12', '#/comm', '#/comm?t=cycles', '#/comm?t=sellers', '#/comm?t=goals', '#/reports?r=m-goals', '#/reports?r=m-depts', '#/home', '#/journals', '#/reports?r=i-nrv', '#/rolls', '#/count', '#/reports?r=k-abc-plan', '#/reports?r=i-rolls', '#/reports?r=c-close-list', '#/list/inv', '#/pos', '#/reports?r=acc-tb', '#/forms', '#/request/' + reqIds[0], '#/settings?tab=excel', '#/leads', '#/doc/quote/new', '#/settings?tab=users', '#/labels', '#/count', '#/count/' + cinfo.id, '#/pricing?t=bulk', '#/settings?tab=links', '#/reports?r=acc-tb-dim', '#/settings?tab=itemcode', '#/pricing?t=promos', '#/pricing?t=lists', '#/pricing?t=hist', '#/pricing?t=alerts', '#/pricing?t=clear', '#/reports?r=q-clearance', '#/reports?r=i-sizes', '#/reports?r=i-balance', '#/reorder', '#/reorder?u=1', '#/reports?r=i-abcxyz']) {
+// P8: الأمان والصلاحيات
+const sec = await page.evaluate(() => {
+  const o = {};
+  o.pin = [pinOk('1234'), pinOk('1111'), pinOk('9876'), pinOk('123'), pinOk('2580'), pinOk('٢٥٨٠')].join();
+  const me0 = SESSION.userId, keep = JSON.stringify({ rm: S.settings.roleMods, rx: S.settings.roleX });
+  const sel = { id: 'tsel', name: 'بائع اختبار', role: 'seller', branches: [], active: true };
+  S.users.push(sel);
+  o.def = userMods(sel).includes('leads') && !userMods(sel).includes('accounting');
+  S.settings.roleMods = { seller: ['home', 'sales'] };
+  o.roleMx = !userMods(sel).includes('leads') && userMods(sel).includes('sales');
+  sel.mods = ['home', 'sales', 'accounting'];
+  o.userOv = userMods(sel).includes('accounting');
+  SESSION.userId = sel.id;
+  o.canAcc = can('accounting'); o.cancel = canX('doc_cancel'); o.exp = canX('export'); o.back = canX('backdate');
+  S.settings.roleX = { export: ['owner', 'gm'] }; o.expOff = !canX('export');
+  sel.xperms = { doc_cancel: true }; o.userX = canX('doc_cancel');
+  SESSION.userId = me0; o.ownerAll = canX('doc_cancel') && canX('backdate') && can('settings');
+  S.users = S.users.filter(u => u.id !== 'tsel'); const k = JSON.parse(keep); S.settings.roleMods = k.rm; S.settings.roleX = k.rx;
+  return o;
+});
+ok('سياسة الرقم السري: رفض المتسلسل والمكرر والقصير وقبول الأرقام العربية', sec.pin === 'false,false,false,false,true,true', sec.pin);
+ok('مصفوفة الصلاحيات: الدور ← الوحدات، والتخصيص الفردي يغلب الدور، والمالك له كل شيء', sec.def && sec.roleMx && sec.userOv && sec.canAcc && !sec.cancel && sec.exp && !sec.back && sec.expOff && sec.userX && sec.ownerAll, JSON.stringify(sec));
+// قفل الشاشة + قفل الحساب بعد محاولات خاطئة + فتحه من صفحة الأمان
+await page.evaluate(() => { S.settings.sec = { ...secCfg(), maxFails: 2, lockMin: 15 }; lockScreen(); });
+await page.waitForSelector('#lock-ov');
+await page.fill('#lk-p', '0000'); await page.click('#lk-go'); await page.waitForTimeout(200);
+await page.fill('#lk-p', '1234'); await page.click('#lk-go'); await page.waitForTimeout(300);
+const lk1 = await page.evaluate(() => ({ open: !!$('#lock-ov'), fails: me().fails }));
+await page.evaluate(() => { const ov = $('#lock-ov'); if (ov) ov.remove(); IDLE.locked = false; lockScreen(); });
+await page.fill('#lk-p', '0000'); await page.click('#lk-go'); await page.waitForTimeout(200);
+await page.fill('#lk-p', '0000'); await page.click('#lk-go'); await page.waitForTimeout(200);
+const lk2 = await page.evaluate(() => ({ locked: me().lockUntil > Date.now(), log: S.log.some(l => l.action === 'قفل حساب') }));
+await page.fill('#lk-p', '1234'); await page.click('#lk-go'); await page.waitForTimeout(200);
+const lk3 = await page.evaluate(() => ({ still: !!$('#lock-ov'), msg: $('#lk-e').textContent }));
+await page.evaluate(() => { $('#lock-ov').remove(); IDLE.locked = false; location.hash = '#/security?t=users'; });
+await page.waitForSelector('.su'); await page.click('.su'); await page.waitForTimeout(300);
+const lk4 = await page.evaluate(() => { const r = { unlocked: !(me().lockUntil > Date.now()) }; S.settings.sec = undefined; commit(); return r; });
+ok('قفل الشاشة: الرقم الصحيح يفتح، والمحاولات الخاطئة تقفل الحساب، والمالك يفتحه', !lk1.open && !lk1.fails && lk2.locked && lk2.log && lk3.still && /مقفل/.test(lk3.msg) && lk4.unlocked, JSON.stringify({ lk1, lk2, lk3, lk4 }));
+// حفظ مصفوفة الوحدات من الشاشة
+await page.evaluate(() => { location.hash = '#/security?t=mods'; }); await page.waitForSelector('.sec-m');
+await page.evaluate(() => { const c = $('.sec-m[data-r="seller"][data-m="leads"]'); c.checked = false; }); await page.click('#sc-save'); await page.waitForTimeout(300);
+const smx = await page.evaluate(() => { const r = { saved: !roleMods('seller').includes('leads') && roleMods('seller').includes('sales'), log: S.log.some(l => l.action === 'تعديل الصلاحيات') }; S.settings.roleMods = undefined; commit(); return r; });
+ok('شاشة مصفوفة الصلاحيات: الحفظ يطبق على الدور ويُسجّل', smx.saved && smx.log, JSON.stringify(smx));
+for (const h of ['#/systems', '#/sys/sales', '#/sys/pos', '#/sys/purchases', '#/sys/inventory', '#/sys/promos', '#/sys/gl', '#/sys/treasury', '#/sys/assets', '#/sys/hr', '#/sys/projects', '#/sys/commissions', '#/sys/forms', '#/sys/bi', '#/sys/admin', '#/exits?t=reg', '#/exits?t=pending', '#/exits?t=gps', '#/list/iss', '#/reports?r=x-reg', '#/missing', '#/products', '#/analytics', '#/analytics?p=y12', '#/comm', '#/comm?t=cycles', '#/comm?t=sellers', '#/comm?t=goals', '#/reports?r=m-goals', '#/reports?r=m-depts', '#/home', '#/journals', '#/reports?r=i-nrv', '#/rolls', '#/count', '#/reports?r=k-abc-plan', '#/reports?r=i-rolls', '#/reports?r=c-close-list', '#/list/inv', '#/pos', '#/reports?r=acc-tb', '#/forms', '#/request/' + reqIds[0], '#/settings?tab=excel', '#/leads', '#/doc/quote/new', '#/settings?tab=users', '#/labels', '#/count', '#/count/' + cinfo.id, '#/pricing?t=bulk', '#/settings?tab=links', '#/reports?r=acc-tb-dim', '#/settings?tab=itemcode', '#/pricing?t=promos', '#/pricing?t=lists', '#/pricing?t=hist', '#/pricing?t=alerts', '#/pricing?t=clear', '#/reports?r=q-clearance', '#/reports?r=i-sizes', '#/reports?r=i-balance', '#/reorder', '#/reorder?u=1', '#/reports?r=i-abcxyz', '#/security', '#/security?t=acts', '#/security?t=limits', '#/security?t=policy', '#/security?t=users', '#/security?t=log']) {
   await mp.evaluate(h => { location.hash = h; }, h); await mp.waitForTimeout(200);
   const w = await mp.evaluate(() => document.documentElement.scrollWidth);
   if (w > 392) overflow.push(h + ':' + w);

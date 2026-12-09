@@ -61,7 +61,7 @@ const SYSTEMS = [
   { id: 'bi', t: 'التحليلات وذكاء الأعمال', ic: '📈', c: '#283593', mod: 'reports', desc: 'لوحات تفاعلية على طريقة Power BI، مؤشرات الأداء، المقارنات والاتجاهات',
     ops: [['#/analytics', '📈', 'التحليلات التفاعلية'], ['#/reports', '📊', 'مركز التقارير'], ['#/home', '🏠', 'لوحة التحكم']], master: [], reps: { cats: ['لوحة المدير العام'] }, imp: [], links: ['sales', 'inventory', 'gl'], kpis: () => [] },
   { id: 'admin', t: 'الإدارة والأمان والصلاحيات', ic: '🛡', c: '#37474f', mod: 'settings', desc: 'المستخدمون والأدوار والصلاحيات، الفروع، الإعدادات، سجل العمليات، النسخ الاحتياطي والسحابة',
-    ops: [['#/settings', '⚙', 'الإعدادات'], ['#/settings?tab=users', '👤', 'المستخدمون والصلاحيات'], ['#/settings?tab=log', '🧾', 'سجل العمليات'], ['#/settings?tab=excel', '⬆', 'استيراد البيانات']], master: [['#/settings?tab=branches', 'الفروع']], reps: { cats: [] }, imp: [], links: [], kpis: () => [['المستخدمون', S.users.length]] }
+    ops: [['#/settings', '⚙', 'الإعدادات'], ['#/settings?tab=users', '👤', 'المستخدمون والصلاحيات'], ['#/security', '🛡', 'مصفوفة الصلاحيات والأمان'], ['#/security?t=log', '🔐', 'سجل الأمان'], ['#/settings?tab=log', '🧾', 'سجل العمليات'], ['#/settings?tab=excel', '⬆', 'استيراد البيانات']], master: [['#/settings?tab=branches', 'الفروع']], reps: { cats: [] }, imp: [], links: [], kpis: () => [['المستخدمون', S.users.length]] }
 ];
 const sysById = id => SYSTEMS.find(s => s.id === id);
 const sysReports = s => (typeof visibleReports === 'function' ? visibleReports() : REPORTS).filter(r => (s.reps.cats || []).includes(r.cat) && (!s.reps.only || s.reps.only.test(r.id)) && (!s.reps.not || !s.reps.not.test(r.id)));

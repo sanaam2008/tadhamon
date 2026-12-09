@@ -238,7 +238,7 @@ const Cloud = {
         if (!init) {
           if (!/^[A-Za-z0-9._-]{3,30}$/.test(u)) throw new Error('اسم الدخول لازم يكون بالحروف الإنجليزية أو الأرقام (3 أحرف أو أكثر، بدون مسافات) مثل owner');
           if (p.length < 8) throw new Error('كلمة المرور للدخول لازم 8 أحرف أو أكثر (كتبت ' + p.length + '). هذي غير الرقم السري');
-          const pin = $('#c-pin').value; if (!pinOk(pin)) throw new Error('الرقم السري 4 أرقام أو أكثر');
+          const pin = $('#c-pin').value; if (!pinOk(pin)) throw new Error(pinRule());
           if (needCode && !(($('#c-code') || {}).value || '').trim()) throw new Error('اكتب رمز التهيئة');
           const owner = { id: uid(), name: $('#c-n').value.trim() || 'المالك', username: u, role: 'owner', branches: [], approvalRoles: [], allowedForms: [], active: true };
           await setPin(owner, pin);

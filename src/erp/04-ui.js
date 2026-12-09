@@ -38,7 +38,10 @@ async function managerPin(reason, filter = isManager) {
   return modal('مطلوب رقم سري لمدير', `<p class="muted">${esc(reason)}</p>
     <label class="fld"><span>المدير</span><select id="mp-u">${users.map(u => `<option value="${u.id}">${esc(u.name)} — ${esc(ROLES[u.role])}</option>`).join('')}</select></label>
     <label class="fld"><span>الرقم السري</span><input id="mp-p" type="password" inputmode="numeric" autocomplete="off"></label>`, {
-    actions: [{ label: 'تأكيد', cls: 'primary', onClick: async ov => { const u = S.users.find(x => x.id === $('#mp-u', ov).value); if (!(await checkPin(u, $('#mp-p', ov).value))) throw new Error('الرقم السري غير صحيح'); logAct('موافقة مدير', reason + ' — ' + u.name); return u; } }, { label: 'إلغاء', value: null }]
+    actions: [{ label: 'تأكيد', cls: 'primary', onClick: async ov => { const u = S.users.find(x => x.id === $('#mp-u', ov).value), c = secCfg(), now = Date.now();
+      if (u.lockUntil && u.lockUntil > now) throw new Error('رقم هذا المدير مقفل مؤقتاً بسبب محاولات خاطئة');
+      if (!(await checkPin(u, $('#mp-p', ov).value))) { u.fails = (u.fails || 0) + 1; if (num(c.maxFails) > 0 && u.fails >= num(c.maxFails)) { u.lockUntil = now + num(c.lockMin) * 60000; u.fails = 0; logAct('قفل حساب', u.name + ' — رقم المدير'); } logAct('رقم مدير خاطئ', reason + ' — ' + u.name); commit(); throw new Error('الرقم السري غير صحيح'); }
+      u.fails = 0; logAct('موافقة مدير', reason + ' — ' + u.name); return u; } }, { label: 'إلغاء', value: null }]
   });
 }
 

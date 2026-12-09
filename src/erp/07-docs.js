@@ -122,7 +122,7 @@ async function docAction(d, a) {
     }
     if (a === 'cancel') {
       const reason = await promptBox('إلغاء ' + d.no, 'سبب الإلغاء (الإلغاء يعكس القيد والحركات ولا يحذف)'); if (reason == null) return;
-      if (!isManager(me()) && me().role !== 'accountant') { const u = await managerPin('إلغاء المستند ' + d.no); if (!u) return; }
+      if (!canX('doc_cancel')) { const u = await managerPin('إلغاء المستند ' + d.no, x => x.role === 'owner' || (x.xperms && x.xperms.doc_cancel !== undefined ? x.xperms.doc_cancel : xRoles('doc_cancel').includes(x.role))); if (!u) return; logAct('اعتماد إلغاء', d.no + ' — ' + u.name); }
       cancelDoc(d, reason); commit(); toast('تم الإلغاء وعكس القيود'); return viewDoc(d);
     }
     if (a === 'je') {
@@ -246,6 +246,10 @@ function editDoc(type, W) {
         W.lines = W.lines.filter(l => l.itemId && num(l.qty) !== 0);
         if (!W.lines.length) throw new Error('أضف صنفاً واحداً على الأقل');
         if (type !== 'adj' && W.lines.some(l => num(l.qty) < 0)) throw new Error('الكمية لازم تكون موجبة');
+      }
+      if (W.date && W.date < addDays(today(), -num(secCfg().backdateDays)) && !canX('backdate')) {
+        const u = await managerPin('ترحيل بتاريخ رجعي ' + W.date + ' (أقدم من ' + secCfg().backdateDays + ' يوم)', x => x.role === 'owner' || xRoles('backdate').includes(x.role)); if (!u) return;
+        W.backdateBy = u.name; logAct('اعتماد تاريخ رجعي', type + ' ' + W.date + ' — ' + u.name);
       }
       if (sale && type !== 'sret') {
         applyPricing(W); if (!(await pricingGuard(W))) return;

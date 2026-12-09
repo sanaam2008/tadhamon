@@ -56,6 +56,7 @@ function showOutput(title, paperHtml, { fileName, phone, waText, beforeOut, rece
       if (a === 'rcpt' && receipt) return showReceipt(receipt);
       if (a === 'print') printPaper(p);
       if (a === 'vpdf') { toast('في نافذة الطباعة اختر «حفظ بتنسيق PDF» كوجهة الطباعة', 'warn'); setTimeout(() => printPaper(p), 400); }
+      if ((a === 'pdf' || a === 'xls') && !canX('export')) return toast('ما عندك صلاحية التصدير — اطلبها من المالك', 'err');
       if (a === 'pdf') { b.disabled = true; const blob = await toPdf(p); downloadFile(name + '.pdf', blob); b.disabled = false; }
       if (a === 'doc') { b.disabled = true; await toWord(p, name, title); b.disabled = false; }
       if (a === 'xls') { b.disabled = true; await toExcelPro(p, name, title).catch(e => { console.warn(e); toExcel(p, name, title); }); b.disabled = false; }
