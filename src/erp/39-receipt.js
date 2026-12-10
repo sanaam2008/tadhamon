@@ -17,7 +17,7 @@ function receiptHtml(d) {
   const at = d.postedAt || d.at || (d.date + 'T' + (d.time || '00:00')), when = d.date + ' ' + String(d.time || (d.postedAt || '').slice(11, 16) || '');
   const isVoucher = d.type === 'rv' || d.type === 'pv';
   const t = isVoucher ? { total: num(d.amount), vat: 0, net: num(d.amount) } : docTotals(d);
-  const title = d.type === 'inv' ? 'بيان البيع / فاتورة ضريبية مبسطة' : d.type === 'sret' ? 'إشعار دائن (مرتجع)' : T.t;
+  const title = d.type === 'inv' ? 'بيان البيع' : d.type === 'sret' ? 'إشعار دائن (مرتجع)' : T.t;
   const lines = isVoucher ? '' : d.lines.map(l => { const it = item(l.itemId) || {}; const lt = r2(num(l.qty) * num(l.price) * (1 - num(l.disc) / 100)); return `<tr><td colspan="3" class="rc-n">${esc(it.name || '')}${l.rollId ? ' <small>رول ' + esc((roll(l.rollId) || {}).no || '') + '</small>' : ''}</td></tr><tr class="rc-q"><td dir="ltr">${fmtQ(num(l.qty))} × ${fmt(num(l.price))}</td><td>${num(l.disc) ? 'خصم ' + fmt(num(l.disc), 0) + '%' : ''}</td><td dir="ltr">${fmt(lt)}</td></tr>`; }).join('');
   const pays = d.type === 'inv' ? invPays(d) : [];
   const qr = d.type === 'inv' || d.type === 'sret' ? zatcaQR(s.company, s.vatNo || '', String(at).slice(0, 19) + 'Z', t.total, t.vat) : '';

@@ -348,7 +348,7 @@ function docPaper(d) {
   const showPrice = !['dn', 'trf', 'adj', 'grn', 'iss'].includes(d.type) || (d.type === 'grn' && canCost());
   const cols = [{ k: 'i', t: '#' }, { k: 'code', t: 'رقم الصنف' }, { k: 'name', t: 'الصنف' }, { k: 'size', t: 'المقاس' }, { k: 'roll', t: 'الرول' }, { k: 'qty', t: 'الكمية', f: 'num' }, { k: 'unit', t: 'الوحدة' }];
   if (showPrice) cols.push({ k: 'price', t: buy ? 'السعر (غير شامل)' : 'السعر (شامل)', f: 'money' }, { k: 'disc', t: 'خصم %', f: 'num' }, { k: 'total', t: 'الإجمالي', f: 'money' });
-  const rows = d.lines.map((l, i) => { const it = item(l.itemId) || {}; return { i: i + 1, code: it.code, name: it.name + (it.color ? ' — ' + it.color : ''), size: l.size || '', roll: l.rollId ? (roll(l.rollId) || {}).no : (l.rolls || ''), qty: num(l.qty), unit: it.unit, price: num(l.price), disc: num(l.disc) || '', total: lineTotal(l) }; });
+  const rows = d.lines.map((l, i) => { const it = item(l.itemId) || {}; return { i: i + 1, code: it.code, name: it.name + (it.color ? ' — ' + it.color : ''), size: l.size || lineAutoSize(it) || '', roll: l.rollId ? (roll(l.rollId) || {}).no : (l.rolls || ''), qty: num(l.qty), unit: it.unit, price: num(l.price), disc: num(l.disc) || '', total: lineTotal(l) }; });
   // إخفاء الأعمدة الفارغة (المقاس، الرول، الخصم…) عشان بيان البيع يدخل عمودي بوضوح
   const used = cols.filter(c => ['i', 'name', 'qty', 'price', 'total'].includes(c.k) || rows.some(r => r[c.k] !== '' && r[c.k] != null && r[c.k] !== 0));
   body += table(used, rows);
@@ -364,7 +364,7 @@ function docPaper(d) {
   const sigs = sale ? [{ role: 'البائع', name: d.seller ? userName(d.seller) : d.by }, { role: 'المستلم / العميل' }, { role: 'المدير', stamp: true }]
     : d.type === 'trf' ? [{ role: 'المرسل' }, { role: 'المستلم', name: d.receivedBy || '' }, { role: 'أمين المستودع' }]
       : [{ role: 'أمين المستودع' }, { role: 'المحاسب' }, { role: 'المدير', stamp: true }];
-  return paper(d.type === 'inv' ? 'بيان البيع / فاتورة ضريبية' : T.t, body, { sigs, by: d.by });
+  return paper(T.t, body, { sigs, by: d.by });
 }
 function openDocOutput(d) {
   const p = cust(d.partner);

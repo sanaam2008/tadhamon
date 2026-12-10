@@ -16,7 +16,7 @@ function ptSample() {
     + `<div class="totals"><div><span>الإجمالي قبل الضريبة</span><b>${money(net)}</b></div><div><span>ضريبة القيمة المضافة ${S.settings.vat}%</span><b>${money(vat)}</b></div>
       <div class="grand"><span>الإجمالي شامل الضريبة</span><b>${money(total)}</b></div><div class="words">${esc(tafqeet(total))}</div></div>
       <p class="notes"><b>ملاحظات:</b> التركيب خلال 3 أيام عمل.</p>`;
-  return paper('بيان البيع / فاتورة ضريبية مبسطة', body, { kind: 'مبيعات', sigs: [{ role: 'البائع' }, { role: 'المستلم / العميل' }, { role: 'المدير', stamp: true }] });
+  return paper('بيان البيع', body, { kind: 'مبيعات', sigs: [{ role: 'البائع' }, { role: 'المستلم / العميل' }, { role: 'المدير', stamp: true }] });
 }
 const ptPaper = n => { const h = ptSample(); return h.replace(/\bpt\d+\b/, 'pt' + n); };
 

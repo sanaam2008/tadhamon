@@ -37,6 +37,8 @@ const supp = id => S.suppliers.find(c => c.id === id);
 const partnerName = d => d ? ((DOC_TYPES[d.type] || {}).side === 'buy' || d.partyType === 'supplier' ? (supp(d.partner) || {}).name : (cust(d.partner) || {}).name) || d.partnerName || '—' : '—';
 const cashCustomer = () => S.customers.find(c => c.cash) || null;
 const vatRate = () => (S.settings.vat || 15) / 100;
+/** مقاس قطعة السجاد تلقائياً من رقم الصنف (أو اسمه) — فارغ للرولات والخدمات */
+const lineAutoSize = it => { try { const p = typeof pieceSize === 'function' ? pieceSize(it) : null; return p ? p.size : ''; } catch (e) { return ''; } };
 /** طريقة إدخال سعر البيع: شامل الضريبة (inc) أو قبل الضريبة (ex) — يُخزَّن السعر دائماً شاملاً الضريبة */
 const priceMode = () => { try { return localStorage.getItem('t-price-mode') === 'ex' ? 'ex' : 'inc'; } catch (e) { return 'inc'; } };
 const setPriceMode = m => { try { localStorage.setItem('t-price-mode', m === 'ex' ? 'ex' : 'inc'); } catch (e) { } };
@@ -203,6 +205,7 @@ function postDocInner(d, opts = {}) {
   const T = DOC_TYPES[d.type];
   d.no = d.no || nextNo(T.p);
   d.date = d.date || today(); d.time = d.time || nowTime();
+  for (const l of d.lines || []) if (!l.size) { const sz = lineAutoSize(item(l.itemId)); if (sz) l.size = sz; }
   d.jeIds = d.jeIds || []; d.moveIds = d.moveIds || [];
   d.by = d.by || (me() || {}).name;
   const ref = d.no;

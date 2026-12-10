@@ -48,7 +48,7 @@ route('customers', () => listPage({
   title: 'العملاء', mod: 'sales', rows: S.customers,
   cols: [{ k: 'no', t: 'الرقم' }, { k: 'name', t: 'الاسم' }, { k: 'phone', t: 'الجوال' }, { k: 'vatNo', t: 'الرقم الضريبي' }, { k: 'terms', t: 'شروط الدفع (يوم)', f: 'num' }, { k: 'limit', t: 'حد الائتمان', f: 'money' }, { k: 'bal', t: 'الرصيد', f: 'money', v: c => custBalance(c.id) }],
   onNew: async () => { if (await customerModal()) ROUTES.customers(); },
-  onRow: c => customerCard(c)
+  onRow: c => (can('crm') && typeof crmVisible === 'function' && crmVisible(c) ? go('#/c360/' + c.id) : customerCard(c))
 }));
 function customerCard(c) {
   const invs = docsOf('inv', d => d.partner === c.id && live(d));
