@@ -67,7 +67,7 @@ function buyStats(itemId, { branch, to } = {}) {
     const isBuy = m.refType === 'grn' || m.refType === 'bill';
     if (isBuy && (!branch || m.branch === branch)) {
       if (m.qty > 0) { q += m.qty; v += m.qty * m.cost; n++; if (!last || m.date > last.date || (m.date === last.date && (m.at || '') >= (last.at || ''))) last = m; }
-      else if (m.val) v += m.val; // فرق سعر الفاتورة عن الاستلام
+      else if (m.val) v += m.val; // فرق سعر بيان البيع عن الاستلام
     } else if (branch && m.refType === 'trf' && m.branch === branch && m.qty > 0) { tq += m.qty; tv += m.qty * m.cost; }
   }
   const avg = q > 0 ? r2(v / q) : 0, inQ = q + tq;

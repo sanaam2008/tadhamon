@@ -2,10 +2,10 @@
    تقرير الربح الفعلي الشامل — Actual Profitability & Financial Analysis
    مصادر الأرقام (بدون أي بيانات افتراضية):
    • دفتر الأستاذ S.journals ← قائمة الدخل للمنشأة (المبيعات، التكلفة، المصروفات، الإيرادات الأخرى)
-   • الفواتير والمرتجعات المرحّلة S.docs ← الإجمالي قبل الخصم، الخصومات، ربحية الصنف/الفاتورة/الموظف/النشاط
+   • بيانات البيع والمرتجعات المرحّلة S.docs ← الإجمالي قبل الخصم، الخصومات، ربحية الصنف/بيان البيع/الموظف/النشاط
    • تكلفة السطر = التكلفة المسجلة على السطر وقت الترحيل (l.cost) وهي نفسها اللي انقيدت في الأستاذ
    • حركات المخزون S.moves والرولات S.rolls ← تحليل المخزون · الموازنات S.budgets ← المصروف المعتمد
-   • استحقاقات العمولة من وحدة العمولات (invEntitlements) ← أوزان توزيع مصروف العمولات على الفواتير
+   • استحقاقات العمولة من وحدة العمولات (invEntitlements) ← أوزان توزيع مصروف العمولات على بيانات البيع
    لا ينشئ جداول جديدة: الإعدادات في S.settings.pf والنسخ الشهرية في S.settings.pfSnaps
    ===================================================================== */
 
@@ -27,7 +27,7 @@ const PF_CATS = [
   { k: 'other', t: 'مصروفات أخرى', pre: ['71', '73110009'], g: 'auto', fix: 0 }
 ];
 const PF_CAT = Object.fromEntries(PF_CATS.map(c => [c.k, c]));
-const PF_METHODS = { sales: 'حسب قيمة المبيعات', qty: 'حسب الكميات المباعة', count: 'حسب عدد الفواتير', hours: 'حسب ساعات العمل (التركيب)', install: 'حسب مساحة/كمية التركيب', cost: 'حسب التكلفة المباشرة', manual: 'يدوي بنسب يحددها المدير' };
+const PF_METHODS = { sales: 'حسب قيمة المبيعات', qty: 'حسب الكميات المباعة', count: 'حسب عدد بيانات البيع', hours: 'حسب ساعات العمل (التركيب)', install: 'حسب مساحة/كمية التركيب', cost: 'حسب التكلفة المباشرة', manual: 'يدوي بنسب يحددها المدير' };
 /** الأنشطة الافتراضية (قابلة للتعديل والإضافة من الشاشة بدون برمجة) */
 const PF_ACTS0 = [
   { id: 'mok', name: 'الموكيت', depts: ['موكيت سادة', 'بلاطات الموكيت'] },
@@ -180,7 +180,7 @@ function pfSpread(pool, w) {
   out[mi] = r2(out[mi] + r2(pool - acc2));
   return { out, ok: true };
 }
-/** محركات التوزيع لكل سطر (سطور الفواتير فقط تحمل مصروفات؛ المرتجع ينقص من الإيراد فقط) */
+/** محركات التوزيع لكل سطر (سطور بيانات البيع فقط تحمل مصروفات؛ المرتجع ينقص من الإيراد فقط) */
 function pfDrivers(U, method) {
   const byInv = {}; U.forEach((l, i) => { if (l.k === 'inv') (byInv[l.d.id] = byInv[l.d.id] || []).push(i); });
   const netShare = (ids, amt, w) => { const T = sum(ids, i => Math.max(0, U[i].net)); ids.forEach(i => w[i] += T ? amt * Math.max(0, U[i].net) / T : amt / ids.length); };
@@ -230,7 +230,7 @@ function pfAllocate(U, P, to) {
     if (!s.ok) notes.push(label + ': لا توجد مبيعات في الفترة لتحميل ' + money(pool) + ' عليها');
     s.out.forEach((v, i) => U[i][key] = r2(U[i][key] + v));
   };
-  // ١) العمولات: مصروف الأستاذ للفترة موزع بأوزان الاستحقاق الفعلي لكل فاتورة
+  // ١) العمولات: مصروف الأستاذ للفترة موزع بأوزان الاستحقاق الفعلي لكل بيان بيع
   const commPool = r2(P.cats.comm || 0); let ent = {};
   try { if (typeof invEntitlements === 'function' && S.commPlans && S.commPlans.length) { const booked = (S.commLines || []).filter(l => l.status === 'approved'); for (const e of invEntitlements(to, commCtx(), booked).values()) ent[e.invId] = r2((ent[e.invId] || 0) + e.amount); } } catch (e) { console.warn(e); ent = {}; }
   if (commPool) {
@@ -415,7 +415,7 @@ function pfRecon(F, R) {
   const gsum = f => r2(sum(Object.entries(G).filter(([k]) => f(k)), ([, v]) => v));
   const add = (k, t, a, b, note, href) => { const diff = r2(a - b); out.push({ k, t, a: r2(a), b: r2(b), diff, st: Math.abs(diff) <= mat ? 'ok' : 'bad', note, href }); };
   const invL = U.filter(l => l.k === 'inv'), retL = U.filter(l => l.k === 'ret');
-  add('sales', 'المبيعات (الفواتير) ↔ حسابات الإيرادات 41/42', sum(invL, 'net'), -gsum(k => /^4[12]/.test(k)), 'الفرق يعني قيد يدوي على حساب إيراد أو فاتورة بدون قيد', '#/reports?r=acc-tb');
+  add('sales', 'المبيعات (بيانات البيع) ↔ حسابات الإيرادات 41/42', sum(invL, 'net'), -gsum(k => /^4[12]/.test(k)), 'الفرق يعني قيد يدوي على حساب إيراد أو بيان بيع بدون قيد', '#/reports?r=acc-tb');
   const dns = docsOf('dn', d => live(d) && d.date >= F.from && d.date <= F.to && (!F.b || d.branch === F.b));
   const docCogs = r2(sum(invL.filter(l => !(l.d.lines[l.line] || {}).src), 'cost') + sum(dns, d => cogsOf(d)) + sum(retL, 'cost'));
   let pdGL = 0; for (const j of S.journals) { if (j.date < F.from || j.date > F.to || !['bill', 'pret'].includes(j.refType)) continue; for (const l of j.lines) if (l.acc === L('priceDiff') && (!F.b || (l.branch || j.branch) === F.b)) pdGL += l.dr - l.cr; }
@@ -423,7 +423,7 @@ function pfRecon(F, R) {
   add('ret', 'المرتجعات (المستندات) ↔ حساب مردودات المبيعات', sum(retL, 'ret'), gsum(k => k === L('salesRet')), '', '#/list/sret');
   const docVat = r2(sum(docsOf('inv', d => live(d) && d.date >= F.from && d.date <= F.to && (!F.b || d.branch === F.b)), d => docTotals(d).vat) - sum(docsOf('sret', d => live(d) && d.date >= F.from && d.date <= F.to && (!F.b || d.branch === F.b)), d => docTotals(d).vat));
   let glVatOut = 0; for (const j of S.journals) { if (j.date < F.from || j.date > F.to || !['inv', 'sret'].includes(j.refType)) continue; for (const l of j.lines) if (l.acc === L('vatOut') && (!F.b || (l.branch || j.branch) === F.b)) glVatOut += l.cr - l.dr; }
-  add('vat', 'ضريبة المخرجات (الفواتير − المرتجعات) ↔ حساب ضريبة المخرجات', docVat, r2(glVatOut), 'الإيرادات في التقرير صافية من الضريبة', '#/reports?r=acc-ledger&account=' + L('vatOut'));
+  add('vat', 'ضريبة المخرجات (بيانات البيع − المرتجعات) ↔ حساب ضريبة المخرجات', docVat, r2(glVatOut), 'الإيرادات في التقرير صافية من الضريبة', '#/reports?r=acc-ledger&account=' + L('vatOut'));
   // المصروفات: كل مصروف في الأستاذ لازم يكون له مستند مصدر ومصنّف
   let expDoc = 0, expAll = 0, orphan = 0;
   for (const j of S.journals) { if (j.date < F.from || j.date > F.to || j.refType === 'yclose') continue; for (const l of j.lines) { if (F.b && (l.branch || j.branch) !== F.b) continue; if (pfKind(l.acc) !== 'exp') continue; const v = l.dr - l.cr; expAll += v; if (j.refId || j.manual || j.refType) expDoc += v; else orphan++; } }
@@ -440,7 +440,7 @@ function pfRecon(F, R) {
   const issues = [];
   const zc = invL.filter(l => l.zeroCost); if (zc.length) issues.push({ st: 'bad', t: zc.length + ' سطر مبيعات بدون تكلفة (التكلفة صفر) — مجمل الربح مبالغ فيه', list: [...new Set(zc.map(l => l.code + ' ' + l.name))].slice(0, 30), href: '#/missing' });
   const bel = invL.filter(l => l.below); if (bel.length) issues.push({ st: 'warn', t: bel.length + ' سطر بيع بأقل من التكلفة', list: bel.slice(0, 30).map(l => l.no + ' · ' + l.code + ' ' + l.name) });
-  const noSel = [...new Set(invL.filter(l => !l.emps.length).map(l => l.no))]; if (noSel.length) issues.push({ st: 'warn', t: noSel.length + ' فاتورة بدون بائع مربوط بموظف — لا تظهر في ربحية الموظفين', list: noSel.slice(0, 30) });
+  const noSel = [...new Set(invL.filter(l => !l.emps.length).map(l => l.no))]; if (noSel.length) issues.push({ st: 'warn', t: noSel.length + ' بيان بيع بدون بائع مربوط بموظف — لا تظهر في ربحية الموظفين', list: noSel.slice(0, 30) });
   const noJe = S.docs.filter(d => ['inv', 'sret', 'bill', 'pv', 'rv', 'grn'].includes(d.type) && d.status === 'posted' && d.date >= F.from && d.date <= F.to && !(d.jeIds || []).length); if (noJe.length) issues.push({ st: 'bad', t: noJe.length + ' مستند مرحّل بدون قيد محاسبي', list: noJe.slice(0, 30).map(d => d.no) });
   const openDn = dns.filter(d => d.lines.some((l, i) => consumed(d.id, i, ['inv']) + 0.0001 < num(l.qty))); if (openDn.length) issues.push({ st: 'warn', t: openDn.length + ' سند تسليم لم يُفوتر بالكامل — تكلفته في الأستاذ بدون إيراد', list: openDn.slice(0, 30).map(d => d.no) });
   const stockNoCost = S.items.filter(it => isStock(it) && it.active !== false && !num(it.cost) && stockQty(it.id) > 0); if (stockNoCost.length) issues.push({ st: 'warn', t: stockNoCost.length + ' صنف بالمخزون بدون تكلفة — قيمة المخزون ناقصة', list: stockNoCost.slice(0, 30).map(i => i.code + ' ' + i.name), href: '#/missing' });

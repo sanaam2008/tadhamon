@@ -52,8 +52,8 @@ route('customers', () => listPage({
 }));
 function customerCard(c) {
   const invs = docsOf('inv', d => d.partner === c.id && live(d));
-  modal(c.name, `${kpis([{ t: 'الرصيد', v: money(custBalance(c.id)) }, { t: 'حد الائتمان', v: money(c.limit) }, { t: 'عدد الفواتير', v: invs.length }, { t: 'إجمالي المبيعات', v: money(sum(invs, d => docTotals(d).total)) }])}
-    ${table([{ k: 'no', t: 'الفاتورة' }, { k: 'date', t: 'التاريخ' }, { k: 't', t: 'الإجمالي', f: 'money', v: d => docTotals(d).total }, { k: 'due', t: 'المتبقي', f: 'money', v: invDue }], invs)}`, {
+  modal(c.name, `${kpis([{ t: 'الرصيد', v: money(custBalance(c.id)) }, { t: 'حد الائتمان', v: money(c.limit) }, { t: 'عدد بيانات البيع', v: invs.length }, { t: 'إجمالي المبيعات', v: money(sum(invs, d => docTotals(d).total)) }])}
+    ${table([{ k: 'no', t: 'بيان البيع' }, { k: 'date', t: 'التاريخ' }, { k: 't', t: 'الإجمالي', f: 'money', v: d => docTotals(d).total }, { k: 'due', t: 'المتبقي', f: 'money', v: invDue }], invs)}`, {
     wide: true, actions: [{ label: 'تعديل', onClick: async () => { await customerModal(c); ROUTES.customers(); } }, { label: 'كشف حساب', onClick: () => { go('#/reports?r=acc-cust-stmt&customer=' + c.id); } }, { label: 'عرض سعر', onClick: () => go('#/doc/quote/new?customer=' + c.id) }, { label: 'سند قبض', onClick: () => go('#/doc/rv/new?customer=' + c.id) }, { label: 'إغلاق', value: null }]
   });
 }
@@ -151,7 +151,7 @@ async function installModal(i, refId) {
     { k: 'techs', t: 'الفنيون', type: 'multi', opts: () => techs.map(e => [e.id, e.name + (e.job ? ' — ' + e.job : '')]) },
     { k: 'customerId', t: 'العميل', type: 'select', opts: () => [['', '—']].concat(S.customers.map(c => [c.id, c.name])) },
     { k: 'branch', t: 'الفرع', type: 'select', opts: () => S.branches.map(b => [b.id, b.name]) },
-    { k: 'refId', t: 'مرتبط بفاتورة / أمر بيع', type: 'select', opts: () => [['', '—']].concat(S.docs.filter(d => ['inv', 'so'].includes(d.type) && live(d)).slice(-200).reverse().map(d => [d.id, d.no + ' — ' + partnerName(d)])) },
+    { k: 'refId', t: 'مرتبط ببيان بيع / أمر بيع', type: 'select', opts: () => [['', '—']].concat(S.docs.filter(d => ['inv', 'so'].includes(d.type) && live(d)).slice(-200).reverse().map(d => [d.id, d.no + ' — ' + partnerName(d)])) },
     { k: 'projectId', t: 'المشروع', type: 'select', opts: () => [['', '—']].concat(S.projects.map(p => [p.id, p.name])) },
     { k: 'address', t: 'العنوان', type: 'textarea' }, { k: 'meters', t: 'الأمتار المركبة', type: 'number' },
     { k: 'status', t: 'الحالة', type: 'select', opts: INSTALL_ST }, { k: 'notes', t: 'ملاحظات', type: 'textarea' }

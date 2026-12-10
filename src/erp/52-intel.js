@@ -19,7 +19,7 @@ const ixSet = () => S.settings.ix || (S.settings.ix = {});
 const ixNum = (k, d) => { const v = (S.settings.ix || {})[k]; return v == null || v === '' ? d : num(v); };
 const monthsBetween = (a, b) => (+b.slice(0, 4) * 12 + +b.slice(5, 7)) - (+a.slice(0, 4) * 12 + +a.slice(5, 7));
 const mEnd = m => addDays(rpShiftM(m + '-01', 1), -1);
-/** أول تاريخ فيه بيانات تشغيلية (فاتورة أو قيد غير افتتاحي) */
+/** أول تاريخ فيه بيانات تشغيلية (بيان بيع أو قيد غير افتتاحي) */
 function ixFirstDate() {
   let f = '';
   for (const d of S.docs) if (d.type === 'inv' && live(d) && (!f || d.date < f)) f = d.date;
@@ -57,7 +57,7 @@ function ixWorkingCap(to, b, days = 90) {
 
 /* =========================== القسم 3: المفروشات =========================== */
 const ixMovesByRoll = () => { const m = new Map(); for (const x of S.moves) if (x.rollId) { const a = m.get(x.rollId); if (a) a.push(x); else m.set(x.rollId, [x]); } return m; };
-/** إيراد كل رول (صافي بدون ضريبة بعد الخصومات) من سطور الفواتير والمرتجعات */
+/** إيراد كل رول (صافي بدون ضريبة بعد الخصومات) من سطور بيانات البيع والمرتجعات */
 function ixRollRevenue(F) {
   const rev = new Map(), add = (rid, v, q) => { const o = rev.get(rid) || { v: 0, q: 0 }; o.v += v; o.q += q; rev.set(rid, o); };
   for (const d of S.docs) {
@@ -246,7 +246,7 @@ function ixEmployees(F) {
   for (const l of ls) { const x = o(l.seller || ''); x.gross += l.total + l.disc; x.disc += l.disc; x.net += l.net; x.cost += l.cost; x.inv.add(l.doc.id); if (l.partner) x.custs.add(l.partner); }
   for (const x of Object.values(m)) for (const id of x.inv) { const d = S.docs.find(z => z.id === id); if (!d) continue; const t = docTotals(d).total; x.tot += t; x.paid += Math.min(t, invPaid(d)); }
   for (const r of rs) { const s = r.doc.seller || ((r.doc.srcId && S.docs.find(z => z.id === r.doc.srcId)) || {}).seller || ''; o(s).ret += r.net; }
-  // العملاء المستقطبون: أول فاتورة للعميل في تاريخ النظام كانت لهذا البائع وضمن الفترة
+  // العملاء المستقطبون: أول بيان بيع للعميل في تاريخ النظام كانت لهذا البائع وضمن الفترة
   const first = {}; for (const d of S.docs) if (d.type === 'inv' && live(d) && d.partner && cust(d.partner) && !/نقدي/.test((cust(d.partner) || {}).name || '')) { const f = first[d.partner]; if (!f || d.date < f.date) first[d.partner] = d; }
   const acq = {}; for (const d of Object.values(first)) if (inP(d.date, F) && inB(d.branch, F)) (acq[d.seller || ''] || (acq[d.seller || ''] = [])).push(d.partner);
   const tg = typeof visibleTargets === 'function' ? (() => { try { return S.targets || []; } catch (e) { return []; } })() : [];
@@ -372,7 +372,7 @@ function ixRecommend(b = '') {
     try { const ux = REPORTS.find(x => x.id === 'ex-unusual').run({ from: monthOf(t) + '-01', to: t, b, n: '150' }).rows; if (ux.length) add({ key: 'exp:' + t.slice(0, 7), pr: 2, problem: ux.length + ' حساب مصروف تجاوز معدله المعتاد', evidence: ux.slice(0, 5).map(r => r.label + ' ' + r.ratio).join(' · '), impact: sum(ux, r => Math.max(0, r.amount - r.base)), impactT: 'الزيادة عن المعتاد', action: 'مراجعة المصروفات ومستنداتها', owner: 'المحاسب', href: '#/reports?r=ex-unusual' }); } catch (e) { }
     const late = collRows({ from: '', to: t, b }).filter(r => r.over > 0.004 && r.days >= 30); if (late.length) add({ key: 'late:' + t.slice(0, 7), pr: late.some(r => r.days > 90) ? 4 : 3, problem: late.length + ' عميلاً متأخراً في السداد', evidence: late.sort(by(r => r.over, true)).slice(0, 5).map(r => r.name + ' ' + money(r.over) + ' (' + r.days + ' يوم)').join(' · '), impact: sum(late, 'over'), impactT: 'مبالغ متأخرة', action: 'متابعة التحصيل وإيقاف البيع الآجل للمتجاوزين', owner: 'المحاسب ومدير المبيعات', href: '#/reports?r=ar-default' });
   }
-  if (canX('ix_ctrl')) { const cs = ixControls({ from: addDays(t, -29), to: t, b }); const dc = cs.filter(c => c.rule === 'خصم مرتفع' && c.status === 'new'); if (dc.length) add({ key: 'disc:' + t.slice(0, 7), pr: 2, problem: dc.length + ' فاتورة بخصم مرتفع خلال 30 يوماً', evidence: dc.slice(0, 5).map(c => c.ref + ' ' + c.detail).join(' · '), impact: sum(dc, 'value'), impactT: 'قيمة الخصومات', action: 'مراجعة الخصومات مع البائعين وحدود الخصم', owner: 'مدير المبيعات', href: '#/intel?t=ctrl' });
+  if (canX('ix_ctrl')) { const cs = ixControls({ from: addDays(t, -29), to: t, b }); const dc = cs.filter(c => c.rule === 'خصم مرتفع' && c.status === 'new'); if (dc.length) add({ key: 'disc:' + t.slice(0, 7), pr: 2, problem: dc.length + ' بيان بيع بخصم مرتفع خلال 30 يوماً', evidence: dc.slice(0, 5).map(c => c.ref + ' ' + c.detail).join(' · '), impact: sum(dc, 'value'), impactT: 'قيمة الخصومات', action: 'مراجعة الخصومات مع البائعين وحدود الخصم', owner: 'مدير المبيعات', href: '#/intel?t=ctrl' });
     const cv = cs.filter(c => c.rule.startsWith('فرق بين المخزون')); if (cv.length) add({ key: 'count:' + t.slice(0, 7), pr: 3, problem: cv.length + ' جرد بفروقات', evidence: cv.slice(0, 5).map(c => c.ref + ' ' + c.detail).join(' · '), impact: sum(cv, 'value'), impactT: 'قيمة الفروقات', action: 'تحليل أسباب الفروقات ومعالجتها وإعادة جرد الأصناف A', owner: 'أمين المستودع والمحاسب', href: '#/intel?t=ctrl' }); }
   const rb = ixRebalance({ b: '' }); if (rb.length && S.branches.length > 1) add({ key: 'rebal:' + t.slice(0, 7), pr: 2, problem: rb.length + ' فرصة لنقل بضاعة من فرع فائض إلى فرع ناقص', evidence: rb.slice(0, 5).map(r => r.code + ': ' + r.qty + ' من ' + r.from + ' إلى ' + r.to).join(' · '), impact: sum(rb, 'v'), impactT: 'قيمة البضاعة المنقولة بدل الشراء', action: 'إنشاء سندات تحويل بعد المراجعة', owner: 'أمين المستودع', href: '#/intel?t=inv' });
   return out.sort((a, b2) => b2.pr - a.pr || b2.impact - a.impact);
@@ -387,7 +387,7 @@ const IX_MAP = [
   ['نقطة التعادل', 'pfRun + قيود المصروفات', 'التكاليف الثابتة ÷ (هامش المساهمة ÷ صافي المبيعات)؛ هامش الأمان = (المبيعات − التعادل) ÷ المبيعات'],
   ['رأس المال العامل', 'أرصدة الحسابات 11 و21', 'الأصول المتداولة − الخصوم المتداولة؛ التداول = 11 ÷ 21؛ السريعة = (11 − المخزون) ÷ 21'],
   ['دورة النقد', 'حساب العملاء/الموردين + تكلفة المبيعات (90 يوماً)', 'DSO + DIO − DPO'],
-  ['ربحية الرول', 'S.rolls + S.moves(rollId) + سطور الفواتير بالرول', 'إيراد سطور الرول الصافي − تكلفة الصادر منه؛ الهدر من تسويات «هدر قص»'],
+  ['ربحية الرول', 'S.rolls + S.moves(rollId) + سطور بيانات البيع بالرول', 'إيراد سطور الرول الصافي − تكلفة الصادر منه؛ الهدر من تسويات «هدر قص»'],
   ['الهدر', 'S.docs adj بحقل cut', 'الهدر ÷ (المقصوص + الهدر) × 100؛ غير طبيعي إذا تجاوز الحد أو المتوسط + انحرافين معياريين'],
   ['النقشة واللون', 'رقم الصنف (الموديل) ولون الصنف + سطور المبيعات', 'تجميع المبيعات والربح والمخزون بالنقشة أو اللون'],
   ['إعادة الطلب', 'S.moves (صادر البيع 90 يوماً) + أوامر الشراء + المحجوز', 'نقطة الطلب = الطلب اليومي × مدة التوريد + مخزون الأمان (z × σ × √المدة)؛ EOQ = √(2DS/H)'],

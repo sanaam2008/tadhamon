@@ -1,6 +1,6 @@
 /* =====================================================================
    محرك العروض المتقدم: BOGO، الثانية بخصم، الباقات (Mix & Match)، الشرائح،
-   خصم الفاتورة عند حد شراء، تركيب/توصيل مجاني، الكوبونات، نقاط الولاء، قسيمة الاسترداد
+   خصم بيان البيع عند حد شراء، تركيب/توصيل مجاني، الكوبونات، نقاط الولاء، قسيمة الاسترداد
    + الأولوية والتجميع (stack)، حدود الاستخدام والميزانية، أوقات وأيام العرض، الاعتماد
    ===================================================================== */
 const DAYS_AR = ['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'];
@@ -29,7 +29,7 @@ function promoUsageMap() {
 const promoUsage = p => promoUsageMap()[p.id] || { uses: 0, amount: 0, custs: {} };
 function promoExhausted(p) { const u = promoUsage(p); return (num(p.maxUses) > 0 && u.uses >= num(p.maxUses)) || (num(p.budget) > 0 && u.amount >= num(p.budget)); }
 
-/* ---------- نقاط الولاء: الرصيد محسوب من الفواتير (الإلغاء يعكسه تلقائياً) ---------- */
+/* ---------- نقاط الولاء: الرصيد محسوب من بيانات البيع (الإلغاء يعكسه تلقائياً) ---------- */
 function custPoints(cid) {
   const L = loyaltyCfg(); if (!cid) return 0; let pts = 0;
   for (const d of S.docs) if (d.type === 'inv' && live(d) && d.partner === cid) pts += Math.floor(docTotals(d).total / Math.max(1, num(L.earnPer))) - num(d.redeemPts);
@@ -93,7 +93,7 @@ function applyCartPromos(W) {
 }
 const isService = it => !!it && (it.unit === 'خدمة' || it.service === true);
 
-/** بعد ترحيل الفاتورة: إصدار قسيمة الاسترداد كوبون للزيارة القادمة */
+/** بعد ترحيل بيان البيع: إصدار قسيمة الاسترداد كوبون للزيارة القادمة */
 function promoAfterPost(d) {
   if (d.type !== 'inv' || !d.cashbackPromo) return;
   const p = S.promos.find(x => x.id === d.cashbackPromo); if (!p) return;
@@ -202,8 +202,8 @@ async function loyaltyModal() {
   const L = loyaltyCfg();
   const r = await modal('برنامج نقاط الولاء', `<div class="form-grid">${fld('تفعيل البرنامج', `<label class="chk"><input type="checkbox" name="on" ${L.on ? 'checked' : ''}> مفعّل</label>`, 'chk')}
     ${fld('نقطة لكل (ر.س)', `<input type="number" name="earnPer" value="${esc(L.earnPer)}">`)}${fld('قيمة النقطة (ر.س)', `<input type="number" step="0.01" name="pointValue" value="${esc(L.pointValue)}">`)}
-    ${fld('أقل نقاط للاستبدال', `<input type="number" name="minRedeem" value="${esc(L.minRedeem)}">`)}${fld('أقصى نسبة من الفاتورة تُدفع بالنقاط %', `<input type="number" name="maxPct" value="${esc(L.maxPct)}">`)}</div>
-    <p class="muted small">النقاط تُحسب تلقائياً من فواتير العميل المرحّلة (الملغاة والمرتجعات تُخصم)، والاستبدال يظهر خصماً على الفاتورة.</p>`, { actions: [{ label: 'حفظ', cls: 'primary', onClick: ov => readForm(ov) }, { label: 'إلغاء', value: null }] });
+    ${fld('أقل نقاط للاستبدال', `<input type="number" name="minRedeem" value="${esc(L.minRedeem)}">`)}${fld('أقصى نسبة من بيان البيع يُدفع بالنقاط %', `<input type="number" name="maxPct" value="${esc(L.maxPct)}">`)}</div>
+    <p class="muted small">النقاط تُحسب تلقائياً من بيانات بيع العميل المرحّلة (الملغاة والمرتجعات تُخصم)، والاستبدال يظهر خصماً على بيان البيع.</p>`, { actions: [{ label: 'حفظ', cls: 'primary', onClick: ov => readForm(ov) }, { label: 'إلغاء', value: null }] });
   if (!r) return;
   S.settings.loyalty = { on: !!r.on, earnPer: num(r.earnPer) || 10, pointValue: num(r.pointValue) || 0.1, minRedeem: num(r.minRedeem), maxPct: Math.min(100, num(r.maxPct) || 20) };
   logAct('إعداد نقاط الولاء', JSON.stringify(S.settings.loyalty)); commit(); toast('تم الحفظ');

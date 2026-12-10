@@ -272,7 +272,7 @@ function linksTab(B) {
       </tbody></table></details>
     ${boss ? '<button class="btn primary" id="lk-save">حفظ الربط</button> <button class="btn" id="lk-reset">إرجاع الافتراضي</button>' : ''}
     <details class="lb-sec" open><summary>مراكز التكلفة (${cc.length})</summary>
-      <p class="muted small">بُعد اختياري يظهر في القيود والسندات والفواتير، ويُفلتر عليه ميزان المراجعة.</p>
+      <p class="muted small">بُعد اختياري يظهر في القيود والسندات وبيانات البيع، ويُفلتر عليه ميزان المراجعة.</p>
       ${cc.length ? table([{ k: 'code', t: 'الرمز' }, { k: 'name', t: 'الاسم' }, { k: 'n', t: 'السطور المرحّلة', v: c => String(S.journals.reduce((n, j) => n + j.lines.filter(l => l.cc === c.code).length, 0)) }], cc, { onRow: boss ? 1 : 0 }) : '<p class="muted">لا توجد مراكز تكلفة.</p>'}
       ${boss ? '<button class="btn" id="cc-new">+ مركز تكلفة</button>' : ''}</details>
     <details class="lb-sec" ${rep ? 'open' : ''}><summary>نقل البيانات للدليل الجديد</summary>

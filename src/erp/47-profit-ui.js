@@ -1,10 +1,10 @@
 /* =====================================================================
    واجهة تقرير الربح الفعلي الشامل (#/profit)
-   تبويبات: اللوحة · الأصناف · الفواتير · الموظفون · الأنشطة · المصروفات · التوزيع · المخزون · الزمني · التعادل · المطابقة · النسخ
+   تبويبات: اللوحة · الأصناف · بيانات البيع · الموظفون · الأنشطة · المصروفات · التوزيع · المخزون · الزمني · التعادل · المطابقة · النسخ
    كل تغيير في الفلاتر يعيد الحساب فوراً، والجداول قابلة للفرز والبحث، والأرقام تفتح تفاصيلها
    ===================================================================== */
 const PF_TABS = [
-  ['dash', '📊 اللوحة', 'pf_view'], ['items', '🧶 الأصناف', 'pf_cost'], ['inv', '🧾 الفواتير', 'pf_cost'], ['emp', '👤 الموظفون والبائعون', 'pf_emp'],
+  ['dash', '📊 اللوحة', 'pf_view'], ['items', '🧶 الأصناف', 'pf_cost'], ['inv', '🧾 بيانات البيع', 'pf_cost'], ['emp', '👤 الموظفون والبائعون', 'pf_emp'],
   ['act', '🏷 الأنشطة', 'pf_view'], ['exp', '💸 المصروفات', 'pf_exp'], ['alloc', '⚖ توزيع المصروفات', 'pf_view'], ['stock', '📦 المخزون', 'pf_cost'],
   ['time', '📈 التحليل الزمني', 'pf_view'], ['be', '🎯 نقطة التعادل', 'pf_net'], ['recon', '✅ المراجعة والمطابقة', 'pf_view'], ['snaps', '💾 النسخ الشهرية', 'pf_view']
 ];
@@ -101,9 +101,9 @@ route('profit', () => {
       ${fl('act', 'النشاط', sel('act', actOpts, 'كل الأنشطة'))}
       ${fl('proj', 'المشروع', sel('proj', (S.projects || []).map(p => opt(p.id, p.name, F.proj)).join(''), 'كل المشاريع'))}
       ${fl('pay', 'طريقة الدفع', sel('pay', Object.entries(PAY).filter(([k]) => k !== 'split').map(([k, v]) => opt(k, v, F.pay)).join(''), 'كل الطرق'))}
-      ${fl('itype', 'نوع الفاتورة', sel('itype', Object.entries(PF_ITYPES).map(([k, v]) => opt(k, v, F.itype)).join(''), 'كل الأنواع'))}
-      ${fl('st', 'حالة الفاتورة', sel('st', Object.entries(PF_STATUS).map(([k, v]) => opt(k, v, F.st)).join(''), 'كل الحالات'))}
-    </div>${pfFiltered(F) ? `<p class="small pf-src">🔎 نطاق مفلتر: الإيراد والتكلفة من المستندات، والمصروفات بنصيب النطاق من التوزيع · <a href="${link(Object.fromEntries(PF_FKEYS.map(k => [k, ''])))}">مسح الفلاتر</a></p>` : `<p class="small pf-src muted">المصدر: دفتر الأستاذ العام (القيود المرحّلة) + الفواتير والمرتجعات للفترة ${esc(per)}</p>`}</div>`;
+      ${fl('itype', 'نوع بيان البيع', sel('itype', Object.entries(PF_ITYPES).map(([k, v]) => opt(k, v, F.itype)).join(''), 'كل الأنواع'))}
+      ${fl('st', 'حالة بيان البيع', sel('st', Object.entries(PF_STATUS).map(([k, v]) => opt(k, v, F.st)).join(''), 'كل الحالات'))}
+    </div>${pfFiltered(F) ? `<p class="small pf-src">🔎 نطاق مفلتر: الإيراد والتكلفة من المستندات، والمصروفات بنصيب النطاق من التوزيع · <a href="${link(Object.fromEntries(PF_FKEYS.map(k => [k, ''])))}">مسح الفلاتر</a></p>` : `<p class="small pf-src muted">المصدر: دفتر الأستاذ العام (القيود المرحّلة) + بيانات البيع والمرتجعات للفترة ${esc(per)}</p>`}</div>`;
   const banner = RC.final ? `<div class="pf-ban ok">✅ التقرير مطابق للأستاذ العام — لا فروقات جوهرية</div>`
     : `<div class="pf-ban bad">⚠ التقرير <b>غير نهائي</b>: توجد فروقات أو بيانات ناقصة تؤثر على دقة الربح — <a href="${link({ tab: 'recon' })}">اعرض المراجعة والمطابقة</a></div>`;
   const head = `<div class="toolbar pf-top"><h2 class="pf-h">💹 تقرير الربح الفعلي الشامل <small class="muted">${esc(per)}${F.b ? ' · ' + esc(branchName(F.b)) : ''}</small></h2><span class="sp"></span>
@@ -158,13 +158,13 @@ route('profit', () => {
       return { ...o, no: d.no, date: d.date, cust: partnerName(d), seller: userName(d.seller) || '—', items: its.join('، '), itemsN: its.length, total: t.total, gp2: r2(o.gp - o.aDir), afterAll: o.np };
     });
     body = pfTbl('inv', [
-      { k: 'no', t: 'رقم الفاتورة', h: r => `<a href="#/doc/inv/${esc(r.d.id)}" class="nw" dir="ltr">${esc(r.no)}</a>` }, { k: 'date', t: 'التاريخ' }, { k: 'cust', t: 'العميل' }, { k: 'seller', t: 'البائع' },
-      { k: 'items', t: 'الأصناف', h: r => `<span title="${esc(r.items)}">${r.itemsN} صنف</span>`, v: r => r.items }, { k: 'qty', t: 'الكميات', f: 'num' }, { k: 'total', t: 'إجمالي الفاتورة (شامل)', f: 'money' },
+      { k: 'no', t: 'رقم بيان البيع', h: r => `<a href="#/doc/inv/${esc(r.d.id)}" class="nw" dir="ltr">${esc(r.no)}</a>` }, { k: 'date', t: 'التاريخ' }, { k: 'cust', t: 'العميل' }, { k: 'seller', t: 'البائع' },
+      { k: 'items', t: 'الأصناف', h: r => `<span title="${esc(r.items)}">${r.itemsN} صنف</span>`, v: r => r.items }, { k: 'qty', t: 'الكميات', f: 'num' }, { k: 'total', t: 'إجمالي بيان البيع (شامل)', f: 'money' },
       { k: 'disc', t: 'الخصومات', f: 'money' }, { k: 'ret', t: 'المرتجع', f: 'money' }, { k: 'net', t: 'صافي البيع دون الضريبة', f: 'money' }, { k: 'cost', t: 'تكلفة البضاعة', f: 'money' },
       { k: 'aDir', t: 'التكاليف المباشرة', f: 'money' }, { k: 'aComm', t: 'العمولة', f: 'money' }, { k: 'gp', t: 'الربح الإجمالي', f: 'money', cls: r => cl(r.gp) },
       { k: 'gpm', t: 'هامش الربح', f: 'pct', tot: rs => { const n = sum(rs, 'net'); return n ? r2(sum(rs, 'gp') / n * 100) : 0; } }, { k: 'aInd', t: 'نصيبها من المصروفات العامة', f: 'money' },
       { k: 'afterAll', t: 'الربح بعد تحميل المصروفات', f: 'money', cls: r => cl(r.afterAll), v: r => NET ? r.afterAll : null }
-    ], invs, { sk: 'date' }) + `<p class="small muted">العمولة = مصروف العمولات في الأستاذ موزعاً بأوزان الاستحقاق الفعلي لكل فاتورة من وحدة العمولات. اضغط رقم الفاتورة لفتحها.</p>`;
+    ], invs, { sk: 'date' }) + `<p class="small muted">العمولة = مصروف العمولات في الأستاذ موزعاً بأوزان الاستحقاق الفعلي لكل بيان بيع من وحدة العمولات. اضغط رقم بيان البيع لفتحها.</p>`;
   }
 
   if (tab === 'emp') {
@@ -180,21 +180,21 @@ route('profit', () => {
     const due = {}; for (const [invId, a] of Object.entries(R.ent || {})) { const d = doc(invId); if (!d || d.date < F.from || d.date > F.to) continue; for (const e of (typeof invSellers === 'function' ? invSellers(d) : [])) due[e.emp.id] = r2((due[e.emp.id] || 0) + a * e.share); }
     const rows = [...m.values()].map(o => { ['gross', 'net', 'cost', 'disc', 'ret', 'aDir', 'aComm', 'aInd'].forEach(f => o[f] = r2(o[f])); const n = o.invs.size, gp = r2(o.net - o.cost); return { ...o, n, gp, gpm: o.net ? r2(gp / o.net * 100) : 0, due: due[o.id] || 0, avg: n ? r2(o.net / n) : 0, avgP: n ? r2(gp / n) : 0, contrib: r2(gp - o.aDir - o.aComm - o.aInd) }; });
     body = pfTbl('emp', [
-      { k: 'name', t: 'اسم الموظف', h: r => r.id !== '—' ? `<a href="${link({ emp: r.id, tab: 'inv' })}">${esc(r.name)}</a>` : esc(r.name), v: r => r.name }, { k: 'n', t: 'عدد الفواتير', f: 'num' }, { k: 'gross', t: 'إجمالي المبيعات', f: 'money' }, { k: 'net', t: 'صافي المبيعات', f: 'money' },
+      { k: 'name', t: 'اسم الموظف', h: r => r.id !== '—' ? `<a href="${link({ emp: r.id, tab: 'inv' })}">${esc(r.name)}</a>` : esc(r.name), v: r => r.name }, { k: 'n', t: 'عدد بيانات البيع', f: 'num' }, { k: 'gross', t: 'إجمالي المبيعات', f: 'money' }, { k: 'net', t: 'صافي المبيعات', f: 'money' },
       { k: 'cost', t: 'تكلفة البضاعة المباعة', f: 'money' }, { k: 'gp', t: 'مجمل الربح', f: 'money', cls: r => cl(r.gp) }, { k: 'disc', t: 'الخصومات الممنوحة', f: 'money' }, { k: 'ret', t: 'المرتجعات', f: 'money' },
-      { k: 'due', t: 'العمولات المستحقة', f: 'money' }, { k: 'gpm', t: 'هامش الربح', f: 'pct', tot: rs => { const n = sum(rs, 'net'); return n ? r2(sum(rs, 'gp') / n * 100) : 0; } }, { k: 'avg', t: 'متوسط قيمة الفاتورة', f: 'money', sum: false }, { k: 'avgP', t: 'متوسط ربح الفاتورة', f: 'money', sum: false },
+      { k: 'due', t: 'العمولات المستحقة', f: 'money' }, { k: 'gpm', t: 'هامش الربح', f: 'pct', tot: rs => { const n = sum(rs, 'net'); return n ? r2(sum(rs, 'gp') / n * 100) : 0; } }, { k: 'avg', t: 'متوسط قيمة بيان البيع', f: 'money', sum: false }, { k: 'avgP', t: 'متوسط ربح بيان البيع', f: 'money', sum: false },
       { k: 'contrib', t: 'صافي المساهمة في الأرباح', f: 'money', cls: r => cl(r.contrib), v: r => NET ? r.contrib : null }
-    ], rows, { sk: 'contrib' }) + `<p class="small muted">الفاتورة المشتركة بين بائعين تُقسم بنسبة المشاركة. العمولات المستحقة من وحدة العمولات حسب خطة كل موظف. صافي المساهمة = مجمل الربح − التكاليف المباشرة − العمولة − نصيبه من المصروفات العامة.</p>`;
+    ], rows, { sk: 'contrib' }) + `<p class="small muted">بيان البيع المشترك بين بائعين تُقسم بنسبة المشاركة. العمولات المستحقة من وحدة العمولات حسب خطة كل موظف. صافي المساهمة = مجمل الربح − التكاليف المباشرة − العمولة − نصيبه من المصروفات العامة.</p>`;
   }
 
   if (tab === 'act') {
     const acts = pfCfg().acts, mk = (list, keyFn) => { const ag = pfAgg(R.lines, keyFn); const T = sum(ag, 'net') || 1; return ag.map(o => ({ ...o, name: o.key === '' ? 'غير مصنّف' : ((acts.find(a => a.id === o.key) || {}).name || o.key), share: r2(o.net / T * 100) })); };
-    const cols = [{ k: 'name', t: 'النشاط', h: r => r.key ? `<a href="${link({ act: r.key, tab: 'items' })}">${esc(r.name)}</a>` : esc(r.name), v: r => r.name }, { k: 'n', t: 'فواتير', f: 'num' }, { k: 'net', t: 'صافي المبيعات', f: 'money' }, { k: 'share', t: 'الحصة', f: 'pct', tot: () => 100 }, { k: 'cost', t: 'التكلفة', f: 'money' }, { k: 'gp', t: 'مجمل الربح', f: 'money', cls: r => cl(r.gp) }, { k: 'gpm', t: 'الهامش', f: 'pct', tot: rs => { const n = sum(rs, 'net'); return n ? r2(sum(rs, 'gp') / n * 100) : 0; } }, { k: 'aDir', t: 'مباشرة + عمولة', f: 'money', v: r => r2(r.aDir + r.aComm) }, { k: 'aInd', t: 'غير مباشرة', f: 'money' }, { k: 'np', t: 'صافي ربح النشاط', f: 'money', cls: r => cl(r.np), v: r => NET ? r.np : null }];
+    const cols = [{ k: 'name', t: 'النشاط', h: r => r.key ? `<a href="${link({ act: r.key, tab: 'items' })}">${esc(r.name)}</a>` : esc(r.name), v: r => r.name }, { k: 'n', t: 'بيانات بيع', f: 'num' }, { k: 'net', t: 'صافي المبيعات', f: 'money' }, { k: 'share', t: 'الحصة', f: 'pct', tot: () => 100 }, { k: 'cost', t: 'التكلفة', f: 'money' }, { k: 'gp', t: 'مجمل الربح', f: 'money', cls: r => cl(r.gp) }, { k: 'gpm', t: 'الهامش', f: 'pct', tot: rs => { const n = sum(rs, 'net'); return n ? r2(sum(rs, 'gp') / n * 100) : 0; } }, { k: 'aDir', t: 'مباشرة + عمولة', f: 'money', v: r => r2(r.aDir + r.aComm) }, { k: 'aInd', t: 'غير مباشرة', f: 'money' }, { k: 'np', t: 'صافي ربح النشاط', f: 'money', cls: r => cl(r.np), v: r => NET ? r.np : null }];
     const pa = mk(null, l => l.act), sa = mk(null, l => l.sector || null);
     body = `<div class="dgrid g21">${biCard('ad', 'صافي المبيعات حسب النشاط', azDonut(pa.filter(r => r.net > 0).map(r => ({ id: r.key, k: r.name, v: r.net })), { center: 'صافي المبيعات' }))}${biCard('ap', 'صافي الربح حسب النشاط', azBars(pa.map(r => ({ id: r.key, k: r.name, v: NET ? r.np : r.gp })).sort(by(r => -r.v)), {}))}</div>`
       + pfTbl('act', cols, pa, { sk: 'net', title: 'ربحية الأنشطة حسب نوع المنتج' })
       + pfTbl('acts', cols, sa, { sk: 'net', title: 'ربحية القطاعات (مساجد · فنادق · مكاتب) — من نوع المشروع أو اسم العميل' })
-      + `<p class="small muted">القطاعات تتقاطع مع الأنشطة (فاتورة مسجد قد تكون موكيت)، لذلك لها جدول مستقل ولا تُجمع معها.</p>`
+      + `<p class="small muted">القطاعات تتقاطع مع الأنشطة (بيان بيع مسجد قد تكون موكيت)، لذلك لها جدول مستقل ولا تُجمع معها.</p>`
       + (canX('pf_alloc') ? pfActEditor() : '');
   }
 
@@ -303,11 +303,11 @@ function pfPLPrev(t, PP) {
 function pfAllocTab(R, F) {
   const cfg = pfCfg(), ed = canX('pf_alloc'), dis = ed ? '' : 'disabled', P = R.PL;
   const U = R.U, sA = k => r2(sum(U, k));
-  const pools = [['العمولات', R.commPool, sA('aComm'), 'بأوزان الاستحقاق الفعلي لكل فاتورة (وحدة العمولات)'], ['التكاليف المباشرة (تركيب خارجي)', P.direct, sA('aDir'), PF_METHODS[cfg.alloc.direct || 'install']], ['المصروفات التشغيلية غير المباشرة', r2(P.opex - R.commPool), sA('aInd'), PF_METHODS[cfg.alloc.ind || 'sales']]];
+  const pools = [['العمولات', R.commPool, sA('aComm'), 'بأوزان الاستحقاق الفعلي لكل بيان بيع (وحدة العمولات)'], ['التكاليف المباشرة (تركيب خارجي)', P.direct, sA('aDir'), PF_METHODS[cfg.alloc.direct || 'install']], ['المصروفات التشغيلية غير المباشرة', r2(P.opex - R.commPool), sA('aInd'), PF_METHODS[cfg.alloc.ind || 'sales']]];
   const mOpts = v => Object.entries(PF_METHODS).map(([k, t]) => opt(k, t, v)).join('');
   const acts = cfg.acts.filter(a => !a.sector);
   const expAccs = postable().filter(a => pfKind(a.code) === 'exp');
-  return `<div class="card"><h3>التحقق من عدم ازدواج التحميل</h3>${table([{ k: 0, t: 'المصروف', v: r => r[0] }, { k: 1, t: 'المبلغ في الأستاذ', f: 'money', v: r => r[1] }, { k: 2, t: 'المحمّل على الفواتير', f: 'money', v: r => r[2] }, { k: 4, t: 'الحالة', f: 'html', v: r => Math.abs(r2(r[1] - r[2])) < 0.011 ? '<span class="badge ok">موزع بالكامل مرة واحدة</span>' : `<span class="badge warn">غير موزع ${fmt(r2(r[1] - r[2]))}</span>` }, { k: 3, t: 'الطريقة', v: r => r[3] }], pools)}
+  return `<div class="card"><h3>التحقق من عدم ازدواج التحميل</h3>${table([{ k: 0, t: 'المصروف', v: r => r[0] }, { k: 1, t: 'المبلغ في الأستاذ', f: 'money', v: r => r[1] }, { k: 2, t: 'المحمّل على بيانات البيع', f: 'money', v: r => r[2] }, { k: 4, t: 'الحالة', f: 'html', v: r => Math.abs(r2(r[1] - r[2])) < 0.011 ? '<span class="badge ok">موزع بالكامل مرة واحدة</span>' : `<span class="badge warn">غير موزع ${fmt(r2(r[1] - r[2]))}</span>` }, { k: 3, t: 'الطريقة', v: r => r[3] }], pools)}
       <p class="small muted">كل حساب مصروف يدخل في وعاء واحد فقط. تكلفة البضاعة لا تُوزع (هي فعلية على كل سطر)، والمصروفات الإدارية لا تُضاف لتكلفة المخزون. المصروفات الأخرى والمالية والزكاة تبقى تحت الربح التشغيلي ولا تُحمّل على الأصناف.</p></div>
     <form class="card" id="pf-af"><h3>طرق التوزيع ${ed ? '' : '<small class="muted">(للعرض — التعديل يحتاج صلاحية «تعديل طرق توزيع المصروفات»)</small>'}</h3>
       <div class="form-grid">${fld('التكاليف المباشرة (التركيب)', `<select name="direct" ${dis}>${mOpts(cfg.alloc.direct || 'install')}</select>`)}${fld('المصروفات غير المباشرة', `<select name="ind" ${dis}>${mOpts(cfg.alloc.ind || 'sales')}</select>`)}
@@ -320,7 +320,7 @@ function pfAllocTab(R, F) {
 }
 function pfActEditor() {
   const acts = pfCfg().acts;
-  return `<form class="card" id="pf-actf"><h3>تعريف الأنشطة (بدون برمجة)</h3><p class="small muted">النشاط يطابق السطر بالمجموعة (القسم) أو ببادئة رقم الصنف. القطاع يطابق الفاتورة بنوع المشروع أو بكلمة في اسم العميل/المشروع.</p>
+  return `<form class="card" id="pf-actf"><h3>تعريف الأنشطة (بدون برمجة)</h3><p class="small muted">النشاط يطابق السطر بالمجموعة (القسم) أو ببادئة رقم الصنف. القطاع يطابق بيان البيع بنوع المشروع أو بكلمة في اسم العميل/المشروع.</p>
     <div class="tbl-wrap"><table class="tbl"><thead><tr><th>الاسم</th><th>نوع</th><th>المجموعات</th><th>بادئات رقم الصنف</th><th>أنواع المشاريع</th><th>كلمات</th><th></th></tr></thead><tbody>
     ${acts.map((a, i) => `<tr data-i="${i}"><td><input name="n" value="${esc(a.name)}"></td><td><select name="s">${opt('0', 'منتج', a.sector ? '1' : '0')}${opt('1', 'قطاع', a.sector ? '1' : '0')}</select></td><td><input name="d" value="${esc((a.depts || []).join('، '))}" placeholder="مثل: موكيت سادة"></td><td><input name="g" dir="ltr" value="${esc((a.groups || []).join(','))}" placeholder="01-003"></td><td><input name="k" value="${esc((a.kinds || []).join('، '))}"></td><td><input name="w" value="${esc(a.kw || '')}"></td><td><button type="button" class="btn sm pf-adel" title="حذف">✕</button></td></tr>`).join('')}
     </tbody></table></div><datalist id="pf-depts">${DEPTS.map(d => `<option value="${esc(d)}">`).join('')}</datalist>
@@ -356,7 +356,7 @@ function pfBindAlloc(root, set) {
 /* ---------- الطباعة والتصدير (مختصر / تفصيلي) ---------- */
 function pfPaper(R, RP, RC, F, mode, cmp) {
   const P = R.P, PP = RP.P, NET = canX('pf_net');
-  const fd = PF_FKEYS.filter(k => F[k]).map(k => ({ wh: 'المستودع', emp: 'الموظف', seller: 'البائع', cust: 'العميل', item: 'الصنف', grp: 'رقم الصنف', dept: 'المجموعة', proj: 'المشروع', pay: 'طريقة الدفع', itype: 'نوع الفاتورة', st: 'الحالة', act: 'النشاط' }[k] + ': ' + ({ wh: branchName(F.wh), emp: (emp(F.emp) || {}).name, seller: userName(F.seller), cust: (cust(F.cust) || {}).name, item: (item(F.item) || {}).name, proj: ((S.projects || []).find(p => p.id === F.proj) || {}).name, pay: PAY[F.pay], itype: PF_ITYPES[F.itype], st: PF_STATUS[F.st], act: (pfCfg().acts.find(a => a.id === F.act) || {}).name }[k] || F[k])));
+  const fd = PF_FKEYS.filter(k => F[k]).map(k => ({ wh: 'المستودع', emp: 'الموظف', seller: 'البائع', cust: 'العميل', item: 'الصنف', grp: 'رقم الصنف', dept: 'المجموعة', proj: 'المشروع', pay: 'طريقة الدفع', itype: 'نوع بيان البيع', st: 'الحالة', act: 'النشاط' }[k] + ': ' + ({ wh: branchName(F.wh), emp: (emp(F.emp) || {}).name, seller: userName(F.seller), cust: (cust(F.cust) || {}).name, item: (item(F.item) || {}).name, proj: ((S.projects || []).find(p => p.id === F.proj) || {}).name, pay: PAY[F.pay], itype: PF_ITYPES[F.itype], st: PF_STATUS[F.st], act: (pfCfg().acts.find(a => a.id === F.act) || {}).name }[k] || F[k])));
   let b = metaGrid([['المنشأة', S.settings.company || 'شركة التضامن الأول للمفروشات والأثاث'], ['الفترة', F.from + ' ← ' + F.to], ['الفرع', F.b ? branchName(F.b) : 'كل الفروع'], ['المقارنة', cmp === 'yoy' ? 'نفس الفترة من السنة الماضية' : 'الفترة السابقة'], ['تاريخ الإصدار', today() + ' ' + nowTime()], ['حالة التقرير', RC.final ? 'مطابق للأستاذ' : 'غير نهائي — توجد فروقات'], ...(fd.length ? [['الفلاتر', fd.join(' · ')]] : [])]);
   const row = (t, k, neg, n) => ({ t, a: n && !NET ? null : (neg ? -P[k] : P[k]), b: n && !NET ? null : (neg ? -PP[k] : PP[k]), p: P.net && !(n && !NET) ? r2((neg ? -P[k] : P[k]) / P.net * 100) : null });
   const pl = [row('إجمالي المبيعات', 'gross'), row('الخصومات', 'disc', 1), row('مردودات المبيعات', 'ret', 1), row('صافي المبيعات', 'net'), row('تكلفة البضاعة المباعة', 'cogs', 1), row('تكاليف مباشرة', 'direct', 1), row('مجمل الربح', 'gp'),
@@ -371,7 +371,7 @@ function pfPaper(R, RP, RC, F, mode, cmp) {
       const items = pfAgg(R.lines, l => l.itemId, l => ({ code: l.code, name: l.name })).sort(by(o => -o.net));
       b += '<h3>ربحية الأصناف</h3>' + table([{ k: 'code', t: 'الكود' }, { k: 'name', t: 'الصنف' }, { k: 'qty', t: 'الكمية', f: 'num' }, { k: 'net', t: 'صافي المبيعات', f: 'money' }, { k: 'cost', t: 'التكلفة', f: 'money' }, { k: 'gp', t: 'مجمل الربح', f: 'money' }, { k: 'gpm', t: 'الهامش', f: 'pct' }, { k: 'aInd', t: 'غير مباشرة', f: 'money' }, { k: 'np', t: 'صافي الربح', f: 'money', v: r => NET ? r.np : null }], items, { total: { net: r2(sum(items, 'net')), cost: r2(sum(items, 'cost')), gp: r2(sum(items, 'gp')), aInd: r2(sum(items, 'aInd')), np: NET ? r2(sum(items, 'np')) : null } });
       const invs = pfAgg(R.lines, l => l.inv.id, l => ({ no: l.inv.no, date: l.inv.date, c: partnerName(l.inv) })).sort(by(o => o.date));
-      b += '<h3>ربحية الفواتير</h3>' + table([{ k: 'no', t: 'الفاتورة' }, { k: 'date', t: 'التاريخ' }, { k: 'c', t: 'العميل' }, { k: 'net', t: 'الصافي', f: 'money' }, { k: 'cost', t: 'التكلفة', f: 'money' }, { k: 'aComm', t: 'العمولة', f: 'money' }, { k: 'gp', t: 'الربح الإجمالي', f: 'money' }, { k: 'gpm', t: 'الهامش', f: 'pct' }, { k: 'np', t: 'بعد المصروفات', f: 'money', v: r => NET ? r.np : null }], invs);
+      b += '<h3>ربحية بيانات البيع</h3>' + table([{ k: 'no', t: 'بيان البيع' }, { k: 'date', t: 'التاريخ' }, { k: 'c', t: 'العميل' }, { k: 'net', t: 'الصافي', f: 'money' }, { k: 'cost', t: 'التكلفة', f: 'money' }, { k: 'aComm', t: 'العمولة', f: 'money' }, { k: 'gp', t: 'الربح الإجمالي', f: 'money' }, { k: 'gpm', t: 'الهامش', f: 'pct' }, { k: 'np', t: 'بعد المصروفات', f: 'money', v: r => NET ? r.np : null }], invs);
     }
     if (canX('pf_exp')) { const E = pfExpenses(R, F).filter(r => r.v || r.bud); b += '<h3>المصروفات</h3>' + table([{ k: 't', t: 'الفئة' }, { k: 'v', t: 'الفعلي', f: 'money' }, { k: 'bud', t: 'المعتمد', f: 'money' }, { k: 'diff', t: 'الفرق', f: 'money' }, { k: 'sp', t: '% من المبيعات', f: 'pct' }, { k: 'pm', t: 'الشهر السابق', f: 'money' }, { k: 'ly', t: 'السنة الماضية', f: 'money' }], E, { total: { v: r2(sum(E, 'v')), bud: r2(sum(E, 'bud')) } }); }
     const acts = pfAgg(R.lines, l => l.act).map(o => ({ ...o, name: (pfCfg().acts.find(a => a.id === o.key) || {}).name || 'غير مصنّف' }));

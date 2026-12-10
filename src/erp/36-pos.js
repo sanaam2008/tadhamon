@@ -1,6 +1,6 @@
 /* ---------- نقطة البيع السريعة (تصميم حديث) ----------
  * سلة + بحث/مسح + أقسام، عميل سريع (اسم + جوال) دون فتح بطاقة كاملة،
- * دفع نقدي/مدى/مقسّم (نقدي + مدى) مع حساب الباقي، تعليق واسترجاع الفواتير، واختصارات F2/F4/F8/F9.
+ * دفع نقدي/مدى/مقسّم (نقدي + مدى) مع حساب الباقي، تعليق واسترجاع بيانات البيع، واختصارات F2/F4/F8/F9.
  */
 const POS_HOLD_KEY = 't-pos-holds';
 const posHolds = () => { try { return JSON.parse(localStorage.getItem(POS_HOLD_KEY) || '[]'); } catch { return []; } };
@@ -8,7 +8,7 @@ const posSaveHolds = h => { try { localStorage.setItem(POS_HOLD_KEY, JSON.string
 const normPhone = p => enDigits(p).replace(/\D/g, '').replace(/^(00966|966)/, '0').replace(/^5/, '05');
 let POS = null;
 
-/** يحدد عميل الفاتورة: عميل مختار، أو عميل سريع بالجوال (يُعاد استخدامه إن وجد)، أو العميل النقدي */
+/** يحدد عميل بيان البيع: عميل مختار، أو عميل سريع بالجوال (يُعاد استخدامه إن وجد)، أو العميل النقدي */
 function posResolveCustomer(P) {
   if (P.custId) return P.custId;
   const ph = normPhone(P.qc.phone), nm = String(P.qc.name || '').trim();
@@ -57,7 +57,7 @@ route('pos', () => {
     if (p.kind === 'piece') { const pr = rollsOf(it.id, W.branch).find(r => r.piece && Math.abs(r.rem - (u[r.id] || 0) - p.qty) < 0.001); const s = pr ? { roll: pr } : suggestRoll(it.id, W.branch, p.qty, u); W.lines.push({ itemId: it.id, qty: p.qty, price: it.price, disc: 0, rollId: s ? s.roll.id : '' }); return draw(); }
     if (p.kind === 'roll') {
       if (p.roll.branch !== W.branch) return toast('الرول في فرع آخر: ' + branchName(p.roll.branch), 'err');
-      const rem = r3(rollRemaining(p.roll.id) - (u[p.roll.id] || 0)); if (rem <= 0) return toast('الرول مستخدم بالكامل في هذه الفاتورة', 'err');
+      const rem = r3(rollRemaining(p.roll.id) - (u[p.roll.id] || 0)); if (rem <= 0) return toast('الرول مستخدم بالكامل في هذا البيان', 'err');
       const q = p.roll.piece ? rem : await meters(it, rem); if (!q) return;
       W.lines.push({ itemId: it.id, qty: q, price: it.price, disc: 0, rollId: p.roll.id }); return draw();
     }
@@ -193,11 +193,11 @@ route('pos', () => {
   const hold = () => {
     if (!W.lines.length) return toast('السلة فاضية', 'err');
     const h = posHolds(); h.push({ id: uid(), at: new Date().toISOString(), by: (me() || {}).name, P: JSON.parse(JSON.stringify(P)), total: docTotals(W).total });
-    posSaveHolds(h); POS = fresh(); toast('تم تعليق الفاتورة'); ROUTES.pos();
+    posSaveHolds(h); POS = fresh(); toast('تم تعليق بيان البيع'); ROUTES.pos();
   };
   const resume = async () => {
-    const h = posHolds(); if (!h.length) return toast('لا توجد فواتير معلّقة');
-    const id = await modal('الفواتير المعلّقة', `<div class="pos-hl">${h.map(x => `<button class="pos-hi" data-id="${x.id}"><b>${money(x.total)}</b><span>${esc((x.P.qc && (x.P.qc.name || x.P.qc.phone)) || (x.P.custId && (cust(x.P.custId) || {}).name) || 'بدون عميل')} — ${x.P.W.lines.length} صنف</span><small>${esc(String(x.at).slice(11, 16))} · ${esc(x.by || '')}</small></button>`).join('')}</div>`,
+    const h = posHolds(); if (!h.length) return toast('لا توجد بيانات بيع معلّقة');
+    const id = await modal('بيانات البيع المعلّقة', `<div class="pos-hl">${h.map(x => `<button class="pos-hi" data-id="${x.id}"><b>${money(x.total)}</b><span>${esc((x.P.qc && (x.P.qc.name || x.P.qc.phone)) || (x.P.custId && (cust(x.P.custId) || {}).name) || 'بدون عميل')} — ${x.P.W.lines.length} صنف</span><small>${esc(String(x.at).slice(11, 16))} · ${esc(x.by || '')}</small></button>`).join('')}</div>`,
       { actions: [{ label: 'إغلاق', value: null }], onOpen: (ov, close) => $$('.pos-hi', ov).forEach(b => b.onclick = () => close(b.dataset.id)) });
     const pick = id; if (!pick) return;
     const x = h.find(y => y.id === pick); if (!x) return;
@@ -205,10 +205,10 @@ route('pos', () => {
     POS = x.P; POS.W.date = today(); ROUTES.pos();
   };
   const returnFlow = async () => {
-    const no = await modal('مرتجع مبيعات', fld('رقم الفاتورة أو امسح باركودها', '<input id="rt-no" dir="ltr" placeholder="INV-00001">'), { actions: [{ label: 'متابعة', cls: 'primary', onClick: ov => { const v = enDigits($('#rt-no', ov).value).trim().toUpperCase(); if (!v) throw new Error('أدخل رقم الفاتورة'); return v; } }, { label: 'إلغاء', value: null }] });
+    const no = await modal('مرتجع مبيعات', fld('رقم بيان البيع أو امسح باركودها', '<input id="rt-no" dir="ltr" placeholder="INV-00001">'), { actions: [{ label: 'متابعة', cls: 'primary', onClick: ov => { const v = enDigits($('#rt-no', ov).value).trim().toUpperCase(); if (!v) throw new Error('أدخل رقم بيان البيع'); return v; } }, { label: 'إلغاء', value: null }] });
     if (!no) return;
     const d = S.docs.find(x => x.type === 'inv' && live(x) && (String(x.no).toUpperCase() === no || String(x.no).toUpperCase().endsWith('-' + no.replace(/^\D+/, '').padStart(5, '0'))));
-    if (!d) return toast('الفاتورة غير موجودة: ' + no, 'err');
+    if (!d) return toast('بيان البيع غير موجودة: ' + no, 'err');
     go('#/doc/sret/new?from=' + d.id);
   };
   draw();

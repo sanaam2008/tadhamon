@@ -40,7 +40,7 @@ function docImportTemplate(type) {
     ['• الأعمدة اللي عليها * إلزامية. لا تغيّر العناوين. احذف سطر المثال قبل الرفع.'],
     ['• التاريخ بصيغة 2026-01-31، والأرقام إنجليزية أو عربية (تتحول تلقائياً).'],
     ...(T.side === 'sale' ? [['• العميل: يُبحث بالجوال ثم بالاسم؛ غير موجود ← يُنشأ عميل سريع بالاسم والجوال. فاضي ← العميل النقدي.']] : []),
-    ...(type === 'inv' ? [['• الدفع المقسّم: اكتب «مقسّم» أو عبّ «مدفوع نقداً» و«مدفوع مدى» (على أول سطر من الفاتورة). نقدي/مدى بدون مبلغ = كامل الفاتورة.']] : []),
+    ...(type === 'inv' ? [['• الدفع المقسّم: اكتب «مقسّم» أو عبّ «مدفوع نقداً» و«مدفوع مدى» (على أول سطر من بيان البيع). نقدي/مدى بدون مبلغ = كامل بيان البيع.']] : []),
     ['• الرولات تُختار تلقائياً (نفس التشغيلة أولاً). المعاينة تبيّن أي خطأ قبل الترحيل، والترحيل ذرّي: خطأ واحد يلغي الدفعة كاملة.']];
   const hs = XLSX.utils.aoa_to_sheet(help); hs['!cols'] = [{ wch: 110 }]; XLSX.utils.book_append_sheet(wb, hs, 'تعليمات');
   XLSX.writeFile(wb, 'قالب-' + T.t + '.xlsx');
@@ -99,7 +99,7 @@ function docImportPlan(type, raw) {
       if (m === 'split' || (cash > 0 && mada > 0)) { W.method = 'split'; W.pays = [{ m: 'cash', a: r2(cash) }, { m: 'mada', a: r2(mada) }].filter(p => p.a > 0); W.paid = r2(cash + mada); }
       else if (m === 'credit') { W.method = 'credit'; W.paid = r2(cash + mada); }
       else { W.method = m || (mada > 0 ? 'mada' : 'cash'); W.paid = cash + mada > 0 ? r2(cash + mada) : null; }
-      if (W.method === 'credit' && !W.partner && !(W._newCust && (W._newCust.name || W._newCust.phone))) errs.push('الفاتورة الآجلة تحتاج عميل');
+      if (W.method === 'credit' && !W.partner && !(W._newCust && (W._newCust.name || W._newCust.phone))) errs.push('بيان البيع الآجل تحتاج عميل');
     }
     if (sale && typeof applyPricing === 'function') applyPricing(W);
     const t = ['trf', 'adj', 'iss'].includes(type) ? null : docTotals(W);

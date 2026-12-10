@@ -184,7 +184,7 @@ function rpLinkOf(c, v, I) {
   if (v == null || v === '' || typeof v === 'number') return '';
   const s = String(v).trim(); if (!s || s.length > 120) return '';
   const t = c.t || '';
-  if (/^(no|docNo|ref|refNo|doc|inv|bill)$/.test(c.k) || /المستند|الفاتورة|الرقم|السند|المرتجع|الأمر/.test(t)) { const d = I.docs.get(s); if (d) return '#/doc/' + d.type + '/' + d.id; }
+  if (/^(no|docNo|ref|refNo|doc|inv|bill)$/.test(c.k) || /المستند|بيان البيع|الرقم|السند|المرتجع|الأمر/.test(t)) { const d = I.docs.get(s); if (d) return '#/doc/' + d.type + '/' + d.id; }
   if (/العميل/.test(t) || /^(c|cust|customer|partner)$/.test(c.k)) { const id = cust(s) ? s : I.cn.get(s); if (id && rpAllowed({ cat: 'المحاسبة' })) return '#/reports?r=acc-cust-stmt&customer=' + id; }
   if (/المورد/.test(t) || /^(s|supp|supplier)$/.test(c.k)) { const id = supp(s) ? s : I.sn.get(s); if (id && rpAllowed({ cat: 'المحاسبة' })) return '#/reports?r=acc-supp-stmt&supplier=' + id; }
   if (/^\d{4,10}$/.test(s) && /الحساب|الرمز|رقم الحساب/.test(t) || c.k === 'acc' || c.k === 'account') { const code = s.split(/[\s-]/)[0]; if (acc(code) && rpAllowed({ cat: 'المحاسبة' })) return '#/reports?r=acc-ledger&account=' + code; }
@@ -317,8 +317,8 @@ function rpKpis(F) {
   add(fin, 'أرصدة العملاء', bal(L('ar'), F.to), bal(L('ar'), PR.to), { good: 0, href: '#/reports?r=acc-custbal', note: 'مستحق على العملاء' });
   add(fin, 'أرصدة الموردين', bal(L('ap'), F.to, -1), bal(L('ap'), PR.to, -1), { good: 0, href: '#/reports?r=p-suppbal', note: 'مستحق للموردين' });
   add(fin, 'النقدية والبنوك', cashBal(F.to), cashBal(PR.to), { href: '#/cash' });
-  add(sal, 'عدد الفواتير', A.SL.n, B.SL.n, { f: 'num' });
-  add(sal, 'متوسط الفاتورة', A.SL.avg, B.SL.avg);
+  add(sal, 'عدد بيانات البيع', A.SL.n, B.SL.n, { f: 'num' });
+  add(sal, 'متوسط بيان البيع', A.SL.avg, B.SL.avg);
   if (sal) K.push({ t: 'نمو المبيعات', raw: growth(A.SL.net, B.SL.net), ch: fcChg(A.SL.net, B.SL.net), good: 1, note: 'صافي المبيعات مقابل الفترة السابقة' });
   if (cost) K.push({ t: 'هامش مجمل الربح', raw: pct(A.P.gpm), ch: fcChg(A.P.gpm, B.P.gpm), good: 1, note: 'هامش صافي الربح ' + pct(A.P.npm || 0) + ' · السابقة ' + pct(B.P.gpm) });
   return { K, A, B, PR };

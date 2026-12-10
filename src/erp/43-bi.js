@@ -155,7 +155,7 @@ route('bi', () => {
     const segs = Object.keys(SEG).filter(k => sg[k]).map(k => ({ ...sg[k], v: r2(sg[k].v), k: k + ' (' + sg[k].n + ')' }));
     const city = {}; for (const c of cs) { const k = (cust(c.id) || {}).city || 'غير محدد'; city[k] = r2((city[k] || 0) + c.v); }
     const cities = Object.entries(city).map(([k, v]) => ({ id: k, k, v })).sort(by(r => r.v, true)).slice(0, 8);
-    html = `<div class="dgrid g21">${biCard('top', 'أعلى 10 عملاء', azBars(cs.slice(0, 10).map(c => ({ ...c, sub: c.n + ' فاتورة' })), {}), { tbl: biTbl(cs, 'العميل', 'المشتريات', [{ k: 'n', t: 'الفواتير', f: 'num' }]) })}
+    html = `<div class="dgrid g21">${biCard('top', 'أعلى 10 عملاء', azBars(cs.slice(0, 10).map(c => ({ ...c, sub: c.n + ' بيان بيع' })), {}), { tbl: biTbl(cs, 'العميل', 'المشتريات', [{ k: 'n', t: 'بيانات البيع', f: 'num' }]) })}
       ${biCard('rfm', 'شرائح العملاء RFM <small class="muted">12 شهر</small>', azDonut(segs, { center: 'قيمة الشرائح' }), { tbl: table([{ k: 'k', t: 'الشريحة' }, { k: 'v', t: 'المشتريات', f: 'money' }], segs), hint: 'الحداثة × التكرار × القيمة' })}</div>
       <div class="dgrid g21">${biCard('city', 'المبيعات حسب المدينة', azBars(cities, {}), { tbl: biTbl(cities, 'المدينة') })}
       ${biCard('pay', 'طرق الدفع', azDonut(pays, { center: 'المبيعات' }), { tbl: biTbl(pays, 'الطريقة') })}</div>`;
@@ -176,7 +176,7 @@ route('bi', () => {
     const rows = Object.values(bp).sort((a, b) => b.v - a.v), types = Object.entries(typ).map(([k, v], i) => ({ id: k, k, v, c: AZ_PAL[i % AZ_PAL.length] }));
     const act = (S.promos || []).filter(p => promoState(p) === 'on').length, cps = (S.promos || []).filter(p => p.type === 'coupon'), L0 = loyaltyCfg();
     const pts = L0.on ? sum(S.customers.filter(c => !c.cash), c => custPoints(c.id)) : 0;
-    kp = [dkpi('توفير العملاء من العروض', money(promoT), { cls: 'hero' }), dkpi('فواتير فيها عرض', invs.length ? pct(withP / invs.length * 100) : '0%', { s: withP + ' من ' + invs.length }), dkpi('خصومات يدوية', money(manual)), dkpi('عروض فعّالة الآن', act, { href: '#/pricing?t=promos' }), dkpi('كوبونات', cps.length, { s: cps.filter(p => promoUsage(p).uses > 0).length + ' مستخدم' }), ...(L0.on ? [dkpi('نقاط ولاء قائمة', fmtQ(pts), { s: 'تعادل ' + money(pts * num(L0.pointValue)) })] : [])];
+    kp = [dkpi('توفير العملاء من العروض', money(promoT), { cls: 'hero' }), dkpi('بيانات بيع فيها عرض', invs.length ? pct(withP / invs.length * 100) : '0%', { s: withP + ' من ' + invs.length }), dkpi('خصومات يدوية', money(manual)), dkpi('عروض فعّالة الآن', act, { href: '#/pricing?t=promos' }), dkpi('كوبونات', cps.length, { s: cps.filter(p => promoUsage(p).uses > 0).length + ' مستخدم' }), ...(L0.on ? [dkpi('نقاط ولاء قائمة', fmtQ(pts), { s: 'تعادل ' + money(pts * num(L0.pointValue)) })] : [])];
     html = `<div class="dgrid g21">${biCard('by', 'التوفير حسب العرض', azBars(rows.slice(0, 12), {}), { tbl: biTbl(rows, 'العرض', 'التوفير') })}
       ${biCard('typ', 'حسب نوع العرض', azDonut(types, { center: 'التوفير' }), { tbl: biTbl(types, 'النوع', 'التوفير') })}</div>
       <div class="dgrid g21">${biCard('mx', 'العروض مقابل الخصم اليدوي', azDonut([{ id: 'p', k: 'خصم العروض', v: promoT, c: '#00b894' }, { id: 'm', k: 'خصم يدوي', v: manual, c: '#f47230' }], { center: 'إجمالي الخصم' }))}

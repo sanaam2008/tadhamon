@@ -1,7 +1,7 @@
 /* =====================================================================
    التقارير والتحليلات المالية — المقارنات الدورية (Financial Comparative Analysis)
    مصادر الأرقام (فعلية فقط، بدون جداول جديدة):
-   • المبيعات والأرباح: نفس محرك تقرير الربح الفعلي (pfRun) ← دفتر الأستاذ + الفواتير والمرتجعات المرحّلة
+   • المبيعات والأرباح: نفس محرك تقرير الربح الفعلي (pfRun) ← دفتر الأستاذ + بيانات البيع والمرتجعات المرحّلة
    • المشتريات: فواتير الموردين bill ومرتجعات المشتريات pret المرحّلة (بدون ضريبة، الملغاة مستبعدة)
    • المصروفات: أرصدة حسابات 5/6/7 من دفتر الأستاذ لكل حساب على حدة + الموازنات S.budgets
    • حركة المخزون: S.moves (رصيد أول المدة + الداخل − الخارج = آخر المدة)
@@ -213,7 +213,7 @@ function fcRun(F) {
   if (FC_CACHE.has(key)) return FC_CACHE.get(key);
   const PFF = { from: F.from, to: F.to, b: F.b }; FC_SF.forEach(k => { if (F[k]) PFF[k] = F[k]; });
   const R = pfRun(PFF), P = R.P;
-  // المبيعات من السطور: عدد الفواتير والعملاء والنقدي/الآجل
+  // المبيعات من السطور: عدد بيانات البيع والعملاء والنقدي/الآجل
   const invs = new Map(), custs = new Set(); let invNet = 0, cash = 0;
   for (const l of R.lines) {
     const t = docTotals(l.inv).total, paid = l.inv.type === 'inv' ? sum(invPays(l.inv), 'a') : 0, cr = t ? Math.min(1, paid / t) : 0;
@@ -261,8 +261,8 @@ const FC_METRICS = {
     { k: 'disc', t: 'الخصومات', v: r => r.SL.disc, good: 'down', dr: 'disc' },
     { k: 'ret', t: 'مردودات المبيعات', v: r => r.SL.ret, good: 'down', dr: 'ret' },
     { k: 'net', t: 'صافي المبيعات', v: r => r.SL.net, good: 'up', dr: 'sales', b: 1 },
-    { k: 'n', t: 'عدد فواتير البيع', v: r => r.SL.n, good: 'up', f: 'num', dr: 'sales' },
-    { k: 'avg', t: 'متوسط قيمة الفاتورة', v: r => r.SL.avg, good: 'up' },
+    { k: 'n', t: 'عدد بيانات بيع البيع', v: r => r.SL.n, good: 'up', f: 'num', dr: 'sales' },
+    { k: 'avg', t: 'متوسط قيمة بيان البيع', v: r => r.SL.avg, good: 'up' },
     { k: 'custs', t: 'عدد العملاء', v: r => r.SL.custs, good: 'up', f: 'num', dr: 'cust' },
     { k: 'cash', t: 'المبيعات النقدية', v: r => r.SL.cash, good: 'up', dr: 'sales' },
     { k: 'credit', t: 'المبيعات الآجلة', v: r => r.SL.credit, good: 'n', dr: 'sales' }
@@ -359,9 +359,9 @@ function fcInsights(A, B, PR, lnk) {
   const sn = fcChg(A.SL.net, B.SL.net), cn = fcChg(A.SL.n, B.SL.n), ca = fcChg(A.SL.avg, B.SL.avg);
   if (canX('fc_sales') && (A.SL.net || B.SL.net)) {
     if (sn.p != null && Math.abs(sn.p) >= 1) add(sn.d < 0 ? 'bad' : 'good', 'صافي المبيعات', `صافي المبيعات ${sn.d < 0 ? 'انخفض' : 'ارتفع'} بمقدار ${money(Math.abs(sn.d))} (${pctS(sn)}) مقارنة بـ${per}`, sn.d,
-      cn.p != null || ca.p != null ? `عدد الفواتير ${A.SL.n} مقابل ${B.SL.n} (${pctS(cn)}) ومتوسط الفاتورة ${money(A.SL.avg)} مقابل ${money(B.SL.avg)} (${pctS(ca)})` : '', lnk({ tab: 'sales' }));
+      cn.p != null || ca.p != null ? `عدد بيانات البيع ${A.SL.n} مقابل ${B.SL.n} (${pctS(cn)}) ومتوسط بيان البيع ${money(A.SL.avg)} مقابل ${money(B.SL.avg)} (${pctS(ca)})` : '', lnk({ tab: 'sales' }));
     else if (sn.tag === 'جديد') add('info', 'صافي المبيعات', `مبيعات بقيمة ${money(A.SL.net)} ولا توجد مبيعات في ${per}`, sn.d, '', lnk({ tab: 'sales' }));
-    if (ca.p != null && ca.p <= -5) add('warn', 'متوسط قيمة الفاتورة', `متوسط قيمة الفاتورة انخفض من ${money(B.SL.avg)} إلى ${money(A.SL.avg)} (${pctS(ca)})`, ca.d, '', lnk({ tab: 'sales', dim: 'cust' }));
+    if (ca.p != null && ca.p <= -5) add('warn', 'متوسط قيمة بيان البيع', `متوسط قيمة بيان البيع انخفض من ${money(B.SL.avg)} إلى ${money(A.SL.avg)} (${pctS(ca)})`, ca.d, '', lnk({ tab: 'sales', dim: 'cust' }));
     const rr = A.SL.gross ? A.SL.ret / A.SL.gross * 100 : 0, prr = B.SL.gross ? B.SL.ret / B.SL.gross * 100 : 0, rc = fcChg(A.SL.ret, B.SL.ret);
     if (A.SL.ret > 0.004 && rc.d > 0.004 && rr > prr) {
       const top = fcDimSales(A, B, l => l.k === 'ret' ? l.itemId : null, k => ((item(k) || {}).name || k)).sort(by(r => r.net)).slice(0, 3).filter(r => r.net < 0);

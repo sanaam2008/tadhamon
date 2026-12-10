@@ -139,7 +139,7 @@ const perm = await p.evaluate(async () => {
   const out = {};
   SESSION.userId = sel.id; out.selCats = [...new Set(visibleReports().map(r => r.cat))]; out.selDaily = (await as(sel, '#/reports?r=s-daily')).includes('لا تملك صلاحية');
   const ms = REPORTS.find(r => r.id === 'my-sales'); SESSION.userId = sel.id; const F = { from: '2000-01-01', to: today(), seller: sel.id };
-  out.selOwn = saleLines(F).every(l => l.seller === sel.id || l.doc.coSeller === sel.id) && (await as(sel, '#/reports?r=my-sales&from=2000-01-01')).includes('فواتيري');
+  out.selOwn = saleLines(F).every(l => l.seller === sel.id || l.doc.coSeller === sel.id) && (await as(sel, '#/reports?r=my-sales&from=2000-01-01')).includes('بيانات بيعي');
   out.selSeesOther = (await as(sel, '#/reports?r=my-sales&from=2000-01-01&seller=' + u0)).includes(S.docs.find(d => d.type === 'inv' && d.seller === u0 && live(d))?.no || '@@');
   SESSION.userId = bm.id; out.bmFin = visibleReports().some(r => r.cat === 'المحاسبة'); out.bmSales = visibleReports().some(r => r.cat === 'المبيعات'); out.bmCost = visibleReports().some(r => r.cost);
   out.bmTb = (await as(bm, '#/reports?r=acc-tb')).includes('لا تملك صلاحية');
@@ -154,7 +154,7 @@ const perm = await p.evaluate(async () => {
   return out;
 });
 ok('البائع: يرى «تقاريري» فقط ولا يفتح تقارير المبيعات العامة', JSON.stringify(perm.selCats) === JSON.stringify(['تقاريري']) && perm.selDaily, JSON.stringify(perm.selCats));
-ok('البائع: «فواتيري» بياناته فقط، وتجاهل محاولة تمرير بائع آخر في الرابط', perm.selOwn && !perm.selSeesOther);
+ok('البائع: «بيانات بيعي» بياناته فقط، وتجاهل محاولة تمرير بائع آخر في الرابط', perm.selOwn && !perm.selSeesOther);
 ok('مدير الفرع: مبيعات نعم، محاسبة وتكلفة لا (ميزان المراجعة ممنوع)', perm.bmSales && !perm.bmFin && !perm.bmCost && perm.bmTb);
 ok('مدير المبيعات: لا مشتريات ولا موارد بشرية', !perm.smPur && !perm.smHr);
 ok('الموارد البشرية: الموارد البشرية والنماذج والعمولات فقط', perm.hrCats.every(c => ['الموارد البشرية', 'النماذج', 'العمولات والحوافز', 'الذكاء المالي والإداري'].includes(c)), perm.hrCats.join('،'));

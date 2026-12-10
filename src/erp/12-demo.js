@@ -93,7 +93,7 @@ async function loadDemo() {
   const pj1 = { id: uid(), no: nextNo('PJ', 3), name: 'فرش فندق النخبة — 40 غرفة', customerId: cus[0].id, kind: 'فندق', contractValue: 98000, start: D(45), end: addDays(today(), 10), status: 'جاري', branch: TF, tasks: [{ title: 'قياس الغرف', owner: bm.id, due: D(40), status: 'منجزة' }, { title: 'توريد الموكيت', owner: sk.id, due: D(20), status: 'منجزة' }, { title: 'تركيب الدور الأول', owner: bm.id, due: D(5), status: 'جارية' }, { title: 'تركيب الدور الثاني', owner: bm.id, due: addDays(today(), 7), status: 'جديدة' }] };
   const pj2 = { id: uid(), no: nextNo('PJ', 3), name: 'فرش جامع الحي', customerId: cus[1].id, kind: 'مسجد', contractValue: 24000, start: D(30), end: D(3), status: 'جاري', branch: TF, tasks: [{ title: 'رفع مقاسات المصلى', owner: seller.id, due: D(28), status: 'منجزة' }, { title: 'تركيب السجاد', owner: bm.id, due: D(4), status: 'جارية' }] };
   S.projects.push(pj1, pj2);
-  // دورة بيع كاملة: عرض ← أمر ← تسليم ← فاتورة ← سند قبض
+  // دورة بيع كاملة: عرض ← أمر ← تسليم ← بيان بيع ← سند قبض
   const q1 = P({ type: 'quote', date: D(42), branch: TF, partner: cus[0].id, seller: seller.id, projectId: pj1.id, lines: [{ itemId: I.plainBeige.id, qty: 40, price: 80, disc: 0, size: 'غرف فندقية' }, { itemId: I.felt.id, qty: 160, price: 9 }, { itemId: I.install.id, qty: 160, price: 10 }] });
   const so1 = P({ type: 'so', date: D(40), branch: TF, partner: cus[0].id, seller: seller.id, projectId: pj1.id, lines: remainingLines(q1, 'so') });
   const dn1 = P({ type: 'dn', date: D(35), branch: TF, partner: cus[0].id, seller: seller.id, projectId: pj1.id, lines: autoRolls(remainingLines(so1, 'dn').map(l => ({ ...l, rollId: '' })), TF) });
@@ -104,7 +104,7 @@ async function loadDemo() {
   P({ type: 'dn', date: D(10), branch: TF, partner: cus[5].id, lines: autoRolls([{ ...remainingLines(so2, 'dn')[0], qty: 12, rollId: '' }], TF) });
   P({ type: 'quote', date: D(4), branch: TF, partner: cus[4].id, seller: seller.id, lines: [{ itemId: I.tiles.id, qty: 8, price: 410 }, { itemId: I.install.id, qty: 40, price: 10 }] });
   P({ type: 'quote', date: D(30), branch: JD, partner: cus[6].id, seller: bmJ.id, lines: [{ itemId: I.patMod.id, qty: 12, price: 125 }] });
-  // مشروع المسجد: فاتورة مباشرة
+  // مشروع المسجد: بيان بيع مباشر
   P({ type: 'inv', date: D(8), branch: TF, partner: cus[1].id, seller: bm.id, projectId: pj2.id, method: 'transfer', paid: 10000, lines: autoRolls([{ itemId: I.mosque.id, qty: 24, price: 160 }, { itemId: I.install.id, qty: 96, price: 10 }], TF) });
   // ورديات الكاشير ونقطة البيع
   const sh1 = { id: uid(), no: nextNo('SH', 5), branch: TF, cashierId: cashier.id, openAt: D(1) + 'T09:00:00.000Z', float: 500, status: 'open' }; S.shifts.push(sh1);

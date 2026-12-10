@@ -68,7 +68,7 @@ function viewDoc(d) {
   const rem = t => L && remainingLines(d, t).length;
   if (d.type === 'quote' && L) acts.push(['so', 'تحويل لأمر بيع', 'primary']);
   if (d.type === 'so' && rem('dn')) acts.push(['dn', 'تسليم البضاعة', 'primary']);
-  if (d.type === 'dn' && rem('inv')) acts.push(['inv', 'إصدار الفاتورة', 'primary']);
+  if (d.type === 'dn' && rem('inv')) acts.push(['inv', 'إصدار بيان البيع', 'primary']);
   if (d.type === 'inv' && L) { if (invDue(d) > 0.004) acts.push(['rv', 'سند قبض']); if (rem('sret')) acts.push(['sret', 'مرتجع']); }
   if (d.type === 'so' && L && rem('dn') && d.lines.some(l => isRollItem(item(l.itemId)))) acts.push(['reserve', '🔒 حجز الرولات']);
   if (['so', 'inv'].includes(d.type) && L) acts.push(['install', 'جدولة تركيب']);

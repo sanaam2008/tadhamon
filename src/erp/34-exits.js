@@ -2,7 +2,7 @@
    سجل خروج البضاعة
    - السجل نفسه = حركات المخزون الخارجة (moves) — بدون جدول مكرر ولا قيود إضافية
    - إذن الخروج (GP) سجل رقابي على الباب: طلب ← تجهيز ومطابقة بالمسح ← اعتماد الخروج ← وصل
-     لا يحرّك المخزون ولا ينشئ قيداً (المخزون تحرّك بالفاتورة/التسليم/التحويل/الصرف)
+     لا يحرّك المخزون ولا ينشئ قيداً (المخزون تحرّك ببيان البيع/التسليم/التحويل/الصرف)
    - إذن الصرف (IS) في 03-ops: مشروع / عينات / استخدام داخلي، بقيد تكلفة حسب السبب
    ===================================================================== */
 const GP_SRC = ['inv', 'dn', 'trf', 'pret', 'iss'];
@@ -18,7 +18,7 @@ const gpStart = () => (S.settings || {}).gpStart || GP_START0;
 const gpLate = () => num((S.settings || {}).gpLateDays) || 3;
 const canExits = () => canX('exit_view') || canX('gp_req') || canX('gp_prep') || canX('gp_out');
 
-/** أسطر المستند اللي تحتاج خروج من الباب (الأصناف المخزنية فقط؛ الفاتورة من سند تسليم تُتابع على السند) */
+/** أسطر المستند اللي تحتاج خروج من الباب (الأصناف المخزنية فقط؛ بيان البيع من سند تسليم تُتابع على السند) */
 function gpSrcLines(d) {
   if (!d || !GP_SRC.includes(d.type)) return [];
   return (d.lines || []).map((l, i) => ({ i, itemId: l.itemId, rollId: l.rollId || '', qty: num(l.qty), src: l.src }))
@@ -243,6 +243,10 @@ function exitKind(m, d) {
 }
 let _exitCache = null;
 /** كل حركات الخروج (الأصلية، بدون حركات الإلغاء العكسية) مع حالتها */
+/** طريقة السداد واللون والمقاس لعرض سجل الخروج */
+const xPayOf = d => !d ? '' : d.type === 'inv' ? (PAY[d.method] || d.method || '') : d.type === 'dn' ? 'يُحدد ببيان البيع' : '—';
+const xColorOf = it => { if (!it) return ''; if (it.color) return it.color; const p = parseItemCode(it.code) || {}; return p.colorName || p.color || ''; };
+const xSizeOf = it => it && it.unit !== 'م طولي' && typeof pieceSizeT === 'function' ? pieceSizeT(it) : '';
 function exitRows() {
   const key = S.moves.length + ':' + S.docs.length + ':' + (S.gatePasses || []).length;
   if (_exitCache && _exitCache.key === key) return _exitCache.rows;
@@ -253,12 +257,12 @@ function exitRows() {
     const d = dm.get(m.refId), it = item(m.itemId) || {};
     if (m.refType === 'trf' && d && m.branch !== d.branch) continue;
     const kind = exitKind(m, d), r = m.rollId ? roll(m.rollId) : null;
-    let price = '';
-    if (d && (d.type === 'inv' || d.type === 'dn')) { const ln = (d.lines || []).find(l => l.itemId === m.itemId && (l.rollId || '') === (m.rollId || '')) || (d.lines || []).find(l => l.itemId === m.itemId); if (ln && d.type === 'inv') price = num(ln.price); }
+    let price = '', unitNet = '';
+    if (d && (d.type === 'inv' || d.type === 'dn')) { const ln = (d.lines || []).find(l => l.itemId === m.itemId && (l.rollId || '') === (m.rollId || '')) || (d.lines || []).find(l => l.itemId === m.itemId); if (ln && d.type === 'inv') { price = num(ln.price); unitNet = num(ln.qty) ? lineTotal(ln) / num(ln.qty) : price; } }
     const before = r ? r3(rb0) : '';
     rows.push({ m, d, it, kind, date: m.date, time: gpT(m.at).slice(-8), at: m.at, docNo: m.refNo || '', docType: m.refType, docId: m.refId, t: (DOC_TYPES[m.refType] || {}).t || m.refType,
       code: it.code || '', name: it.name || '', prod: typeof prodOf === 'function' ? prodOf(it) : '', dept: it.dept || '', unit: it.unit || '', bc: it.barcode || '',
-      roll: r ? r.no : '', before, after: r ? r3(num(before) + m.qty) : '', qty: r3(-m.qty), cost: num(m.cost), val: r2(-mval(m)), price, sales: price !== '' ? r2(price * -m.qty) : '',
+      roll: r ? r.no : '', before, after: r ? r3(num(before) + m.qty) : '', qty: r3(-m.qty), cost: num(m.cost), val: r2(-mval(m)), price, sales: price !== '' ? r2(unitNet * -m.qty) : '', pay: xPayOf(d), color: xColorOf(it), size: xSizeOf(it),
       b: m.branch, party: gpParty(d), seller: d && d.seller ? userName(d.seller) : '', by: (d && d.by) || '', ap: (d && d.approvedBy) || '',
       st: d && d.status === 'cancelled' ? 'ملغي' : 'مرحّل', door: d ? gpDoor(d) : null, project: (d && d.projectId) || m.projectId || '' });
   }
@@ -291,13 +295,15 @@ route('exits', () => {
         <select name="d">${opt('', 'كل المجموعات', F.dept)}${DEPTS.map(x => opt(x, x, F.dept)).join('')}</select>
         <input type="search" name="s" placeholder="🔍 باركود / رول / مستند / صنف / عميل" value="${esc(F.text)}" style="max-width:260px">
         <button class="btn" id="ex-cam">📷</button>${canCost() ? `<label class="chk"><input type="checkbox" name="xc" value="1" ${cost ? 'checked' : ''}> إظهار التكلفة</label>` : ''}<a class="btn" href="#/reports?r=x-reg&from=${F.from}&to=${F.to}&b=${F.b}&opt=${F.opt}&dept=${encodeURIComponent(F.dept)}&text=${encodeURIComponent(F.text)}${cost ? '&xc=1' : ''}">🖨 طباعة / Excel</a></div>
-      ${kpis([{ t: 'حركات الخروج', v: fmtQ(rows.length) }, { t: 'الكمية (م)', v: fmtQ(qm) }, { t: 'الكمية (قطعة)', v: fmtQ(qp) }, ...(cost ? [{ t: 'تكلفة الخروج', v: money(totV) }] : []), { t: 'مستندات بانتظار الخروج', v: pend, cls: pend ? 'warn' : 'ok' }, { t: 'خروج بدون فاتورة', v: noInv, cls: noInv ? 'warn' : '' }])}
+      ${kpis([{ t: 'حركات الخروج', v: fmtQ(rows.length) }, { t: 'الكمية (م)', v: fmtQ(qm) }, { t: 'الكمية (قطعة)', v: fmtQ(qp) }, ...(cost ? [{ t: 'تكلفة الخروج', v: money(totV) }] : []), { t: 'مستندات بانتظار الخروج', v: pend, cls: pend ? 'warn' : 'ok' }, { t: 'خروج بدون بيان بيع', v: noInv, cls: noInv ? 'warn' : '' }])}
       ${cost && totV ? `<div class="ex-bar">${Object.entries(byK).sort((a, b) => b[1] - a[1]).map(([k, v]) => `<span style="flex:${Math.max(v, totV * .03)}" title="${esc(EXIT_KINDS[k])}: ${esc(money(v))}">${esc(EXIT_KINDS[k])} ${Math.round(v / totV * 100)}%</span>`).join('')}</div>` : ''}
-      ${table([{ k: 'dt', t: 'الوقت', v: r => r.date + ' ' + r.time }, { k: 'docNo', t: 'المستند' }, { k: 'kind', t: 'النوع', v: r => EXIT_KINDS[r.kind] }, { k: 'code', t: 'الرقم' }, { k: 'name', t: 'الصنف' },
+      ${table([{ k: 'docNo', t: 'رقم المستند', v: r => r.docNo + (r.kind !== 'sale' ? ' · ' + EXIT_KINDS[r.kind] : '') }, { k: 'pay', t: 'طريقة السداد' }, { k: 'name', t: 'الصنف', v: r => r.code + ' ' + r.name },
+        { k: 'color', t: 'اللون' }, ...(shown.some(r => r.size) ? [{ k: 'size', t: 'المقاس', cls: 'nw' }] : []),
+        { k: 'qty', t: 'الكمية', f: 'html', v: r => fmtQ(r.qty) + ' <small class="muted">' + esc(r.unit) + '</small>' }, { k: 'price', t: 'السعر', f: 'money' }, { k: 'sales', t: 'الإجمالي', f: 'money' },
+        ...(cost ? [{ k: 'val', t: 'التكلفة', f: 'money' }] : []), { k: 'party', t: 'العميل / الجهة' },
         { k: 'roll', t: 'الرول', v: r => r.roll ? r.roll + ' (' + fmtQ(r.before) + ' ← ' + fmtQ(r.after) + ')' + (r.after > 0 && r.after < num(S.settings.minCut) ? ' · بواقي' : r.after <= 0.0001 ? ' · انتهى' : '') : '' },
-        { k: 'qty', t: 'الكمية', f: 'num' }, { k: 'unit', t: 'الوحدة' }, ...(cost ? [{ k: 'val', t: 'التكلفة', f: 'money' }] : []), { k: 'sales', t: 'المبيعات', f: 'money' },
-        { k: 'party', t: 'الجهة' }, { k: 'b', t: 'الفرع', v: r => branchName(r.b) }, { k: 'seller', t: 'البائع' },
-        { k: 'door', t: 'الباب', v: r => r.door ? GP_DOOR[r.door] : '—' }], shown, { onRow: true, total: { qty: r3(sum(rows, 'qty')), val: r2(totV), sales: r2(sum(rows, r => num(r.sales))) }, empty: 'لا توجد حركات خروج في الفترة' })}
+        { k: 'dt', t: 'الوقت', v: r => r.date + ' ' + r.time }, { k: 'seller', t: 'البائع' }, ...(oneBranch() ? [] : [{ k: 'b', t: 'الفرع', v: r => branchName(r.b) }]),
+        { k: 'door', t: 'الباب', v: r => r.door ? GP_DOOR[r.door] : '—' }], shown, { onRow: true, total: { val: r2(totV), sales: r2(sum(rows, r => num(r.sales))) }, empty: 'لا توجد حركات خروج في الفترة' })}
       ${rows.length > shown.length ? `<p class="muted small">يعرض أحدث ${shown.length} من ${rows.length} — للكل استخدم «طباعة / Excel».</p>` : ''}</div>`;
     const apply = () => { const f = readForm($('#ex-f')); go('#/exits?t=reg&' + new URLSearchParams(Object.entries(f).filter(([, v]) => v).map(([k, v]) => [k, v === true ? '1' : v])).toString()); };
     $$('#ex-f select, #ex-f input[type=date], #ex-f input[type=checkbox]').forEach(el => el.onchange = apply);
@@ -368,20 +374,20 @@ R('x-reg', 'خروج البضاعة', 'سجل خروج البضاعة (تفصي�
   const order = new Map(); base.forEach(r => { if (!order.has(r.docId)) order.set(r.docId, order.size); });
   const det = base.map(r => {
     const d = r.d || {}, inv = d.type === 'dn' ? invOf.get(d.id) : null;
-    let price = r.price, sales = r.sales;
-    if (inv) { const ln = (inv.lines || []).find(l => l.src && l.src.id === d.id && l.itemId === r.m.itemId); if (ln) { price = num(ln.price); sales = r2(price * r.qty); } }
-    return { date: r.date, time: r.time, docId: r.docId, docNo: r.docNo + (inv ? ' ← ' + inv.no : ''), k: EXIT_KINDS[r.kind], code: r.code, name: r.name, roll: r.roll, qty: r.qty, unit: r.unit, cost: r.cost, val: r.val, price, sales: sales === '' ? '' : sales, party: r.party, seller: r.seller };
+    let price = r.price, sales = r.sales, pay = r.pay;
+    if (inv) { pay = PAY[inv.method] || inv.method || ''; const ln = (inv.lines || []).find(l => l.src && l.src.id === d.id && l.itemId === r.m.itemId); if (ln) { price = num(ln.price); sales = r2((num(ln.qty) ? lineTotal(ln) / num(ln.qty) : price) * r.qty); } }
+    return { date: r.date, time: r.time, docId: r.docId, docNo: r.docNo + (inv ? ' ← ' + inv.no : ''), k: EXIT_KINDS[r.kind], pay, code: r.code, name: r.name, color: r.color, size: r.size, roll: r.roll, qty: r.qty, unit: r.unit, cost: r.cost, val: r.val, price, sales: sales === '' ? '' : sales, party: r.party, seller: r.seller };
   }).sort((a, b) => order.get(a.docId) - order.get(b.docId));
   const rows = []; let cur = null, buf = [];
   const flush = () => {
     if (!buf.length) return; rows.push(...buf);
-    if (buf.length > 1) rows.push({ date: '', time: '', docNo: 'إجمالي ' + buf[0].docNo.split(' ← ')[0], k: '', code: '', name: buf.length + ' صنف', roll: '', qty: '', unit: '', cost: '', val: r2(sum(buf, 'val')), price: '', sales: buf.some(x => x.sales !== '') ? r2(sum(buf, x => num(x.sales))) : '', party: '', seller: '' });
+    if (buf.length > 1) rows.push({ date: '', time: '', docNo: 'إجمالي ' + buf[0].docNo.split(' ← ')[0], k: '', pay: '', color: '', size: '', code: '', name: buf.length + ' صنف', roll: '', qty: '', unit: '', cost: '', val: r2(sum(buf, 'val')), price: '', sales: buf.some(x => x.sales !== '') ? r2(sum(buf, x => num(x.sales))) : '', party: '', seller: '' });
   };
   for (const r of det) { if (r.docId !== cur) { flush(); cur = r.docId; buf = []; } buf.push(r); }
   flush();
   const tSales = r2(sum(det, x => num(x.sales)));
   return { kpis: [{ t: 'الحركات', v: fmtQ(det.length) }, { t: 'المستندات', v: order.size }, { t: 'م', v: fmtQ(r3(sum(det.filter(r => r.unit !== 'قطعة'), 'qty'))) }, { t: 'قطعة', v: fmtQ(r3(sum(det.filter(r => r.unit === 'قطعة'), 'qty'))) }, { t: 'إجمالي البيع', v: money(tSales) }, ...(cost ? [{ t: 'التكلفة', v: money(r2(sum(det, 'val'))) }] : [])],
-    cols: xcols(C('date', 'التاريخ'), C('time', 'الوقت'), C('docNo', 'المستند'), C('k', 'النوع'), C('code', 'الرقم'), C('name', 'الصنف'), C('roll', 'الرول'), C('qty', 'الكمية', 'num'), C('unit', 'الوحدة'), cost && C('cost', 'تكلفة الوحدة', 'money'), cost && C('val', 'إجمالي التكلفة', 'money'), C('price', 'سعر البيع', 'money'), C('sales', 'إجمالي البيع', 'money'), C('party', 'الجهة / المحوَّل إليه'), C('seller', 'البائع')),
+    cols: xcols(C('docNo', 'رقم المستند'), C('pay', 'طريقة السداد'), C('code', 'الرقم'), C('name', 'الصنف'), C('color', 'اللون'), det.some(r => r.size) && C('size', 'المقاس'), C('qty', 'الكمية', 'num'), C('unit', 'الوحدة'), C('price', 'السعر', 'money'), C('sales', 'الإجمالي', 'money'), cost && C('cost', 'تكلفة الوحدة', 'money'), cost && C('val', 'إجمالي التكلفة', 'money'), C('k', 'النوع'), C('party', 'العميل / الجهة'), C('roll', 'الرول'), C('date', 'التاريخ'), C('time', 'الوقت'), C('seller', 'البائع')),
     rows, total: { qty: r3(sum(det, 'qty')), val: r2(sum(det, 'val')), sales: tSales } };
 }, { f: ['opt', 'dept', 'prod', 'text'], opts: XKOPT, ft: 'بحث (باركود/رول/مستند/صنف)' });
 
@@ -392,7 +398,7 @@ R('x-pending', 'خروج البضاعة', 'مفوتر وما طلع (بانتظ�
   return { kpis: [{ t: 'المستندات', v: ds.length }, { t: 'متأخرة', v: ds.filter(d => gpAge(d) >= gpLate()).length, cls: 'warn' }], cols: xcols(C('no', 'المستند'), C('t', 'النوع'), C('date', 'التاريخ'), C('age', 'الأيام', 'num'), C('p', 'الجهة'), C('code', 'الرقم'), C('name', 'الصنف'), C('q', 'بالمستند', 'num'), C('out', 'خرج', 'num'), C('rem', 'المتبقي', 'num'), C('unit', 'الوحدة'), xCost() && C('val', 'تكلفة المتبقي', 'money'), C('seller', 'البائع'), C('late', '')), rows, total: totals(rows, ['rem', 'val']), note: 'المتبقي = كمية المستند − المغطى بأذونات خروج (غير الملغاة). التأخير بعد ' + gpLate() + ' أيام.' };
 }, { asOf: true });
 
-R('x-noinv', 'خروج البضاعة', 'خروج بدون فاتورة بيع', F => {
+R('x-noinv', 'خروج البضاعة', 'خروج بدون بيان بيع', F => {
   const rows = exitFilter(F).filter(r => !['sale', 'trf'].includes(r.kind)).map(r => ({ ...r, k: EXIT_KINDS[r.kind], br: branchName(r.b) }));
   const forced = (S.gatePasses || []).filter(g => g.force && inP(g.date, F) && inB(g.branch, F));
   return { kpis: [{ t: 'حركات', v: rows.length }, { t: 'أذونات بتجاوز المطابقة', v: forced.length, cls: forced.length ? 'warn' : '' }], cols: xcols(C('date', 'التاريخ'), C('docNo', 'المستند'), C('k', 'السبب'), C('code', 'الرقم'), C('name', 'الصنف'), C('qty', 'الكمية', 'num'), C('unit', 'الوحدة'), xCost() && C('val', 'التكلفة', 'money'), C('party', 'الجهة'), C('br', 'الفرع'), C('by', 'المنفّذ'), C('ap', 'المعتمد')), rows, total: totals(rows, ['qty', 'val']), note: 'كل خروج مو بيع ولا تحويل: صرف مشاريع، عينات، استخدام داخلي، تالف، مفقود، فروقات جرد، مرتجع مورد.' };
@@ -407,14 +413,14 @@ xGroupRep('x-by', 'الخروج حسب الموظف المنفّذ', r => r.by |
 xGroupRep('x-cust', 'الخروج حسب العميل / الجهة', r => r.party || '—', null, 'الجهة');
 xGroupRep('x-project', 'الخروج حسب المشروع', r => r.project || '—', k => (S.projects.find(p => p.id === k) || {}).name || 'بدون مشروع', 'المشروع', ['project']);
 xGroupRep('x-daily', 'الخروج اليومي', r => r.date, null, 'اليوم', [], true);
-/** الفاتورة المرتبطة بسند التسليم (لطريقة الدفع والسعر) */
+/** بيان البيع المرتبط بسند التسليم (لطريقة الدفع والسعر) */
 function xInvOf() {
   const m = new Map();
   for (const d of S.docs) if (d.type === 'inv' && live(d)) for (const l of d.lines || []) if (l.src && l.src.id && !m.has(l.src.id)) m.set(l.src.id, d);
   return m;
 }
 const xPayLabel = inv => !inv ? '' : payLabel(inv) + (inv.method === 'credit' && num(inv.paid) > 0 ? ' (دفعة ' + fmt(num(inv.paid)) + ')' : '');
-const XPOPT = ['طريقة الدفع', [['', 'كل طرق الدفع'], ...Object.entries(PAY), ['none', 'بدون فاتورة (تحويل/صرف/تالف)']]];
+const XPOPT = ['طريقة الدفع', [['', 'كل طرق الدفع'], ...Object.entries(PAY), ['none', 'بدون بيان بيع (تحويل/صرف/تالف)']]];
 R('x-daily-d', 'خروج البضاعة', 'الخروج اليومي (تفصيلي: الأصناف والدفع والاعتمادات)', F => {
   const invOf = xInvOf(), cost = xCost(), det = [];
   for (const r of exitFilter({ ...F, opt: '' })) {
@@ -430,7 +436,7 @@ R('x-daily-d', 'خروج البضاعة', 'الخروج اليومي (تفصيل
       prep: gs.map(g => g.prepBy).filter(Boolean).join('، '), out: gs.map(g => (g.outBy || '') + ' ' + gpT(g.outAt).slice(-8, -3) + (g.force ? ' (تجاوز: ' + g.force.by + ')' : '')).join('، '), door: r.door ? GP_DOOR[r.door] : '—' });
   }
   det.sort((a, b) => b.date.localeCompare(a.date) || b.time.localeCompare(a.time));
-  // مبيعات كل طريقة دفع (من الفواتير نفسها، مرة واحدة لكل فاتورة)
+  // مبيعات كل طريقة دفع (من بيانات البيع نفسها، مرة واحدة لكل بيان بيع)
   const payDay = {}, payAll = {}, seen = new Set();
   for (const r of det) if (r.payK !== 'none' && r.sales !== '') { const k = r.date + '|' + r.payK; payDay[k] = (payDay[k] || 0) + num(r.sales); payAll[r.payK] = (payAll[r.payK] || 0) + num(r.sales); seen.add(r.date); }
   const rows = []; let cur = null, buf = [];
@@ -448,7 +454,7 @@ R('x-daily-d', 'خروج البضاعة', 'الخروج اليومي (تفصيل
       ...Object.keys(PAY).filter(k => payAll[k]).map(k => ({ t: PAY[k], v: money(r2(payAll[k])) })), ...(cost ? [{ t: 'التكلفة', v: money(r2(sum(det, 'val'))) }] : [])],
     cols: xcols(C('date', 'التاريخ'), C('time', 'الوقت'), C('docNo', 'المستند'), C('k', 'النوع'), C('code', 'الرقم'), C('name', 'الصنف'), C('roll', 'الرول'), C('qty', 'الكمية', 'num'), C('unit', 'الوحدة'), cost && C('val', 'التكلفة', 'money'), C('price', 'سعر البيع', 'money'), C('sales', 'المبيعات', 'money'), C('pay', 'طريقة الدفع'), C('party', 'الجهة'), C('seller', 'البائع'), C('ap', 'المعتمد'), C('prep', 'جهّز البضاعة'), C('out', 'اعتمد الخروج')),
     rows, total: { qty: r3(sum(det, 'qty')), val: r2(sum(det, 'val')), sales: tSales },
-    note: 'كل يوم أصنافه ثم سطر «مجموع اليوم» فيه المبيعات لكل طريقة دفع. سند التسليم يأخذ طريقة الدفع والسعر من فاتورته. «المعتمد» = اعتماد الصرف/التسوية/الخصم برقم مدير؛ «اعتمد الخروج» = من اعتمد إذن الخروج من الباب ووقته. الكمية تجمع المتر والقطعة معاً — للفصل استخدم «الخروج اليومي».'
+    note: 'كل يوم أصنافه ثم سطر «مجموع اليوم» فيه المبيعات لكل طريقة دفع. سند التسليم يأخذ طريقة الدفع والسعر من بيان بيعه. «المعتمد» = اعتماد الصرف/التسوية/الخصم برقم مدير؛ «اعتمد الخروج» = من اعتمد إذن الخروج من الباب ووقته. الكمية تجمع المتر والقطعة معاً — للفصل استخدم «الخروج اليومي».'
   };
 }, { f: ['opt', 'dept', 'prod', 'text'], opts: XPOPT, ft: 'بحث (صنف/رول/مستند/عميل)' });
 xGroupRep('x-outmonthly', 'الخروج الشهري', r => monthOf(r.date), null, 'الشهر', [], true);
@@ -476,7 +482,7 @@ R('x-vs-sales', 'خروج البضاعة', 'الخروج مقابل المبيع
   for (const r of exitFilter(F)) { const o = g[monthOf(r.date)] || (g[monthOf(r.date)] = { m: monthOf(r.date), sales: 0, cogs: 0, exitAll: 0, door: 0, gq: 0 }); o.exitAll += r.val; if (r.kind === 'sale') o.cogs += r.val; }
   for (const gp of (S.gatePasses || []).filter(x => gpDone(x) && inP(x.date, F) && inB(x.branch, F))) { const o = g[monthOf(gp.date)] || (g[monthOf(gp.date)] = { m: monthOf(gp.date), sales: 0, cogs: 0, exitAll: 0, door: 0, gq: 0 }); o.door += sum(gp.lines, l => num(l.out) * num((item(l.itemId) || {}).cost)); o.gq++; }
   const rows = Object.values(g).sort(by(o => o.m)).map(o => ({ m: o.m, sales: r2(o.sales), cogs: r2(o.cogs), mg: o.sales ? r2((o.sales - o.cogs) / o.sales * 100) : 0, exitAll: r2(o.exitAll), other: r2(o.exitAll - o.cogs), gq: o.gq, door: r2(o.door) }));
-  return { cols: [C('m', 'الشهر'), C('sales', 'صافي المبيعات', 'money'), C('cogs', 'تكلفة المبيعات الخارجة', 'money'), C('mg', 'هامش %', 'pct'), C('other', 'خروج غير البيع', 'money'), C('exitAll', 'إجمالي الخروج', 'money'), C('gq', 'أذونات خرجت', 'num'), C('door', 'قيمة الخارج من الباب', 'money')], rows, total: totals(rows, ['sales', 'cogs', 'other', 'exitAll', 'gq', 'door']), note: 'يقارن الفواتير بتكلفة الخروج الفعلي من المخزون وبما خرج من الباب بأذونات معتمدة.' };
+  return { cols: [C('m', 'الشهر'), C('sales', 'صافي المبيعات', 'money'), C('cogs', 'تكلفة المبيعات الخارجة', 'money'), C('mg', 'هامش %', 'pct'), C('other', 'خروج غير البيع', 'money'), C('exitAll', 'إجمالي الخروج', 'money'), C('gq', 'أذونات خرجت', 'num'), C('door', 'قيمة الخارج من الباب', 'money')], rows, total: totals(rows, ['sales', 'cogs', 'other', 'exitAll', 'gq', 'door']), note: 'يقارن بيانات البيع بتكلفة الخروج الفعلي من المخزون وبما خرج من الباب بأذونات معتمدة.' };
 }, { cost: true });
 R('x-gps', 'خروج البضاعة', 'سجل أذونات الخروج (الباب)', F => {
   const rows = (S.gatePasses || []).filter(g => inP(g.date, F) && inB(g.branch, F) && (!F.text || smartMatch([g.no, g.srcNo, g.party, (g.transport || {}).driver, (g.transport || {}).plate].join(' '), F.text))).sort(by(g => g.reqAt || '', true)).map(g => ({ no: g.no, src: g.srcNo, date: g.date, p: g.party, br: branchName(g.branch), q: r3(sum(g.lines, l => num(l.out))), m: g.lines.filter(l => l.ok).length + '/' + g.lines.length, f: g.force ? g.force.by + ': ' + g.force.reason : '', tr: GP_TR[(g.transport || {}).type] || '', drv: (g.transport || {}).driver || '', plate: (g.transport || {}).plate || '', req: g.reqBy, prep: g.prepBy || '', out: g.outBy || '', at: gpT(g.outAt), recv: g.recvName || '', st: GP_ST[g.status] }));

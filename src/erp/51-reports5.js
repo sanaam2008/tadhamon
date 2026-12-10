@@ -187,14 +187,14 @@ R('ar-default', FA, 'العملاء المتعثرون', F => {
   const lim = num(F.n) || 30, rows = collRows({ ...F, from: '' }).filter(r => r.over > 0.004 && r.days >= lim).map(r => ({ ...r, risk: r.days > 90 ? 'عالي' : r.days > 60 ? 'متوسط' : 'منخفض', overLimit: r.limit && r.bal > r.limit ? 'تجاوز الحد' : '' })).sort(by(r => r.over, true));
   return { kpis: [{ t: 'عدد المتعثرين', v: rows.length, cls: rows.length ? 'warn' : 'ok' }, { t: 'إجمالي المتأخر', v: money(sum(rows, 'over')) }, { t: 'أكثر من 90 يوماً', v: money(sum(rows.filter(r => r.days > 90), 'over')), cls: 'bad' }],
     cols: [C('name', 'العميل'), C('bal', 'الرصيد', 'money'), C('over', 'المتأخر عن الاستحقاق', 'money'), C('days', 'أقدم تأخير (يوم)', 'num'), C('risk', 'المخاطرة'), C('limit', 'حد الائتمان', 'money'), C('overLimit', 'الحد')], rows, total: totals(rows, ['bal', 'over']),
-    note: 'المتعثر = عليه فواتير تجاوزت تاريخ الاستحقاق (تاريخ الاستحقاق أو تاريخ الفاتورة + أيام الائتمان) بـ ' + lim + ' يوماً فأكثر حتى تاريخ التقرير.' };
+    note: 'المتعثر = عليه بيانات بيع تجاوزت تاريخ الاستحقاق (تاريخ الاستحقاق أو تاريخ بيان البيع + أيام الائتمان) بـ ' + lim + ' يوماً فأكثر حتى تاريخ التقرير.' };
 }, { asOf: 1, f: ['n'], fn: 'أيام التأخير (حد أدنى)', nd: 30 });
 R('ar-debt', FA, 'تحليل الديون حسب العمر والمخاطرة', F => {
   const rows = agingRows('c', F).map(r => ({ ...r, risk: r.b90p > 0 ? 'عالي' : r.b90 > 0 ? 'متوسط' : r.b30 + r.b60 > 0 ? 'منخفض' : 'سليم', overdue: r2(r.b30 + r.b60 + r.b90 + r.b90p) })).sort(by(r => r.overdue, true));
   const T = sum(rows, 't'), O = sum(rows, 'overdue');
   return { kpis: [{ t: 'إجمالي الديون', v: money(T) }, { t: 'المتأخر', v: money(O), s: T ? pct(O / T * 100) : '' }, { t: 'أكثر من 90 يوماً', v: money(sum(rows, 'b90p')), cls: 'bad' }, { t: 'عملاء بمخاطرة عالية', v: rows.filter(r => r.risk === 'عالي').length }],
     cols: [...agingCols.slice(0, 6), C('overdue', 'المتأخر', 'money'), agingCols[6], C('risk', 'المخاطرة')], rows, total: totals(rows, ['cur', 'b30', 'b60', 'b90', 'b90p', 'overdue', 't']),
-    note: 'المتبقي على كل فاتورة موزّع على أعمار الاستحقاق. المخاطرة: عالي = عليه ديون أكثر من 90 يوماً، متوسط = 61–90، منخفض = 1–60.' };
+    note: 'المتبقي على كل بيان بيع موزّع على أعمار الاستحقاق. المخاطرة: عالي = عليه ديون أكثر من 90 يوماً، متوسط = 61–90، منخفض = 1–60.' };
 }, { asOf: 1 });
 
 /* ---------- 7) التكلفة التقديرية والفعلية للمشاريع ---------- */
@@ -230,30 +230,30 @@ R('s-empperf', 'المبيعات', 'ترتيب أداء الموظفين (مبي
   const W = cost ? { net: 40, gp: 30, coll: 20, ret: 10 } : { net: 60, coll: 25, ret: 15 };
   for (const r of rows) r.score = r2((W.net * Math.max(0, r.net) / mx('net')) + (cost ? W.gp * Math.max(0, r.gp) / mx('gp') : 0) + W.coll * r.coll / 100 + W.ret * Math.max(0, 1 - r.retP / 20));
   rows.sort(by(r => r.score, true)); rows.forEach((r, i) => r.rank = i + 1);
-  const cols = [C('rank', 'الترتيب', 'num'), C('name', 'الموظف / البائع'), C('n', 'الفواتير', 'num'), C('net', 'صافي المبيعات', 'money'), C('ret', 'المرتجعات', 'money'), C('retP', 'نسبة المرتجع', 'pct')];
+  const cols = [C('rank', 'الترتيب', 'num'), C('name', 'الموظف / البائع'), C('n', 'بيانات البيع', 'num'), C('net', 'صافي المبيعات', 'money'), C('ret', 'المرتجعات', 'money'), C('retP', 'نسبة المرتجع', 'pct')];
   if (cost) cols.push(C('gp', 'مجمل الربح', 'money'), C('gpm', 'هامش الربح', 'pct'));
   cols.push(C('coll', 'نسبة التحصيل', 'pct'), C('score', 'الدرجة من 100', 'num'));
   return { kpis: rows.slice(0, 3).map(r => ({ t: '#' + r.rank + ' ' + r.name, v: fmt(r.score, 1) + ' درجة' })), cols, rows, total: totals(rows, cost ? ['n', 'net', 'ret', 'gp'] : ['n', 'net', 'ret']),
-    note: 'الدرجة = ' + (cost ? 'صافي المبيعات 40 + مجمل الربح 30 + التحصيل 20 + المرتجعات 10' : 'صافي المبيعات 60 + التحصيل 25 + المرتجعات 15') + '. المبيعات والربح نسبةً لأعلى موظف، والتحصيل = المدفوع من فواتيره ÷ إجماليها، والمرتجعات تنقص الدرجة حتى تبلغ 20% من مبيعاته.' };
+    note: 'الدرجة = ' + (cost ? 'صافي المبيعات 40 + مجمل الربح 30 + التحصيل 20 + المرتجعات 10' : 'صافي المبيعات 60 + التحصيل 25 + المرتجعات 15') + '. المبيعات والربح نسبةً لأعلى موظف، والتحصيل = المدفوع من بيانات بيعه ÷ إجماليها، والمرتجعات تنقص الدرجة حتى تبلغ 20% من مبيعاته.' };
 });
 
 /* ---------- 9) «تقاريري» — بيانات المستخدم نفسه فقط ---------- */
-R('my-sales', RP_OWN_CAT, 'فواتيري', F => {
+R('my-sales', RP_OWN_CAT, 'بيانات بيعي', F => {
   const m = {}; for (const l of saleLines(F)) { const o = m[l.doc.id] || (m[l.doc.id] = { no: l.no, date: l.date, c: partnerName(l.doc), total: 0, net: 0, qty: 0 }); o.total += l.total; o.net += l.net; o.qty += l.qty; }
   const rows = Object.values(m).map(o => { const d = S.docs.find(x => x.no === o.no) || {}; return { ...o, total: r2(o.total), net: r2(o.net), due: d.id ? Math.max(0, invDue(d)) : 0 }; });
-  return { kpis: [{ t: 'عدد فواتيري', v: rows.length }, { t: 'مبيعاتي شامل الضريبة', v: money(sum(rows, 'total')) }, { t: 'المتبقي على عملائي', v: money(sum(rows, 'due')) }],
-    cols: [C('no', 'الفاتورة'), C('date', 'التاريخ'), C('c', 'العميل'), C('qty', 'الكمية', 'num'), C('total', 'الإجمالي شامل الضريبة', 'money'), C('net', 'الصافي', 'money'), C('due', 'المتبقي', 'money')], rows, total: totals(rows, ['qty', 'total', 'net', 'due']), note: 'فواتيرك فقط (أنت البائع أو البائع المشارك).' };
+  return { kpis: [{ t: 'عدد بيانات بيعي', v: rows.length }, { t: 'مبيعاتي شامل الضريبة', v: money(sum(rows, 'total')) }, { t: 'المتبقي على عملائي', v: money(sum(rows, 'due')) }],
+    cols: [C('no', 'بيان البيع'), C('date', 'التاريخ'), C('c', 'العميل'), C('qty', 'الكمية', 'num'), C('total', 'الإجمالي شامل الضريبة', 'money'), C('net', 'الصافي', 'money'), C('due', 'المتبقي', 'money')], rows, total: totals(rows, ['qty', 'total', 'net', 'due']), note: 'بيانات بيعك فقط (أنت البائع أو البائع المشارك).' };
 }, { own: 1 });
 R('my-items', RP_OWN_CAT, 'مبيعاتي حسب الصنف', F => {
   const rows = agg(saleLines(F), l => l.itemId, l => l.code + ' ' + l.name, ['qty', 'total']).sort(by(r => r.total, true));
-  return { cols: [C('label', 'الصنف'), C('count', 'السطور', 'num'), C('qty', 'الكمية', 'num'), C('total', 'المبيعات شامل الضريبة', 'money')], rows, total: totals(rows, ['count', 'qty', 'total']), note: 'من فواتيرك فقط.' };
+  return { cols: [C('label', 'الصنف'), C('count', 'السطور', 'num'), C('qty', 'الكمية', 'num'), C('total', 'المبيعات شامل الضريبة', 'money')], rows, total: totals(rows, ['count', 'qty', 'total']), note: 'من بيانات بيعك فقط.' };
 }, { own: 1 });
 R('my-cust', RP_OWN_CAT, 'عملائي ومتابعة التحصيل', F => {
   const m = {}; for (const l of saleLines(F)) { const o = m[l.partner] || (m[l.partner] = { c: partnerName(l.doc), docs: new Set(), total: 0 }); o.docs.add(l.doc.id); o.total += l.total; }
   const rows = Object.values(m).map(o => ({ c: o.c, n: o.docs.size, total: r2(o.total), due: r2(sum([...o.docs], id => { const d = S.docs.find(x => x.id === id); return d ? Math.max(0, invDue(d)) : 0; })) })).sort(by(r => r.due, true));
-  return { cols: [C('c', 'العميل'), C('n', 'الفواتير', 'num'), C('total', 'المبيعات', 'money'), C('due', 'المتبقي من فواتيري', 'money')], rows, total: totals(rows, ['n', 'total', 'due']), note: 'العملاء من فواتيرك فقط، والمتبقي على فواتيرك أنت (لا يظهر رصيد العميل الكامل).' };
+  return { cols: [C('c', 'العميل'), C('n', 'بيانات البيع', 'num'), C('total', 'المبيعات', 'money'), C('due', 'المتبقي من بيانات بيعي', 'money')], rows, total: totals(rows, ['n', 'total', 'due']), note: 'العملاء من بيانات بيعك فقط، والمتبقي على بيانات بيعك أنت (لا يظهر رصيد العميل الكامل).' };
 }, { own: 1 });
-R('my-ret', RP_OWN_CAT, 'مرتجعات فواتيري', F => {
+R('my-ret', RP_OWN_CAT, 'مرتجعات بيانات بيعي', F => {
   const rows = agg(retLines(F), r => r.doc.id, r => r.doc.no, ['qty', 'total']).map(r => { const d = S.docs.find(x => x.id === r.key) || {}; return { no: r.label, date: d.date, c: partnerName(d), reason: d.reason || '', qty: r.qty, total: r.total }; });
-  return { cols: [C('no', 'المرتجع'), C('date', 'التاريخ'), C('c', 'العميل'), C('reason', 'السبب'), C('qty', 'الكمية', 'num'), C('total', 'القيمة', 'money')], rows, total: totals(rows, ['qty', 'total']), note: 'مرتجعات فواتيرك فقط.' };
+  return { cols: [C('no', 'المرتجع'), C('date', 'التاريخ'), C('c', 'العميل'), C('reason', 'السبب'), C('qty', 'الكمية', 'num'), C('total', 'القيمة', 'money')], rows, total: totals(rows, ['qty', 'total']), note: 'مرتجعات بيانات بيعك فقط.' };
 }, { own: 1 });

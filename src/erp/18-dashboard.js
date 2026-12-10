@@ -59,14 +59,14 @@ route('home', () => {
   const hr = +new Date().toLocaleString('en-US', { hour: 'numeric', hour12: false, timeZone: 'Asia/Riyadh' }) || 12;
   h += `<div class="dash-head"><div><h2>${hr < 12 ? 'صباح الخير' : 'مساء الخير'}، ${esc((u.name || '').split(' ')[0])}</h2><small class="muted">${esc(t)} · ${esc(B ? branchName(B) : bs.length > 1 ? 'كل الفروع' : (bs[0] || {}).name || '')} · ${esc(DASH_P[per] || '')}</small></div>
     <div class="sys-strip">${SYSTEMS.filter(x => can(x.mod)).map(x => `<a href="#/sys/${x.id}" style="--sc:${x.c}" title="${esc(x.desc)}"><i>${x.ic}</i><span>${esc(x.t)}</span></a>`).join('')}</div>
-    <div class="dash-q">${[['#/pos', '🛒', 'نقطة البيع', 'sales'], ['#/list/inv', '🧾', 'الفواتير', 'sales'], ['#/products', '🔢', 'أرقام الأصناف', 'inventory'], ['#/analytics', '📊', 'التحليلات', 'reports'], ['#/reports', '📑', 'التقارير', 'reports']].filter(x => can(x[3])).map(([hh, ic, tt]) => `<a class="dq" href="${hh}"><i>${ic}</i>${tt}</a>`).join('')}</div></div>`;
+    <div class="dash-q">${[['#/pos', '🛒', 'نقطة البيع', 'sales'], ['#/list/inv', '🧾', 'بيانات البيع', 'sales'], ['#/products', '🔢', 'أرقام الأصناف', 'inventory'], ['#/analytics', '📊', 'التحليلات', 'reports'], ['#/reports', '📑', 'التقارير', 'reports']].filter(x => can(x[3])).map(([hh, ic, tt]) => `<a class="dq" href="${hh}"><i>${ic}</i>${tt}</a>`).join('')}</div></div>`;
   h += `<div class="dash-f"><div class="chips">${Object.entries(DASH_P).map(([k, v]) => `<button class="chip ${k === per ? 'on' : ''}" data-p="${k}">${v}</button>`).join('')}</div>
     <select id="d-b">${bs.length > 1 ? opt('', 'كل الفروع', B) : ''}${bs.map(b => opt(b.id, b.name, B)).join('')}</select>
     <span class="muted small"><span class="nw">${esc(R0.from)} ← ${esc(R0.to)}</span> · المقارنة مع <span class="nw">${esc(R0.pFrom)} ← ${esc(R0.pTo)}</span></span></div>`;
   // المؤشرات
   const ks = [dkpi('صافي المبيعات', money(cur), { d: delta(cur, prv), href: '#/reports?r=d-sales-daily', cls: 'hero' }),
-    dkpi('عدد الفواتير', invs.length, { d: delta(invs.length, pinvs.length) }),
-    dkpi('متوسط الفاتورة', money(invs.length ? cur / invs.length : 0), { d: delta(invs.length ? cur / invs.length : 0, pinvs.length ? prv / pinvs.length : 0) }),
+    dkpi('عدد بيانات البيع', invs.length, { d: delta(invs.length, pinvs.length) }),
+    dkpi('متوسط بيان البيع', money(invs.length ? cur / invs.length : 0), { d: delta(invs.length ? cur / invs.length : 0, pinvs.length ? prv / pinvs.length : 0) }),
     dkpi('التحصيلات', money(coll), { d: delta(coll, pcoll) }),
     dkpi('ذمم العملاء القائمة', money(ar), { href: '#/reports?r=acc-aging-c', cls: ar > 0 ? 'warn' : '' }),
     dkpi('موافقات معلقة عليك', pend.length, { cls: pend.length ? 'warn' : '', href: '#/forms' })];

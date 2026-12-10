@@ -12,7 +12,7 @@ const DOC_TYPES = {
   quote: { p: 'QT', t: 'عرض سعر', mod: 'sales', side: 'sale' },
   so: { p: 'SO', t: 'أمر بيع', mod: 'sales', side: 'sale' },
   dn: { p: 'DN', t: 'سند تسليم', mod: 'sales', side: 'sale' },
-  inv: { p: 'INV', t: 'فاتورة ضريبية', mod: 'sales', side: 'sale' },
+  inv: { p: 'INV', t: 'بيان البيع', mod: 'sales', side: 'sale' },
   sret: { p: 'SR', t: 'مرتجع مبيعات', mod: 'sales', side: 'sale' },
   po: { p: 'PO', t: 'أمر شراء', mod: 'purchases', side: 'buy' },
   grn: { p: 'GRN', t: 'سند استلام بضاعة', mod: 'purchases', side: 'buy' },
@@ -38,7 +38,7 @@ const partnerName = d => d ? ((DOC_TYPES[d.type] || {}).side === 'buy' || d.part
 const cashCustomer = () => S.customers.find(c => c.cash) || null;
 const vatRate = () => (S.settings.vat || 15) / 100;
 
-/** طرق دفع الفاتورة: d.pays = [{m:'cash',a},{m:'mada',a}] للدفع المقسّم، وإلا طريقة واحدة بالمبلغ المدفوع */
+/** طرق دفع بيان البيع: d.pays = [{m:'cash',a},{m:'mada',a}] للدفع المقسّم، وإلا طريقة واحدة بالمبلغ المدفوع */
 const invPays = d => d.method === 'credit' && !(d.pays || []).length ? [] : (d.pays || []).length ? d.pays.filter(p => p && p.m && p.m !== 'credit' && num(p.a) > 0).map(p => ({ m: p.m, a: r2(num(p.a)) })) : num(d.paid) > 0 ? [{ m: d.method || 'cash', a: r2(num(d.paid)) }] : [];
 const autoRvIds = d => d.autoRvs || (d.autoRv ? [d.autoRv] : []);
 const payLabel = d => { const p = invPays(d); return p.length > 1 ? p.map(x => (PAY[x.m] || x.m) + ' ' + fmt(x.a)).join(' + ') : (PAY[d.method] || d.method || ''); };
@@ -122,7 +122,7 @@ function billReturned(b) { return r2(sum(docsOf('pret', d => live(d) && d.srcId 
 function billDue(b) { return r2(docTotals(b).total - billPaid(b) - billReturned(b)); }
 function custBalance(id, to) { return accBalance(L('ar'), { party: id, to }); }
 function suppBalance(id, to) { return r2(-accBalance(L('ap'), { party: id, to })); }
-/** التوزيع على الفواتير بالأقدم أولاً */
+/** التوزيع على بيانات البيع بالأقدم أولاً */
 function allocateOldest(type, partner, amount, preferId) {
   const open = (type === 'customer' ? docsOf('inv', d => live(d) && d.partner === partner).map(d => ({ d, due: invDue(d) }))
     : docsOf('bill', d => live(d) && d.partner === partner).map(d => ({ d, due: billDue(d) }))).filter(x => x.due > 0.004)
@@ -214,14 +214,14 @@ function postDocInner(d, opts = {}) {
       const c0 = cust(d.partner);
       if (!c0) throw new Error('اختر العميل');
       const t = docTotals(d), pays = invPays(d), paid = r2(Math.max(0, Math.min(sum(pays, p => p.a), t.total)));
-      if (paid + 0.004 < t.total && c0.cash) throw new Error('الفاتورة الآجلة أو الجزئية تحتاج عميل بالاسم (مو "عميل نقدي")');
+      if (paid + 0.004 < t.total && c0.cash) throw new Error('بيان البيع الآجل أو الجزئي تحتاج عميل بالاسم (مو "عميل نقدي")');
       const direct = d.lines.some(l => !l.src);
       if (direct) {
         const sd = { ...d, lines: d.lines.filter(l => !l.src) };
         const v = validateStockOut(sd, d.branch); if (v.errs.length) throw new Error(v.errs.join('\n'));
       }
       const sp = splitNet(d);
-      je('فاتورة مبيعات ' + ref, [{ acc: L('ar'), dr: sp.total, party: d.partner }, ...byAcc(salesPairs(d, sp.goods), 'cr'), { acc: L('services'), cr: sp.services }, { acc: L('vatOut'), cr: sp.vat }]);
+      je('بيان بيع ' + ref, [{ acc: L('ar'), dr: sp.total, party: d.partner }, ...byAcc(salesPairs(d, sp.goods), 'cr'), { acc: L('services'), cr: sp.services }, { acc: L('vatOut'), cr: sp.vat }]);
       if (direct) {
         const sd = { ...d, lines: d.lines.filter(l => !l.src) };
         d.moveIds.push(...stockOut(sd, d.branch, -1, pj));
@@ -237,7 +237,7 @@ function postDocInner(d, opts = {}) {
         let left = paid; const ids = [];
         for (const p of pays.slice().sort((a, b) => (a.m === 'cash') - (b.m === 'cash'))) {
           const a = r2(Math.min(p.a, left)); if (a <= 0) continue; left = r2(left - a);
-          const rv = { id: uid(), type: 'rv', date: d.date, branch: d.branch, partyType: 'customer', partner: d.partner, amount: a, method: p.m, memo: 'تحصيل فاتورة ' + ref + (pays.length > 1 ? ' — ' + (PAY[p.m] || p.m) : ''), auto: true, shiftId: d.shiftId, allocations: [] };
+          const rv = { id: uid(), type: 'rv', date: d.date, branch: d.branch, partyType: 'customer', partner: d.partner, amount: a, method: p.m, memo: 'تحصيل بيان بيع ' + ref + (pays.length > 1 ? ' — ' + (PAY[p.m] || p.m) : ''), auto: true, shiftId: d.shiftId, allocations: [] };
           S.docs.push(rv); postDoc(rv, { prefer: d.id }); ids.push(rv.id);
         }
         d.autoRv = ids[0]; if (ids.length > 1) d.autoRvs = ids; else delete d.autoRvs;
@@ -246,8 +246,8 @@ function postDocInner(d, opts = {}) {
     }
     case 'sret': {
       if (!d.reason) throw new Error('اختر سبب الإرجاع');
-      const src = doc(d.srcId); if (!src) throw new Error('المرتجع لازم يكون من فاتورة');
-      for (const l of d.lines) { const sl = src.lines[l.src.i]; const avail = r3(num(sl.qty) - consumed(src.id, l.src.i, ['sret'])); if (num(l.qty) > avail + 0.0001) throw new Error('كمية المرتجع أكبر من المتبقي في الفاتورة'); }
+      const src = doc(d.srcId); if (!src) throw new Error('المرتجع لازم يكون من بيان بيع');
+      for (const l of d.lines) { const sl = src.lines[l.src.i]; const avail = r3(num(sl.qty) - consumed(src.id, l.src.i, ['sret'])); if (num(l.qty) > avail + 0.0001) throw new Error('كمية المرتجع أكبر من المتبقي في بيان البيع'); }
       const sp = splitNet(d);
       je('مرتجع مبيعات ' + ref, [{ acc: L('salesRet'), dr: r2(sp.goods + sp.services) }, { acc: L('vatOut'), dr: sp.vat }, { acc: L('ar'), cr: sp.total, party: d.partner }]);
       if (d.restock !== false) {

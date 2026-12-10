@@ -1,31 +1,31 @@
 /* =====================================================================
    إدارة البائعين والعمولات والحوافز — الدفعات (أ) و(ب) و(ج)
-   • الأساس: صافي المبيعات بدون الضريبة، لكل فاتورة وحسب نوعية الصنف (القسم)
+   • الأساس: صافي المبيعات بدون الضريبة، لكل بيان بيع وحسب نوعية الصنف (القسم)
    • الاستحقاق حسب الخطة: عند البيع أو عند التحصيل — والمرتجع والإلغاء يُستردان تلقائياً
    • الدورات (أسبوعية افتراضياً): احتساب ← اعتماد (قيد) ← صرف اختياري (نقدي / بنك / مع الراتب)
-   • منع التكرار: كل سطر بمفتاح (فاتورة + بائع + خطة + قاعدة) والدورة تسجّل الفرق فقط
+   • منع التكرار: كل سطر بمفتاح (بيان بيع + بائع + خطة + قاعدة) والدورة تسجّل الفرق فقط
    ===================================================================== */
 const COMM_RULES = {
   matrix: { t: 'جدول العمولة: القسم × نوع البيع (نسبة أو ريال لكل متر/قطعة)', lvl: 'inv', n: 8 },
   dept: { t: 'نسبة حسب القسم (نوعية الصنف)', lvl: 'inv', n: 8 },
   pct: { t: 'نسبة ثابتة من صافي المبيعات', lvl: 'inv', n: 1, p: [['rate', 'النسبة %']] },
-  perInv: { t: 'مبلغ ثابت لكل فاتورة', lvl: 'inv', n: 2, p: [['amount', 'المبلغ لكل فاتورة'], ['min', 'بشرط صافي الفاتورة من']] },
+  perInv: { t: 'مبلغ ثابت لكل بيان بيع', lvl: 'inv', n: 2, p: [['amount', 'المبلغ لكل بيان بيع'], ['min', 'بشرط صافي بيان البيع من']] },
   margin: { t: 'نسبة من هامش الربح', lvl: 'inv', n: 9, p: [['rate', 'النسبة % من الربح']] },
   qty: { t: 'مبلغ لكل متر أو قطعة', lvl: 'inv', n: 10, p: [['perM', 'لكل متر'], ['perPc', 'لكل قطعة']] },
   lowDisc: { t: 'مكافأة انخفاض الخصم', lvl: 'inv', n: 19, p: [['maxDisc', 'إذا الخصم لا يتجاوز %'], ['rate', 'النسبة الإضافية %']] },
   project: { t: 'عمولة المشاريع والعقود', lvl: 'inv', n: 20, p: [['rate', 'النسبة %']] },
-  wholesale: { t: 'عمولة البيع بالجملة', lvl: 'inv', n: 21, p: [['min', 'صافي الفاتورة من'], ['rate', 'النسبة %']] },
+  wholesale: { t: 'عمولة البيع بالجملة', lvl: 'inv', n: 21, p: [['min', 'صافي بيان البيع من'], ['rate', 'النسبة %']] },
   tiers: { t: 'شرائح تصاعدية على مبيعات الدورة', lvl: 'cycle', n: 3, p: [['tiers', 'الشرائح (من:نسبة) مثل 0:0.5, 50000:1, 100000:1.5', 'text']] },
   afterTarget: { t: 'عمولة بعد تحقيق الهدف', lvl: 'cycle', n: 4, p: [['rate', 'النسبة % على ما فوق الهدف'], ['target', 'هدف الدورة (0 = هدف الموظف)']] },
-  accel: { t: 'مسرّع بعد تجاوز الهدف', lvl: 'cycle', n: 7, p: [['factor', 'مضاعف عمولة الفواتير (مثل 1.25)'], ['target', 'هدف الدورة (0 = هدف الموظف)']] },
+  accel: { t: 'مسرّع بعد تجاوز الهدف', lvl: 'cycle', n: 7, p: [['factor', 'مضاعف عمولة بيانات البيع (مثل 1.25)'], ['target', 'هدف الدورة (0 = هدف الموظف)']] },
   collect: { t: 'عمولة التحصيل', lvl: 'cycle', n: 18, p: [['rate', 'النسبة % من المحصّل بدون ضريبة']] },
   stale: { t: 'عمولة الأصناف الراكدة', lvl: 'inv', n: 11, p: [['days', 'راكد إذا ما انباع من (يوم)'], ['rate', 'النسبة الإضافية %']] },
   newItem: { t: 'عمولة الأصناف الجديدة', lvl: 'inv', n: 12, p: [['days', 'جديد خلال (يوم) من أول دخول للمخزون'], ['rate', 'النسبة الإضافية %']] },
-  newCust: { t: 'عمولة العميل الجديد (أول فاتورة)', lvl: 'inv', n: 13, p: [['rate', 'النسبة %'], ['amount', 'و/أو مبلغ ثابت']] },
+  newCust: { t: 'عمولة العميل الجديد (أول بيان بيع)', lvl: 'inv', n: 13, p: [['rate', 'النسبة %'], ['amount', 'و/أو مبلغ ثابت']] },
   repeatCust: { t: 'عمولة العميل المتكرر', lvl: 'inv', n: 14, p: [['months', 'اشترى قبلها خلال (شهر)'], ['rate', 'النسبة %']] },
   recovered: { t: 'عمولة استرجاع عميل منقطع', lvl: 'inv', n: 15, p: [['months', 'منقطع أكثر من (شهر)'], ['rate', 'النسبة %'], ['amount', 'و/أو مبلغ ثابت']] },
   upsell: { t: 'عمولة رفع قيمة البيع عن عرض السعر', lvl: 'inv', n: 16, p: [['rate', 'النسبة % من الزيادة']] },
-  cross: { t: 'عمولة البيع المتقاطع (أكثر من قسم)', lvl: 'inv', n: 17, p: [['minDepts', 'عدد الأقسام في الفاتورة من (2 افتراضي)'], ['rate', 'النسبة %'], ['amount', 'و/أو مبلغ ثابت']] },
+  cross: { t: 'عمولة البيع المتقاطع (أكثر من قسم)', lvl: 'inv', n: 17, p: [['minDepts', 'عدد الأقسام في بيان البيع من (2 افتراضي)'], ['rate', 'النسبة %'], ['amount', 'و/أو مبلغ ثابت']] },
   points: { t: 'نظام النقاط', lvl: 'inv', n: 24, p: [['per', 'نقطة لكل (ريال صافي)'], ['val', 'قيمة النقطة (ريال)']] },
   season: { t: 'عمولة موسمية', lvl: 'inv', n: 25, p: [['from', 'من (شهر-يوم) مثل 11-20', 'text'], ['to', 'إلى (شهر-يوم) مثل 12-05', 'text'], ['rate', 'النسبة الإضافية %']] },
   streak: { t: 'مكافأة أهداف شهرية متتالية', lvl: 'cycle', n: 22, p: [['months', 'عدد الأشهر المتتالية'], ['amount', 'المكافأة']] },
@@ -36,13 +36,13 @@ const COMM_RULES = {
   perfM: { t: 'مكافأة الأداء الشهرية', lvl: 'cycle', n: 29, p: [['minAch', 'عند إنجاز الهدف من % (100 افتراضي)'], ['amount', 'المكافأة']] },
   perfY: { t: 'مكافأة الأداء السنوية', lvl: 'cycle', n: 30, p: [['minAch', 'عند إنجاز الهدف من % (100 افتراضي)'], ['amount', 'المكافأة']] }
 };
-/** تعريفات العملاء (قابلة للتعديل من الخطة): جديد = أول فاتورة، متكرر = اشترى خلال 12 شهر، منقطع = آخر شراء قبل أكثر من 12 شهر */
+/** تعريفات العملاء (قابلة للتعديل من الخطة): جديد = أول بيان بيع، متكرر = اشترى خلال 12 شهر، منقطع = آخر شراء قبل أكثر من 12 شهر */
 /** أنواع البيع في جدول العمولة. التالف ممنوع بيعه أصلاً فما له عمود */
 const SALE_KINDS = { cut: 'قص من رول', piece: 'قطعة', rem: 'بواقي رول', clear: 'تصفية' };
 const CELL_MODE = { pct: '%', unit: 'ريال / متر أو قطعة' };
-/** نوع البيع لسطر الفاتورة: تصفية ← بواقي ← قص من رول ← قطعة */
+/** نوع البيع لسطر بيان البيع: تصفية ← بواقي ← قص من رول ← قطعة */
 function lineKind(l, it, date, branch) {
-  if (l.clearId) return 'clear'; // يُختم وقت البيع، فإنشاء تصفية لاحقاً ما يغيّر عمولة فواتير قديمة
+  if (l.clearId) return 'clear'; // يُختم وقت البيع، فإنشاء تصفية لاحقاً ما يغيّر عمولة بيانات بيع قديمة
   if (l.remnant) return 'rem';
   if (l.rollId || isMeterUnit((it || {}).unit)) return 'cut';
   return 'piece';
@@ -53,7 +53,7 @@ function cellAmount(cell, r) {
   return cell.m === 'unit' ? r.qty * num(cell.v) : r.net * num(cell.v) / 100;
 }
 const CUST_KIND = { new: 'عميل جديد', repeat: 'عميل متكرر', recovered: 'عميل مسترجع' };
-const COMM_KIND = { inv: 'عمولة فاتورة', claw: 'استرداد (مرتجع / إلغاء)', cycle: 'مكافأة / حافز الدورة', adj: 'تسوية' };
+const COMM_KIND = { inv: 'عمولة بيان بيع', claw: 'استرداد (مرتجع / إلغاء)', cycle: 'مكافأة / حافز الدورة', adj: 'تسوية' };
 const COMM_PERIODS = { week: 'أسبوعية', month: 'شهرية', quarter: 'ربع سنوية', year: 'سنوية' };
 const COMM_PAYM = { cash: 'نقدي من صندوق الفرع', bank: 'تحويل بنكي', salary: 'مع الراتب (المسيّر)' };
 const PLAN_ST = { draft: 'مسودة', active: 'معتمدة', superseded: 'نسخة سابقة', stopped: 'موقوفة' };
@@ -73,7 +73,7 @@ function commScope() {
   if (['sales_manager', 'branch_manager'].includes(u.role)) { const bs = myBranches().map(b => b.id); return S.employees.filter(e => bs.includes(e.branch)); }
   const e = myEmp(); return e ? [e] : [];
 }
-/** بائعو الفاتورة وحصصهم (البائع المشارك بنسبته) */
+/** بائعو بيان البيع وحصصهم (البائع المشارك بنسبته) */
 function invSellers(d) {
   const main = empOfUser(d.seller), co = d.coSeller && d.coSeller !== d.seller ? empOfUser(d.coSeller) : null;
   const cs = co && (!main || co.id !== main.id) ? Math.min(100, Math.max(0, d.coShare === '' || d.coShare == null ? 50 : num(d.coShare))) : 0;
@@ -123,7 +123,7 @@ function commCtx() {
   for (const it of S.items) if (it.createdAt && (!itemFirst[it.id] || it.createdAt.slice(0, 10) < itemFirst[it.id])) itemFirst[it.id] = it.createdAt.slice(0, 10);
   return { ret, pays, custInv, itemSold, itemFirst };
 }
-/** نوع العميل في الفاتورة: جديد / متكرر / مسترجع (null للبيع النقدي بدون عميل) */
+/** نوع العميل في بيان البيع: جديد / متكرر / مسترجع (null للبيع النقدي بدون عميل) */
 function custKind(d, ctx, months = 12) {
   const list = d.partner && ctx.custInv[d.partner]; if (!list) return null;
   const i = list.findIndex(x => x.id === d.id), prev = i > 0 ? list[i - 1] : null;
@@ -137,13 +137,13 @@ function lastSoldBefore(itemId, date, ctx) {
   for (const x of a) { if (x < date) r = x; else break; }
   return r || ctx.itemFirst[itemId] || '';
 }
-/** عرض السعر الأصلي للفاتورة (الفاتورة ← أمر البيع ← العرض) */
+/** عرض السعر الأصلي لبيان البيع (بيان البيع ← أمر البيع ← العرض) */
 function srcQuote(d) { let x = d; for (let i = 0; i < 4 && x && x.srcId; i++) { x = doc(x.srcId); if (x && x.type === 'quote') return x; } return null; }
 const inSeason = (date, from, to) => { const md = date.slice(5); if (!/^\d\d-\d\d$/.test(from || '') || !/^\d\d-\d\d$/.test(to || '')) return false; return from <= to ? md >= from && md <= to : md >= from || md <= to; };
-/** سطور الفاتورة مجمّعة بالصنف بعد خصم المرتجعات حتى تاريخ (صافي بدون ضريبة بعد توزيع الخصم العام) */
+/** سطور بيان البيع مجمّع بالصنف بعد خصم المرتجعات حتى تاريخ (صافي بدون ضريبة بعد توزيع الخصم العام) */
 function invRows(d, asOf, ctx) {
   const m = {};
-  // نوع البيع لكل سطر في الفاتورة، وسطر المرتجع ياخذ نوع سطره الأصلي
+  // نوع البيع لكل سطر في بيان البيع، وسطر المرتجع ياخذ نوع سطره الأصلي
   const kinds = (d.lines || []).map(l => lineKind(l, item(l.itemId), d.date, d.branch));
   const add = (doc0, sign) => {
     const t = docTotals(doc0), k = t.sub ? t.net / t.sub : 0;
@@ -159,7 +159,7 @@ function invRows(d, asOf, ctx) {
   for (const r of ctx.ret[d.id] || []) if (r.date <= asOf) add(r, -1);
   return Object.values(m).map(o => ({ ...o, net: Math.max(0, r2(o.net)), qty: Math.max(0, r3(o.qty)), cost: Math.max(0, r2(o.cost)) }));
 }
-/** قواعد مستوى الفاتورة: [{ri, rule, t, base, rate, amount}] */
+/** قواعد مستوى بيان البيع: [{ri, rule, t, base, rate, amount}] */
 function invRuleAmounts(d, plan, rows, ctx) {
   ctx = ctx || commCtx();
   const t = docTotals(d), net = r2(sum(rows, 'net')), gross0 = sum(d.lines || [], lineGross), discPct = gross0 ? t.totalDiscount / gross0 * 100 : 0;
@@ -192,13 +192,13 @@ function invRuleAmounts(d, plan, rows, ctx) {
   if (plan.combine === 'max' && out.length > 1) { const top = out.reduce((a, b) => b.amount > a.amount ? b : a); for (const o of out) if (o !== top) o.amount = 0; }
   return out;
 }
-/** نسبة المحصّل من الفاتورة حتى تاريخ (بعد المرتجعات) */
+/** نسبة المحصّل من بيان البيع حتى تاريخ (بعد المرتجعات) */
 function collectedFrac(d, asOf, ctx) {
   const due = r2(docTotals(d).total - sum((ctx.ret[d.id] || []).filter(r => r.date <= asOf), r => docTotals(r).total));
   if (due <= 0.004) return 1;
   return Math.min(1, r2(sum((ctx.pays[d.id] || []).filter(p => p.date <= asOf), 'amount')) / due);
 }
-/** المستحق التراكمي لكل (فاتورة، بائع، قاعدة) حتى تاريخ */
+/** المستحق التراكمي لكل (بيان بيع، بائع، قاعدة) حتى تاريخ */
 function invEntitlements(asOf, ctx, booked) {
   const ent = new Map(), planOf = new Map();
   for (const l of booked) if (l.invId && l.planId) planOf.set(l.invId + '|' + l.emp, l.planId);
@@ -219,7 +219,7 @@ function invEntitlements(asOf, ctx, booked) {
   }
   return ent;
 }
-/** صافي مبيعات الموظف بحصته في فترة (فواتير − مرتجعات بتاريخها) */
+/** صافي مبيعات الموظف بحصته في فترة (بيانات بيع − مرتجعات بتاريخها) */
 function empSalesNet(eId, from, to, B) {
   let s = 0;
   for (const d of S.docs) {
@@ -241,7 +241,7 @@ function periodEnd(period, from) {
 }
 const ovDays = (a1, a2, b1, b2) => { const f = a1 > b1 ? a1 : b1, t = a2 < b2 ? a2 : b2; return f > t ? 0 : daysBetween(f, t) + 1; };
 /** المحقق للهدف حتى تاريخ: { ach, pct, rem, byEmp }
- *  فواتير الفترة − مرتجعات الفترة بتاريخها (نفس منطق صافي مبيعات البائع)، بحصة كل بائع */
+ *  بيانات بيع الفترة − مرتجعات الفترة بتاريخها (نفس منطق صافي مبيعات البائع)، بحصة كل بائع */
 function targetAch(t, asOf, ctx) {
   ctx = ctx || commCtx();
   const to = asOf && asOf < t.to ? asOf : t.to, byEmp = {};
@@ -316,7 +316,7 @@ function computeCommCycle(c) {
     const e = ent.get(k), prev = done.get(k) || 0, amt = r2((e ? e.amount : 0) - prev);
     if (Math.abs(amt) < 0.01) continue;
     const old = e || booked.find(l => l.key === k);
-    const note = e && e.cancelled ? 'إلغاء الفاتورة' : amt < 0 ? (e && e.hasRet ? 'مرتجع' : 'استرداد') : prev ? 'تحصيل إضافي / فرق' : (e && e.frac < 1 ? 'محصّل ' + pct(e.frac * 100) : '');
+    const note = e && e.cancelled ? 'إلغاء بيان البيع' : amt < 0 ? (e && e.hasRet ? 'مرتجع' : 'استرداد') : prev ? 'تحصيل إضافي / فرق' : (e && e.frac < 1 ? 'محصّل ' + pct(e.frac * 100) : '');
     lines.push(mk({ kind: amt < 0 ? 'claw' : 'inv', key: k, emp: old.emp, branch: old.branch, invId: old.invId, invNo: old.invNo, date: old.date, rule: old.rule, ruleT: old.ruleT, base: e ? e.base : 0, rate: e ? e.rate : old.rate, amount: amt, planId: old.planId, note }));
   }
   // قواعد مستوى الدورة
@@ -531,7 +531,7 @@ function commDash(V) {
   const showCost = canCost();
   const ks = [
     { t: 'صافي مبيعات البائعين', v: money(tSales), s: st.length + ' بائع' },
-    { t: 'العمولات التقديرية للفترة', v: money(sum(st, 'est')), s: 'حسب الخطط على فواتير الفترة' },
+    { t: 'العمولات التقديرية للفترة', v: money(sum(st, 'est')), s: 'حسب الخطط على بيانات بيع الفترة' },
     { t: 'العمولات المعتمدة', v: money(sum(appr.filter(l => l.kind !== 'cycle'), 'amount')) },
     { t: 'المكافآت والحوافز المعتمدة', v: money(sum(appr.filter(l => l.kind === 'cycle'), 'amount')) },
     { t: 'عمولات تنتظر الاعتماد', v: money(sum(draft, 'amount')), s: drafts.length + ' دورة', cls: drafts.length ? 'warn' : '' },
@@ -545,7 +545,7 @@ function commDash(V) {
   for (const r of st) if (r.target && r.ach >= 100) alerts.push(`<li>🎯 ${esc(r.name)} ${r.ach > 100 ? 'تجاوز' : 'حقق'} الهدف (${esc(pct(r.ach))})</li>`);
   for (const r of st) if (!r.plan || r.plan === '—') alerts.push(`<li>⚠️ ${esc(r.name)} له مبيعات بدون خطة عمولة</li>`);
   for (const x of goalAlerts()) alerts.push(`<li>${esc(x)}</li>`);
-  const cols = [C('rk', '#', 'num'), C('name', 'البائع'), C('b', 'الفرع', '', r => branchName(r.branch)), C('invs', 'الفواتير', 'num'), C('net', 'صافي المبيعات', 'money'), C('ret', 'المرتجعات', 'money'), C('after', 'الصافي بعد المرتجع', 'money'), C('target', 'الهدف', 'money'), C('ach', 'الإنجاز', 'pct'), C('rem', 'المتبقي', 'money'), ...(showCost ? [C('profit', 'الربح', 'money')] : []), C('est', 'العمولة التقديرية', 'money'), C('bal', 'المستحق غير المصروف', 'money', r => commBalance(r.emp).bal)];
+  const cols = [C('rk', '#', 'num'), C('name', 'البائع'), C('b', 'الفرع', '', r => branchName(r.branch)), C('invs', 'بيانات البيع', 'num'), C('net', 'صافي المبيعات', 'money'), C('ret', 'المرتجعات', 'money'), C('after', 'الصافي بعد المرتجع', 'money'), C('target', 'الهدف', 'money'), C('ach', 'الإنجاز', 'pct'), C('rem', 'المتبقي', 'money'), ...(showCost ? [C('profit', 'الربح', 'money')] : []), C('est', 'العمولة التقديرية', 'money'), C('bal', 'المستحق غير المصروف', 'money', r => commBalance(r.emp).bal)];
   st.forEach((r, i) => r.rk = i + 1);
   const deps = {}; for (const r of st) for (const [d, v] of Object.entries(r.depts)) deps[d] = r2((deps[d] || 0) + v);
   const dRows = Object.entries(deps).map(([d, v]) => ({ d: d || 'بدون قسم', v })).sort(by(x => x.v, true));
@@ -558,7 +558,7 @@ function commDash(V) {
 }
 function commPlansTab(V) {
   const rows = S.commPlans.slice().sort(by(p => p.no, true));
-  V.innerHTML = `<div class="toolbar">${commCan(COMM_MANAGE) ? '<button class="btn primary" id="pl-new">+ خطة عمولة جديدة</button>' : ''}<span class="muted small">الخطة المعتمدة ما تتعدّل: التعديل يطلع نسخة جديدة تبدأ من تاريخها، والفواتير القديمة تبقى على نسختها.</span></div>
+  V.innerHTML = `<div class="toolbar">${commCan(COMM_MANAGE) ? '<button class="btn primary" id="pl-new">+ خطة عمولة جديدة</button>' : ''}<span class="muted small">الخطة المعتمدة ما تتعدّل: التعديل يطلع نسخة جديدة تبدأ من تاريخها، وبيانات البيع القديمة تبقى على نسختها.</span></div>
     <div class="card">${table([C('no', 'الرقم'), C('name', 'الخطة'), C('ver', 'النسخة', 'num'), C('s', 'الحالة', 'html', p => badge(PLAN_ST[p.status] || p.status, p.status === 'active' ? 'ok' : p.status === 'draft' ? 'warn' : 'muted')), C('from', 'من'), C('to', 'إلى'), C('e', 'الاستحقاق', '', p => p.earnOn === 'collection' ? 'عند التحصيل' : 'عند البيع'), C('r', 'القواعد', '', p => (p.rules || []).map(ruleTitle).join('، ')), C('n', 'البائعون', 'num', p => S.employees.filter(e => e.commPlan === p.key).length), C('createdBy', 'أنشأها'), C('approvedBy', 'اعتمدها')], rows, { onRow: 1, empty: 'لا توجد خطط — أنشئ أول خطة' })}</div>`;
   if ($('#pl-new')) $('#pl-new').onclick = () => planModal();
   bindRows(V, rows, p => planModal(p));
@@ -580,7 +580,7 @@ async function planModal(p0, base) {
         <p class="muted small">لكل خانة: القيمة + نوعها: نسبة % من صافي السطر بدون ضريبة، أو ريال لكل متر طولي (للقص والبواقي) أو لكل قطعة. الخانة الفاضية = بدون عمولة. التالف ممنوع بيعه فما له عمود.</p>`;
     } else if (k === 'dept') inner = `<div class="form-grid">${fld('النسبة الافتراضية %', `<input type="number" step="0.01" name="r_dept_def" value="${esc(r.def ?? 1)}" ${dis}>`)}${DEPTS.map((d, i) => fld(d + ' %', `<input type="number" step="0.01" name="r_dept_${i}" value="${esc((r.rates || {})[d] ?? '')}" placeholder="الافتراضي" ${dis}>`)).join('')}</div>`;
     else inner = `<div class="form-grid">${R0.p.map(([pk, pl, ty, ch]) => fld(pl, ty === 'sel' ? `<select name="r_${k}_${pk}" ${dis}>${ch.map(([v, l]) => opt(v, l, r[pk] || ch[0][0])).join('')}</select>` : `<input ${ty === 'text' ? 'dir="ltr"' : 'type="number" step="0.01"'} name="r_${k}_${pk}" value="${esc(r[pk] ?? '')}" ${dis}>`)).join('')}</div>`;
-    return `<details class="rule" ${on ? 'open' : ''}><summary><label><input type="checkbox" name="r_${k}_on" ${on ? 'checked' : ''} ${dis}> ${esc(R0.t)}</label> <small class="muted">${R0.lvl === 'cycle' ? 'على مستوى الدورة' : 'لكل فاتورة'}</small></summary>${inner}</details>`;
+    return `<details class="rule" ${on ? 'open' : ''}><summary><label><input type="checkbox" name="r_${k}_on" ${on ? 'checked' : ''} ${dis}> ${esc(R0.t)}</label> <small class="muted">${R0.lvl === 'cycle' ? 'على مستوى الدورة' : 'لكل بيان بيع'}</small></summary>${inner}</details>`;
   };
   const acts = [];
   if (editable) acts.push({ label: 'حفظ', cls: 'primary', onClick: ov => savePlan(ov, p, isNew) });
@@ -590,12 +590,12 @@ async function planModal(p0, base) {
   if (p.status === 'draft' && !isNew && commCan(COMM_MANAGE)) acts.push({ label: 'حذف المسودة', cls: 'danger', onClick: () => 'del' });
   acts.push({ label: 'إغلاق', value: null });
   const r = await modal(isNew ? 'خطة عمولة جديدة' : p.name + ' — ' + p.no, `<div class="form-grid">${fld('اسم الخطة', `<input name="name" value="${esc(p.name)}" ${dis}>`)}${fld('تبدأ من', `<input type="date" name="from" value="${esc(p.from)}" ${dis}>`)}
-      ${fld('الاستحقاق', `<select name="earnOn" ${dis}>${opt('sale', 'عند البيع (تاريخ الفاتورة)', p.earnOn)}${opt('collection', 'عند التحصيل (بنسبة المدفوع)', p.earnOn)}</select>`)}${fld('الجمع بين القواعد', `<select name="combine" ${dis}>${opt('sum', 'تُجمع كل القواعد', p.combine)}${opt('max', 'الأعلى فقط (بدون ازدواج)', p.combine)}</select>`)}
+      ${fld('الاستحقاق', `<select name="earnOn" ${dis}>${opt('sale', 'عند البيع (تاريخ بيان البيع)', p.earnOn)}${opt('collection', 'عند التحصيل (بنسبة المدفوع)', p.earnOn)}</select>`)}${fld('الجمع بين القواعد', `<select name="combine" ${dis}>${opt('sum', 'تُجمع كل القواعد', p.combine)}${opt('max', 'الأعلى فقط (بدون ازدواج)', p.combine)}</select>`)}
       ${fld('ملاحظات', `<input name="note" value="${esc(p.note || '')}" ${dis}>`, 'wide')}</div>
       <p class="muted small">الأساس دائماً صافي المبيعات بعد الخصم وبدون ضريبة القيمة المضافة. المرتجع والإلغاء يُخصمان تلقائياً في الدورة التالية.</p>
-      <h4>قواعد لكل فاتورة</h4>${Object.entries(COMM_RULES).filter(([, R0]) => R0.lvl === 'inv').map(ruleBox).join('')}
+      <h4>قواعد لكل بيان بيع</h4>${Object.entries(COMM_RULES).filter(([, R0]) => R0.lvl === 'inv').map(ruleBox).join('')}
       <h4>حوافز ومكافآت على مستوى الدورة</h4>${Object.entries(COMM_RULES).filter(([, R0]) => R0.lvl === 'cycle').map(ruleBox).join('')}
-      <p class="muted small">تعريفات العملاء: الجديد = أول فاتورة له، المتكرر = اشترى خلال المدة المحددة قبلها، المنقطع = آخر شراء قبل أكثر من المدة. البيع المتقاطع = أصناف من قسمين أو أكثر في نفس الفاتورة. رفع القيمة = الفاتورة أعلى من عرض السعر اللي طلعت منه. مكافآت الأداء تُصرف مرة وحدة لكل فترة.</p>
+      <p class="muted small">تعريفات العملاء: الجديد = أول بيان بيع له، المتكرر = اشترى خلال المدة المحددة قبلها، المنقطع = آخر شراء قبل أكثر من المدة. البيع المتقاطع = أصناف من قسمين أو أكثر في نفس بيان البيع. رفع القيمة = بيان البيع أعلى من عرض السعر اللي طلعت منه. مكافآت الأداء تُصرف مرة وحدة لكل فترة.</p>
       ${p.no ? `<p class="small muted">أنشأها ${esc(p.createdBy || '—')} ${esc((p.createdAt || '').slice(0, 10))}${p.approvedBy ? ' · اعتمدها ' + esc(p.approvedBy) + ' ' + esc((p.approvedAt || '').slice(0, 10)) : ''}${p.stoppedBy ? ' · أوقفها ' + esc(p.stoppedBy) : ''}</p>` : ''}`, { wide: true, actions: acts });
   if (r === 'ver') { const n = JSON.parse(JSON.stringify(p0)); Object.assign(n, { id: uid(), no: '', ver: Math.max(...planByKey(p0.key).map(x => x.ver)) + 1, status: 'draft', from: today() > p0.from ? today() : addDays(p0.from, 1), approvedBy: '', approvedAt: '', to: '', prevId: p0.id }); delete n.createdBy; return planModal(null, n); }
   if (r === 'stop') { const d = await promptBox('إيقاف الخطة', 'آخر يوم تطبيق', today(), 'date'); if (!d) return; p0.status = 'stopped'; p0.to = d; p0.stoppedBy = me().name; p0.stoppedAt = new Date().toISOString(); logAct('إيقاف خطة عمولة', p0.name, p0.id); commit(); }
@@ -639,7 +639,7 @@ function commSellersTab(V) {
   const cols = [C('no', 'الرقم الوظيفي'), C('name', 'البائع'), C('b', 'الفرع', '', e => branchName(e.branch)), C('section', 'القسم'), C('hireDate', 'التعيين'), ...(showSal ? [C('salary', 'الأساسي', 'money')] : []), C('s', 'الحالة', '', e => e.active === false ? 'منتهي' : 'على رأس العمل'),
     C('salesTarget', 'الهدف الشهري', 'money'), C('p', 'خطة العمولة', '', e => e.commPlan ? planName(e.commPlan) : '—'), C('pf', 'تطبيق الخطة', '', e => e.commPlan ? (e.commFrom || '…') + ' ← ' + (e.commTo || '…') : ''), C('u', 'حساب الدخول', '', e => (userOfEmp(e.id) || {}).name || '—'),
     C('m', 'مبيعات الشهر', 'money', e => (st[e.id] || {}).after || 0), C('a', 'الإنجاز', 'pct', e => (st[e.id] || {}).ach || 0), C('bal', 'المستحق', 'money', e => commBalance(e.id).bal)];
-  V.innerHTML = `<p class="muted small">ملف البائع = بيانات الموظف + الهدف + خطة العمولة + حساب الدخول المرتبط (البائع في الفاتورة هو المستخدم، وعمولته تروح لموظفه المرتبط).</p><div class="card">${table(cols, es, { onRow: 1, empty: 'أضف الموظفين من الموارد البشرية أولاً' })}</div>`;
+  V.innerHTML = `<p class="muted small">ملف البائع = بيانات الموظف + الهدف + خطة العمولة + حساب الدخول المرتبط (البائع في بيان البيع هو المستخدم، وعمولته تروح لموظفه المرتبط).</p><div class="card">${table(cols, es, { onRow: 1, empty: 'أضف الموظفين من الموارد البشرية أولاً' })}</div>`;
   bindRows(V, es, e => sellerModal(e));
 }
 async function sellerModal(e) {
@@ -709,7 +709,7 @@ function goalAlerts() {
 function commGoalsTab(V) {
   const list = visibleTargets(), can = commCan(COMM_CALC);
   const rows = list.slice().sort(by(t => t.from, true));
-  V.innerHTML = `<div class="toolbar">${can ? '<button class="btn primary" id="tg-new">+ هدف جديد</button><button class="btn" id="tg-gen">أهداف هذا الشهر للبائعين</button>' : ''}<span class="muted small">الهدف يُقاس بصافي المبيعات بدون ضريبة (أو الربح أو الكمية): فواتير الفترة ناقص مرتجعات الفترة بتاريخها. لو ما فيه هدف من هنا يُستخدم الهدف الشهري في ملف البائع.</span></div>
+  V.innerHTML = `<div class="toolbar">${can ? '<button class="btn primary" id="tg-new">+ هدف جديد</button><button class="btn" id="tg-gen">أهداف هذا الشهر للبائعين</button>' : ''}<span class="muted small">الهدف يُقاس بصافي المبيعات بدون ضريبة (أو الربح أو الكمية): بيانات بيع الفترة ناقص مرتجعات الفترة بتاريخها. لو ما فيه هدف من هنا يُستخدم الهدف الشهري في ملف البائع.</span></div>
     <div class="card">${goalsTable(rows, { onRow: 1 })}</div>`;
   const sorted = goalRows(rows).sort(by(r => r.from, true));
   bindRows(V, sorted, r => goalModal(S.targets.find(t => t.id === r.id)));
@@ -771,7 +771,7 @@ async function goalModal(t) {
 function commCyclesTab(V) {
   const rows = S.commCycles.slice().sort(by(c => c.from, true));
   V.innerHTML = `<div class="toolbar">${commCan(COMM_CALC) ? `${fld('نوع الدورة', `<select id="cy-p">${Object.entries(COMM_PERIODS).map(([k, v]) => opt(k, v, 'week')).join('')}</select>`)}${fld('تبدأ من', `<input type="date" id="cy-f" value="${nextCycleFrom('week')}">`)}<button class="btn primary" id="cy-new">احتساب دورة</button>` : ''}</div>
-    <p class="muted small">الدورة تحسب الفرق فقط: عمولة الفواتير الجديدة، والمحصّل الجديد، ويخصم المرتجعات والإلغاءات. ما تتكرر الفاتورة أبداً. بعد الاعتماد يتسجّل القيد، والتعديل يكون بتسوية.</p>
+    <p class="muted small">الدورة تحسب الفرق فقط: عمولة بيانات البيع الجديدة، والمحصّل الجديد، ويخصم المرتجعات والإلغاءات. ما تتكرر بيان البيع أبداً. بعد الاعتماد يتسجّل القيد، والتعديل يكون بتسوية.</p>
     <div class="card">${table([C('no', 'الرقم'), C('p', 'النوع', '', c => COMM_PERIODS[c.period]), C('from', 'من'), C('to', 'إلى'), C('s', 'الحالة', 'html', c => statusBadge(c.status === 'draft' ? 'pending' : 'approved')), C('count', 'السطور', 'num'), C('total', 'الإجمالي', 'money'), C('createdBy', 'احتسبها'), C('approvedBy', 'اعتمدها')], rows, { onRow: 1, empty: 'لا توجد دورات بعد' })}</div>`;
   if ($('#cy-p')) { $('#cy-p').onchange = () => { $('#cy-f').value = nextCycleFrom($('#cy-p').value); }; $('#cy-new').onclick = () => { try { const c = newCommCycle($('#cy-p').value, $('#cy-f').value); commit(); toast('تم احتساب ' + c.no + ' — ' + money(c.total)); cycleModal(c); } catch (e) { toast(e.message, 'err'); } }; }
   bindRows(V, rows, c => cycleModal(c));
@@ -790,7 +790,7 @@ function cycleSummary(c) {
 async function cycleModal(c) {
   const sm = cycleSummary(c), scope = new Set(commScope().map(e => e.id)), ls = S.commLines.filter(l => l.cycleId === c.id && scope.has(l.emp)).sort(by(l => (emp(l.emp) || {}).name + l.date));
   const sCols = [C('name', 'البائع'), C('open', 'رصيد بداية الفترة', 'money'), C('sales', 'المبيعات', 'money'), C('base', 'العمولات الأساسية', 'money'), C('bonus', 'المكافآت', 'money'), C('adj', 'التسويات', 'money'), C('claw', 'المرتجعات والاستردادات', 'money'), C('tot', 'إجمالي المستحق', 'money'), C('appr', 'المعتمد', 'money'), C('paid', 'المصروف', 'money'), C('rem', 'الرصيد المتبقي', 'money')];
-  const lCols = [C('e', 'البائع', '', l => (emp(l.emp) || {}).name), C('k', 'النوع', '', l => COMM_KIND[l.kind]), C('invNo', 'الفاتورة'), C('date', 'التاريخ'), C('ruleT', 'القاعدة'), C('base', 'الأساس', 'money'), C('rate', 'النسبة', 'pct'), C('amount', 'العمولة', 'money'), C('note', 'ملاحظة')];
+  const lCols = [C('e', 'البائع', '', l => (emp(l.emp) || {}).name), C('k', 'النوع', '', l => COMM_KIND[l.kind]), C('invNo', 'بيان البيع'), C('date', 'التاريخ'), C('ruleT', 'القاعدة'), C('base', 'الأساس', 'money'), C('rate', 'النسبة', 'pct'), C('amount', 'العمولة', 'money'), C('note', 'ملاحظة')];
   const body = metaGrid([['الدورة', c.no], ['النوع', COMM_PERIODS[c.period]], ['الفترة', c.from + ' ← ' + c.to], ['الحالة', c.status === 'draft' ? 'بانتظار الاعتماد' : 'معتمدة'], ['احتسبها', (c.calcBy || c.createdBy || '') + ' ' + String(c.calcAt || '').slice(0, 16).replace('T', ' ')], ['اعتمدها', c.approvedBy ? c.approvedBy + ' ' + String(c.approvedAt).slice(0, 16).replace('T', ' ') : '—']])
     + '<h4>ملخص البائعين</h4>' + table(sCols, sm, { total: Object.fromEntries(['open', 'sales', 'base', 'bonus', 'adj', 'claw', 'tot', 'appr', 'paid', 'rem'].map(k => [k, r2(sum(sm, k))])) })
     + '<h4>تفاصيل السطور</h4>' + table(lCols, ls, { total: { amount: r2(sum(ls, 'amount')) } });
@@ -837,12 +837,12 @@ function commMine(V) {
   const myG = visibleTargets().filter(t => t.to >= addDays(today(), -31) && t.from <= today());
   const ctx = commCtx(), invs = docsOf('inv', d => live(d) && d.date >= m0 && invSellers(d).some(x => x.emp.id === e.id)).sort(by(d => d.date, true));
   const rows = invs.map(d => { const sh = invSellers(d).find(x => x.emp.id === e.id), plan = commPlanAt(e, d.date), net = r2(docTotals(d).net * sh.share); return { no: d.no, date: d.date, c: partnerName(d), share: sh.share * 100, net, comm: plan ? r2(sum(invRuleAmounts(d, plan, invRows(d, today(), ctx), ctx), 'amount') * sh.share) : 0, paid: invDue(d) <= 0.004 ? 'مدفوعة' : 'متبقي ' + fmt(invDue(d)) }; });
-  V.innerHTML = kpis([{ t: 'مبيعاتي هذا الشهر (صافي)', v: money(st.after), s: fmtQ(st.invs) + ' فاتورة' }, { t: 'عمولتي التقديرية هذا الشهر', v: money(st.est), cls: 'ok' }, { t: 'هدفي الشهري', v: tg ? money(tg) : '—', s: tg ? 'الإنجاز ' + pct(st.after / tg * 100) : '' }, { t: 'المتبقي للهدف', v: tg ? money(Math.max(0, tg - st.after)) : '—', cls: tg && st.after >= tg ? 'ok' : '' }, { t: 'رصيدي المعتمد غير المصروف', v: money(b.bal) }, { t: 'بانتظار المسيّر', v: money(b.pend) }])
+  V.innerHTML = kpis([{ t: 'مبيعاتي هذا الشهر (صافي)', v: money(st.after), s: fmtQ(st.invs) + ' بيان بيع' }, { t: 'عمولتي التقديرية هذا الشهر', v: money(st.est), cls: 'ok' }, { t: 'هدفي الشهري', v: tg ? money(tg) : '—', s: tg ? 'الإنجاز ' + pct(st.after / tg * 100) : '' }, { t: 'المتبقي للهدف', v: tg ? money(Math.max(0, tg - st.after)) : '—', cls: tg && st.after >= tg ? 'ok' : '' }, { t: 'رصيدي المعتمد غير المصروف', v: money(b.bal) }, { t: 'بانتظار المسيّر', v: money(b.pend) }])
     + (tg && st.after >= tg ? '<div class="card"><b>🎯 مبروك! حققت هدف الشهر.</b></div>' : '')
     + (myG.length ? `<div class="card"><h3>أهدافي</h3>${goalsTable(myG)}</div>` : '')
-    + `<div class="card"><h3>فواتيري هذا الشهر</h3>${table([C('no', 'الفاتورة'), C('date', 'التاريخ'), C('c', 'العميل'), C('share', 'حصتي', 'pct'), C('net', 'الصافي بدون ضريبة', 'money'), C('comm', 'العمولة التقديرية', 'money'), C('paid', 'السداد')], rows)}</div>
+    + `<div class="card"><h3>بيانات بيعي هذا الشهر</h3>${table([C('no', 'بيان البيع'), C('date', 'التاريخ'), C('c', 'العميل'), C('share', 'حصتي', 'pct'), C('net', 'الصافي بدون ضريبة', 'money'), C('comm', 'العمولة التقديرية', 'money'), C('paid', 'السداد')], rows)}</div>
     <div class="card"><h3>كشف مستحقاتي</h3>${table([C('date', 'التاريخ'), C('t', 'البيان'), C('ref', 'المرجع'), C('cr', 'له', 'money'), C('dr', 'صرف', 'money'), C('bal', 'الرصيد', 'money')], commLedger(e.id), { empty: 'لا توجد عمولات معتمدة بعد' })}<button class="btn" id="mn-p">طباعة كشفي</button></div>
-    <p class="muted small">التقديرية تُحسب حسب خطتك على فواتير الشهر، وتصير مستحقة بعد اعتماد الدورة${(commPlanAt(e, today()) || {}).earnOn === 'collection' ? ' وبقدر ما حصّلت من العميل' : ''}. المرتجع يُخصم من عمولتك تلقائياً.</p>`;
+    <p class="muted small">التقديرية تُحسب حسب خطتك على بيانات بيع الشهر، وتصير مستحقة بعد اعتماد الدورة${(commPlanAt(e, today()) || {}).earnOn === 'collection' ? ' وبقدر ما حصّلت من العميل' : ''}. المرتجع يُخصم من عمولتك تلقائياً.</p>`;
   $('#mn-p').onclick = () => printCommStmt(e);
 }
 
@@ -852,11 +852,11 @@ const inCommScope = id => commScope().some(e => e.id === id);
 const fEmp = (F, id) => !F.emp || F.emp === id;
 R('m-sales', 'العمولات والحوافز', 'كشف مبيعات البائعين', F => {
   const rows = sellerStats(F.from || '2000-01-01', F.to, F.b).filter(r => inCommScope(r.emp) && fEmp(F, r.emp)).sort(by(r => r.after, true));
-  return { cols: [C('name', 'البائع'), C('invs', 'الفواتير', 'num'), C('gross', 'الإجمالي قبل الخصم', 'money'), C('disc', 'الخصومات', 'money'), C('net', 'صافي المبيعات', 'money'), C('ret', 'المرتجعات', 'money'), C('after', 'الصافي بعد المرتجع', 'money')], rows, total: totals(rows, ['invs', 'gross', 'disc', 'net', 'ret', 'after']), note: 'بدون ضريبة القيمة المضافة. الفاتورة المشتركة تُقسم بحصة كل بائع. المرتجعات بتاريخها.' };
+  return { cols: [C('name', 'البائع'), C('invs', 'بيانات البيع', 'num'), C('gross', 'الإجمالي قبل الخصم', 'money'), C('disc', 'الخصومات', 'money'), C('net', 'صافي المبيعات', 'money'), C('ret', 'المرتجعات', 'money'), C('after', 'الصافي بعد المرتجع', 'money')], rows, total: totals(rows, ['invs', 'gross', 'disc', 'net', 'ret', 'after']), note: 'بدون ضريبة القيمة المضافة. بيان البيع المشترك تُقسم بحصة كل بائع. المرتجعات بتاريخها.' };
 }, { f: ['emp'] });
 R('m-stmt', 'العمولات والحوافز', 'كشف عمولات البائع (تفصيلي)', F => {
   const rows = S.commLines.filter(l => inCommScope(l.emp) && fEmp(F, l.emp) && inB(l.branch, F) && inP((cycleOf(l) || {}).to || l.date, F)).map(l => ({ ...l, e: (emp(l.emp) || {}).name, cy: (cycleOf(l) || {}).no, k: COMM_KIND[l.kind], st: l.status === 'approved' ? 'معتمد' : 'بانتظار الاعتماد' })).sort(by(l => l.e + l.date));
-  return { cols: [C('e', 'البائع'), C('cy', 'الدورة'), C('k', 'النوع'), C('invNo', 'الفاتورة'), C('date', 'التاريخ'), C('ruleT', 'القاعدة'), C('base', 'الأساس', 'money'), C('rate', 'النسبة', 'pct'), C('amount', 'العمولة', 'money'), C('st', 'الحالة'), C('note', 'ملاحظة')], rows, total: totals(rows, ['amount']), note: 'سطور الدورات (معتمدة ومسودة) حسب تاريخ نهاية الدورة.' };
+  return { cols: [C('e', 'البائع'), C('cy', 'الدورة'), C('k', 'النوع'), C('invNo', 'بيان البيع'), C('date', 'التاريخ'), C('ruleT', 'القاعدة'), C('base', 'الأساس', 'money'), C('rate', 'النسبة', 'pct'), C('amount', 'العمولة', 'money'), C('st', 'الحالة'), C('note', 'ملاحظة')], rows, total: totals(rows, ['amount']), note: 'سطور الدورات (معتمدة ومسودة) حسب تاريخ نهاية الدورة.' };
 }, { f: ['emp'] });
 R('m-bonus', 'العمولات والحوافز', 'الحوافز والمكافآت والشرائح', F => {
   const rows = S.commLines.filter(l => l.kind === 'cycle' && inCommScope(l.emp) && fEmp(F, l.emp) && inP(l.date, F) && inB(l.branch, F)).map(l => ({ ...l, e: (emp(l.emp) || {}).name, cy: (cycleOf(l) || {}).no }));
@@ -887,7 +887,7 @@ R('m-adj', 'العمولات والحوافز', 'سجل التسويات وال�
 }, { f: ['emp'] });
 
 /* ---------- تقارير الدفعة (ب) و(ج) ---------- */
-/** فواتير الفترة لكل بائع بحصته (حسب نطاق الدور والفلاتر) */
+/** بيانات بيع الفترة لكل بائع بحصته (حسب نطاق الدور والفلاتر) */
 function sellerInvs(F) {
   const out = [], to = F.to || today();
   for (const d of S.docs) {
@@ -910,7 +910,7 @@ R('m-tiers', 'العمولات والحوافز', 'الشرائح والمسرّ
 }, { f: ['emp'] });
 R('m-profit', 'العمولات والحوافز', 'ربحية البائعين بعد العمولة', F => {
   const rows = sellerStats(F.from || '2000-01-01', F.to, F.b).filter(r => inCommScope(r.emp) && fEmp(F, r.emp)).map(r => { const c = commPaidIn(r.emp, F); return { name: r.name, after: r.after, cost: r.cost, profit: r.profit, margin: r.net ? r2(r.profit / r.net * 100) : 0, comm: c, net2: r2(r.profit - c) }; }).sort(by(r => r.net2, true));
-  return { cols: [C('name', 'البائع'), C('after', 'صافي المبيعات', 'money'), C('cost', 'تكلفة البضاعة', 'money'), C('profit', 'مجمل الربح', 'money'), C('margin', 'الهامش', 'pct'), C('comm', 'العمولات المعتمدة', 'money'), C('net2', 'الربح بعد العمولة', 'money')], rows, total: totals(rows, ['after', 'cost', 'profit', 'comm', 'net2']), note: 'الربح على فواتير الفترة (قبل المرتجعات) والعمولات حسب الدورات المعتمدة المنتهية في الفترة.' };
+  return { cols: [C('name', 'البائع'), C('after', 'صافي المبيعات', 'money'), C('cost', 'تكلفة البضاعة', 'money'), C('profit', 'مجمل الربح', 'money'), C('margin', 'الهامش', 'pct'), C('comm', 'العمولات المعتمدة', 'money'), C('net2', 'الربح بعد العمولة', 'money')], rows, total: totals(rows, ['after', 'cost', 'profit', 'comm', 'net2']), note: 'الربح على بيانات بيع الفترة (قبل المرتجعات) والعمولات حسب الدورات المعتمدة المنتهية في الفترة.' };
 }, { cost: true, f: ['emp'] });
 R('m-items', 'العمولات والحوافز', 'مبيعات البائع حسب الصنف', F => {
   const ctx = commCtx(), m = {}, pr = {};
@@ -923,7 +923,7 @@ R('m-items', 'العمولات والحوافز', 'مبيعات البائع ح�
     o.qty += r.qty * share; o.net += r.net * share; o.inv += share; o.k = k;
   } }
   const rows = withPriceRange(Object.values(m).map(o => ({ ...o, qty: r3(o.qty), net: r2(o.net), inv: r2(o.inv) })).sort(by(o => o.e + String(1e12 - o.net).padStart(14, '0'))), pr, o => o.k, o => o.qty ? o.net * (1 + vatRate()) / o.qty : 0);
-  return { cols: [C('e', 'البائع'), C('code', 'رقم الصنف'), C('name', 'الصنف'), C('dept', 'المجموعة'), C('inv', 'الفواتير', 'num'), C('qty', 'الكمية', 'num'), C('net', 'الصافي بدون ضريبة', 'money'), ...PR_COLS()], rows, total: totals(rows, ['qty', 'net']), note: 'بعد مرتجعات الفواتير نفسها حتى نهاية الفترة.' + PR_NOTE };
+  return { cols: [C('e', 'البائع'), C('code', 'رقم الصنف'), C('name', 'الصنف'), C('dept', 'المجموعة'), C('inv', 'بيانات البيع', 'num'), C('qty', 'الكمية', 'num'), C('net', 'الصافي بدون ضريبة', 'money'), ...PR_COLS()], rows, total: totals(rows, ['qty', 'net']), note: 'بعد مرتجعات بيانات البيع نفسها حتى نهاية الفترة.' + PR_NOTE };
 }, { f: ['emp', 'item'] });
 R('m-depts', 'العمولات والحوافز', 'مبيعات البائعين حسب المجموعة', F => {
   const ctx = commCtx(), m = {}, ds = new Set();
@@ -947,7 +947,7 @@ R('m-newcust', 'العمولات والحوافز', 'العملاء الجدد �
     if (k === 'new') { o.newN++; o.newS += net; } else if (k === 'repeat') { o.repN++; o.repS += net; } else if (k === 'recovered') { o.recN++; o.recS += net; } else o.cashS += net;
   }
   const rows = Object.values(m).map(o => ({ ...o, newS: r2(o.newS), repS: r2(o.repS), recS: r2(o.recS), cashS: r2(o.cashS) })).sort(by(o => o.newN, true));
-  return { cols: [C('e', 'البائع'), C('newN', 'عملاء جدد', 'num'), C('newS', 'مبيعاتهم', 'money'), C('repN', 'فواتير متكررين', 'num'), C('repS', 'مبيعاتهم', 'money'), C('recN', 'عملاء مسترجعون', 'num'), C('recS', 'مبيعاتهم', 'money'), C('cashS', 'بيع نقدي بدون عميل', 'money')], rows, total: totals(rows, ['newN', 'newS', 'repN', 'repS', 'recN', 'recS', 'cashS']), note: 'الجديد = أول فاتورة للعميل، المتكرر = اشترى خلال 12 شهر قبلها، المسترجع = آخر شراء قبل أكثر من 12 شهر.' };
+  return { cols: [C('e', 'البائع'), C('newN', 'عملاء جدد', 'num'), C('newS', 'مبيعاتهم', 'money'), C('repN', 'بيانات بيع متكررين', 'num'), C('repS', 'مبيعاتهم', 'money'), C('recN', 'عملاء مسترجعون', 'num'), C('recS', 'مبيعاتهم', 'money'), C('cashS', 'بيع نقدي بدون عميل', 'money')], rows, total: totals(rows, ['newN', 'newS', 'repN', 'repS', 'recN', 'recS', 'cashS']), note: 'الجديد = أول بيان بيع للعميل، المتكرر = اشترى خلال 12 شهر قبلها، المسترجع = آخر شراء قبل أكثر من 12 شهر.' };
 }, { f: ['emp'] });
 R('m-returns', 'العمولات والحوافز', 'المرتجعات وأثرها على العمولات', F => {
   const rows = [];
@@ -959,17 +959,17 @@ R('m-returns', 'العمولات والحوافز', 'المرتجعات وأثر
       rows.push({ no: r.no, date: r.date, inv: src.no, e: e.name, share: share * 100, net: r2(docTotals(r).net * share), claw });
     }
   }
-  return { cols: [C('no', 'المرتجع'), C('date', 'التاريخ'), C('inv', 'الفاتورة'), C('e', 'البائع'), C('share', 'الحصة', 'pct'), C('net', 'قيمة المرتجع بدون ضريبة', 'money'), C('claw', 'العمولة المستردة للفاتورة', 'money')], rows: rows.sort(by(r => r.date, true)), total: totals(rows, ['net']), note: 'الاسترداد يظهر بعد احتساب الدورة التي تشمل تاريخ المرتجع (يشمل استرداد الإلغاء للفاتورة نفسها).' };
+  return { cols: [C('no', 'المرتجع'), C('date', 'التاريخ'), C('inv', 'بيان البيع'), C('e', 'البائع'), C('share', 'الحصة', 'pct'), C('net', 'قيمة المرتجع بدون ضريبة', 'money'), C('claw', 'العمولة المستردة لبيان البيع', 'money')], rows: rows.sort(by(r => r.date, true)), total: totals(rows, ['net']), note: 'الاسترداد يظهر بعد احتساب الدورة التي تشمل تاريخ المرتجع (يشمل استرداد الإلغاء لبيان البيع نفسه).' };
 }, { f: ['emp'] });
 R('m-disc', 'العمولات والحوافز', 'خصومات البائعين', F => {
   const rows = sellerStats(F.from || '2000-01-01', F.to, F.b).filter(r => inCommScope(r.emp) && fEmp(F, r.emp)).map(r => ({ name: r.name, invs: r.invs, gross: r.gross, disc: r.disc, p: r.gross ? r2(r.disc / r.gross * 100) : 0, net: r.net })).sort(by(r => r.p, true));
-  return { cols: [C('name', 'البائع'), C('invs', 'الفواتير', 'num'), C('gross', 'قبل الخصم', 'money'), C('disc', 'الخصومات', 'money'), C('p', 'نسبة الخصم', 'pct'), C('net', 'الصافي', 'money')], rows, total: totals(rows, ['gross', 'disc', 'net']), note: 'بدون ضريبة. نسبة الخصم المرتفعة تقلل مكافأة «انخفاض الخصم» إن كانت مفعّلة.' };
+  return { cols: [C('name', 'البائع'), C('invs', 'بيانات البيع', 'num'), C('gross', 'قبل الخصم', 'money'), C('disc', 'الخصومات', 'money'), C('p', 'نسبة الخصم', 'pct'), C('net', 'الصافي', 'money')], rows, total: totals(rows, ['gross', 'disc', 'net']), note: 'بدون ضريبة. نسبة الخصم المرتفعة تقلل مكافأة «انخفاض الخصم» إن كانت مفعّلة.' };
 }, { f: ['emp'] });
-R('m-collect', 'العمولات والحوافز', 'تحصيل فواتير البائعين', F => {
+R('m-collect', 'العمولات والحوافز', 'تحصيل بيانات بيع البائعين', F => {
   const m = {};
   for (const { d, e, share } of sellerInvs(F)) { const o = m[e.id] || (m[e.id] = { e: e.name, n: 0, tot: 0, due: 0 }); o.n += share; o.tot += docTotals(d).total * share; o.due += invDue(d) * share; }
   const rows = Object.values(m).map(o => ({ e: o.e, n: r2(o.n), tot: r2(o.tot), col: r2(o.tot - o.due), due: r2(o.due), p: o.tot ? r2((o.tot - o.due) / o.tot * 100) : 0 })).sort(by(r => r.p));
-  return { cols: [C('e', 'البائع'), C('n', 'الفواتير', 'num'), C('tot', 'الإجمالي شامل الضريبة', 'money'), C('col', 'المحصّل', 'money'), C('due', 'المتبقي', 'money'), C('p', 'نسبة التحصيل', 'pct')], rows, total: totals(rows, ['tot', 'col', 'due']), note: 'لخطط «الاستحقاق عند التحصيل» العمولة تُستحق بقدر المحصّل.' };
+  return { cols: [C('e', 'البائع'), C('n', 'بيانات البيع', 'num'), C('tot', 'الإجمالي شامل الضريبة', 'money'), C('col', 'المحصّل', 'money'), C('due', 'المتبقي', 'money'), C('p', 'نسبة التحصيل', 'pct')], rows, total: totals(rows, ['tot', 'col', 'due']), note: 'لخطط «الاستحقاق عند التحصيل» العمولة تُستحق بقدر المحصّل.' };
 }, { f: ['emp'] });
 R('m-compare', 'العمولات والحوافز', 'مقارنة أداء البائعين بالفترة السابقة', F => {
   const to = F.to || today(), from = F.from || to.slice(0, 8) + '01', len = daysBetween(from, to) + 1, pf = addDays(from, -len), pt = addDays(from, -1);
@@ -980,11 +980,11 @@ R('m-rank', 'العمولات والحوافز', 'ترتيب البائعين و
   const from = F.from || today().slice(0, 8) + '01', st = sellerStats(from, F.to || today(), F.b).filter(r => inCommScope(r.emp) && fEmp(F, r.emp));
   const pts = id => r2(sum(S.commLines.filter(l => l.emp === id && l.rule === 'points' && inP(l.date, { from, to: F.to })), l => { const ru = ((S.commPlans.find(p => p.id === l.planId) || {}).rules || []).find(r => r.type === 'points'); return ru && num(ru.val) ? l.amount / num(ru.val) : 0; }));
   const rows = st.sort(by(r => r.after, true)).map((r, i) => ({ rk: i + 1, name: r.name, after: r.after, ach: r.ach, invs: r.invs, avg: r.invs ? r2(r.after / r.invs) : 0, pts: pts(r.emp), medal: ['🥇', '🥈', '🥉'][i] || '' }));
-  return { cols: [C('medal', ''), C('rk', 'الترتيب', 'num'), C('name', 'البائع'), C('after', 'صافي المبيعات', 'money'), C('ach', 'إنجاز الهدف', 'pct'), C('invs', 'الفواتير', 'num'), C('avg', 'متوسط الفاتورة', 'money'), C('pts', 'النقاط', 'num')], rows };
+  return { cols: [C('medal', ''), C('rk', 'الترتيب', 'num'), C('name', 'البائع'), C('after', 'صافي المبيعات', 'money'), C('ach', 'إنجاز الهدف', 'pct'), C('invs', 'بيانات البيع', 'num'), C('avg', 'متوسط بيان البيع', 'money'), C('pts', 'النقاط', 'num')], rows };
 }, { f: ['emp'] });
-R('m-shared', 'العمولات والحوافز', 'الفواتير المشتركة بين بائعين', F => {
+R('m-shared', 'العمولات والحوافز', 'بيانات البيع المشتركة بين بائعين', F => {
   const rows = docsOf('inv', d => live(d) && d.coSeller && d.coSeller !== d.seller && inP(d.date, F) && inB(d.branch, F)).map(d => { const ss = invSellers(d), net = docTotals(d).net, a = ss[0], b = ss[1]; return { no: d.no, date: d.date, c: partnerName(d), main: a ? a.emp.name : userName(d.seller), mS: a ? r2(a.share * 100) : 0, co: b ? b.emp.name : userName(d.coSeller), cS: b ? r2(b.share * 100) : 0, net, mN: a ? r2(net * a.share) : 0, cN: b ? r2(net * b.share) : 0, ids: ss.map(x => x.emp.id) }; }).filter(r => r.ids.some(inCommScope) && (!F.emp || r.ids.includes(F.emp)));
-  return { cols: [C('no', 'الفاتورة'), C('date', 'التاريخ'), C('c', 'العميل'), C('main', 'البائع الرئيسي'), C('mS', 'حصته', 'pct'), C('co', 'البائع المشارك'), C('cS', 'حصته', 'pct'), C('net', 'الصافي', 'money'), C('mN', 'نصيب الرئيسي', 'money'), C('cN', 'نصيب المشارك', 'money')], rows, total: totals(rows, ['net', 'mN', 'cN']), note: 'البائع بدون ملف وظيفي مربوط ما تُحسب له عمولة.' };
+  return { cols: [C('no', 'بيان البيع'), C('date', 'التاريخ'), C('c', 'العميل'), C('main', 'البائع الرئيسي'), C('mS', 'حصته', 'pct'), C('co', 'البائع المشارك'), C('cS', 'حصته', 'pct'), C('net', 'الصافي', 'money'), C('mN', 'نصيب الرئيسي', 'money'), C('cN', 'نصيب المشارك', 'money')], rows, total: totals(rows, ['net', 'mN', 'cN']), note: 'البائع بدون ملف وظيفي مربوط ما تُحسب له عمولة.' };
 }, { f: ['emp'] });
 R('m-goals', 'العمولات والحوافز', 'الأهداف ونسب الإنجاز', F => {
   const rows = goalRows(visibleTargets().filter(t => (!F.from || t.to >= F.from) && (!F.to || t.from <= F.to) && (!F.emp || t.emp === F.emp) && (!F.b || t.branch === F.b || (t.scope === 'emp' && (emp(t.emp) || {}).branch === F.b)))).map(r => ({ ...r, sc: TGT_SCOPE[r.scope] + ': ' + r.who, pr: TGT_PERIODS[r.period], m: TGT_METRIC[r.metric || 'sales'], v: num(r.value), ac: r.a.ach, rm: r.a.rem, pp: r.a.pct }));

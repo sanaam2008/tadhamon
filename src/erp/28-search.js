@@ -194,7 +194,7 @@ function globalSources(q) {
 function openGlobalSearch() {
   if ($('#gs-ov')) return;
   const ov = document.createElement('div'); ov.id = 'gs-ov'; ov.className = 'gs-ov';
-  ov.innerHTML = `<div class="gs"><div class="gs-h"><input id="gs-q" type="search" placeholder="ابحث عن أي شي: صنف، رقم، عميل، فاتورة، حساب، تقرير، صفحة…" autocomplete="off"><button class="btn sm" id="gs-x">إغلاق</button></div><div id="gs-r" class="gs-r"><p class="muted small" style="padding:10px">اكتب من أول حرف — الكلمات بأي ترتيب، والهمزات وة/ه ما تفرق، و«-كلمة» تستبعد. الأسهم للتنقل وEnter للفتح.</p></div></div>`;
+  ov.innerHTML = `<div class="gs"><div class="gs-h"><input id="gs-q" type="search" placeholder="ابحث عن أي شي: صنف، رقم، عميل، بيان بيع، حساب، تقرير، صفحة…" autocomplete="off"><button class="btn sm" id="gs-x">إغلاق</button></div><div id="gs-r" class="gs-r"><p class="muted small" style="padding:10px">اكتب من أول حرف — الكلمات بأي ترتيب، والهمزات وة/ه ما تفرق، و«-كلمة» تستبعد. الأسهم للتنقل وEnter للفتح.</p></div></div>`;
   document.body.appendChild(ov);
   const inp = $('#gs-q'), box = $('#gs-r'); let flat = [], act = 0;
   const close = () => ov.remove();

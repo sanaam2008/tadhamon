@@ -6,16 +6,16 @@ const sysMonth = () => today().slice(0, 8) + '01';
 const sysSales = (f, t) => r2(sum(docsOf('inv', d => live(d) && d.date >= f && d.date <= t), d => docTotals(d).total));
 const sysSafe = f => { try { return f(); } catch { return '—'; } };
 const SYSTEMS = [
-  { id: 'sales', t: 'المبيعات وإدارة العملاء', ic: '🛒', c: '#07740b', mod: 'sales', desc: 'عروض الأسعار ← أوامر البيع ← التسليم ← الفاتورة ← التحصيل والمرتجعات',
-    ops: [['#/doc/inv/new', '🧾', 'فاتورة جديدة'], ['#/pos', '⚡', 'نقطة البيع'], ['#/doc/quote/new', '📝', 'عرض سعر'], ['#/doc/so/new', '📦', 'أمر بيع'], ['#/list/dn', '🚚', 'سندات التسليم'], ['#/list/sret', '↩', 'المرتجعات'], ['#/doc/rv/new', '💵', 'سند قبض'], ['#/exits?t=pending', '🚪', 'بانتظار الخروج']],
-    master: [['#/customers', 'العملاء'], ['#/list/inv', 'سجل الفواتير'], ['#/list/quote', 'عروض الأسعار'], ['#/list/so', 'أوامر البيع'], ['#/leads', 'العملاء المحتملون']],
+  { id: 'sales', t: 'المبيعات وإدارة العملاء', ic: '🛒', c: '#07740b', mod: 'sales', desc: 'عروض الأسعار ← أوامر البيع ← التسليم ← بيان البيع ← التحصيل والمرتجعات',
+    ops: [['#/doc/inv/new', '🧾', 'بيان بيع جديد'], ['#/pos', '⚡', 'نقطة البيع'], ['#/doc/quote/new', '📝', 'عرض سعر'], ['#/doc/so/new', '📦', 'أمر بيع'], ['#/list/dn', '🚚', 'سندات التسليم'], ['#/list/sret', '↩', 'المرتجعات'], ['#/doc/rv/new', '💵', 'سند قبض'], ['#/exits?t=pending', '🚪', 'بانتظار الخروج']],
+    master: [['#/customers', 'العملاء'], ['#/list/inv', 'سجل بيانات البيع'], ['#/list/quote', 'عروض الأسعار'], ['#/list/so', 'أوامر البيع'], ['#/leads', 'العملاء المحتملون']],
     reps: { cats: ['المبيعات', 'العملاء المحتملون'] }, imp: ['inv', 'quote', 'so'], links: ['inventory', 'treasury', 'gl', 'promos', 'commissions'],
-    kpis: () => [['مبيعات اليوم', money(sysSales(today(), today()))], ['مبيعات الشهر', money(sysSales(sysMonth(), today()))], ['ذمم العملاء', money(sum(S.customers, c => Math.max(0, custBalance(c.id))))], ['فواتير مفتوحة', docsOf('inv', d => live(d) && invDue(d) > 0.01).length]] },
-  { id: 'pos', t: 'نقاط البيع والورديات', ic: '⚡', c: '#0a8f10', mod: 'sales', desc: 'بيع سريع بالمسح، دفع نقدي/مدى/مقسّم، تعليق الفواتير، الورديات وإقفال الصندوق',
+    kpis: () => [['مبيعات اليوم', money(sysSales(today(), today()))], ['مبيعات الشهر', money(sysSales(sysMonth(), today()))], ['ذمم العملاء', money(sum(S.customers, c => Math.max(0, custBalance(c.id))))], ['بيانات بيع مفتوحة', docsOf('inv', d => live(d) && invDue(d) > 0.01).length]] },
+  { id: 'pos', t: 'نقاط البيع والورديات', ic: '⚡', c: '#0a8f10', mod: 'sales', desc: 'بيع سريع بالمسح، دفع نقدي/مدى/مقسّم، تعليق بيانات البيع، الورديات وإقفال الصندوق',
     ops: [['#/pos', '⚡', 'فتح نقطة البيع'], ['#/shifts', '🕘', 'الورديات'], ['#/labels', '🏷', 'ملصقات الباركود']],
     master: [['#/shifts', 'سجل الورديات'], ['#/items', 'الأصناف والأسعار']],
     reps: { cats: ['نقطة البيع'] }, imp: [], links: ['sales', 'treasury', 'promos'],
-    kpis: () => [['ورديات مفتوحة', S.shifts.filter(s => s.status === 'open').length], ['فواتير اليوم', docsOf('inv', d => live(d) && d.date === today()).length], ['مبيعات اليوم', money(sysSales(today(), today()))]] },
+    kpis: () => [['ورديات مفتوحة', S.shifts.filter(s => s.status === 'open').length], ['بيانات بيع اليوم', docsOf('inv', d => live(d) && d.date === today()).length], ['مبيعات اليوم', money(sysSales(today(), today()))]] },
   { id: 'purchases', t: 'المشتريات وإدارة الموردين', ic: '📦', c: '#1f5fa8', mod: 'purchases', desc: 'أمر الشراء ← الاستلام ← فاتورة المورد ← السداد، مع متوسط التكلفة المرجّح',
     ops: [['#/doc/po/new', '📝', 'أمر شراء'], ['#/list/grn', '📥', 'سندات الاستلام'], ['#/doc/bill/new', '🧾', 'فاتورة مورد'], ['#/list/pret', '↩', 'مرتجع مشتريات'], ['#/doc/pv/new', '💸', 'سند صرف لمورد'], ['#/reorder', '🛒', 'إعادة الطلب']],
     master: [['#/suppliers', 'الموردون'], ['#/list/po', 'أوامر الشراء'], ['#/list/bill', 'فواتير الموردين']],
