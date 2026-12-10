@@ -72,7 +72,7 @@ RU('i-card', 'المخزون', 'كرت الصنف (دفتر المخزون با�
   if (!F.item) return { cols: [C('x', 'اختر الصنف من الفلتر')], rows: [], note: 'اختر صنفاً.' };
   const ms = S.moves.filter(m => m.itemId === F.item && inB(m.branch, F) && (!F.to || m.date <= F.to)).sort(by(m => m.date + m.at));
   let q = 0, v = 0; const rows = [];
-  for (const m of ms) { q = r3(q + m.qty); v = r2(v + mval(m)); if (F.from && m.date < F.from) continue; rows.push({ date: m.date, doc: m.refNo, t: (DOC_TYPES[m.refType] || {}).t || (m.refType === 'cut' ? 'قص' : m.refType), b: branchName(m.branch), roll: (roll(m.rollId) || {}).no || '', inq: m.qty > 0 ? m.qty : '', outq: m.qty < 0 ? -m.qty : '', bal: q, cost: m.cost, val: v }); }
+  for (const m of ms) { q = r3(q + m.qty); v = r2(v + mval(m)); if (F.from && m.date < F.from) continue; rows.push({ date: m.date, doc: m.refNo, t: (DOC_TYPES[m.refType] || {}).t || (m.refType === 'cut' ? 'قص' : m.refType === 'rsplit' ? 'إعادة تقسيم' : m.refType), b: branchName(m.branch), roll: (roll(m.rollId) || {}).no || '', inq: m.qty > 0 ? m.qty : '', outq: m.qty < 0 ? -m.qty : '', bal: q, cost: m.cost, val: v }); }
   const open = rows.length ? r3(rows[0].bal - (rows[0].inq || 0) + (rows[0].outq || 0)) : q;
   return { kpis: [{ t: 'رصيد أول المدة', v: fmtQ(open) }, { t: 'رصيد آخر المدة', v: fmtQ(q) }, ...(canCost() ? [{ t: 'القيمة', v: money(v) }] : [])], cols: [C('date', 'التاريخ'), C('doc', 'المستند'), C('t', 'النوع'), C('b', 'الفرع'), C('roll', 'الرول'), C('inq', 'وارد', 'num'), C('outq', 'صادر', 'num'), C('bal', 'الرصيد', 'num'), ...(canCost() ? [C('cost', 'التكلفة', 'money'), C('val', 'القيمة المتراكمة', 'money')] : [])], rows, note: 'الرصيد التراكمي = السابق + وارد − صادر. القيمة المتراكمة تظهر للمخوّلين بالتكلفة.' };
 }, { f: ['item'] });

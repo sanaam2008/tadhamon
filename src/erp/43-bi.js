@@ -98,7 +98,7 @@ route('bi', () => {
     const its = S.items.filter(i => isStock(i) && i.active !== false);
     const val = i => qtyOf(i.id) * (cost ? num(i.cost) : num(i.price));
     const lastIn = {}; for (const m of S.moves) if (m.qty > 0 && (!lastIn[m.itemId] || m.date > lastIn[m.itemId])) lastIn[m.itemId] = m.date;
-    const lastOut = {}; for (const m of S.moves) if (m.qty < 0 && (!lastOut[m.itemId] || m.date > lastOut[m.itemId])) lastOut[m.itemId] = m.date;
+    const lastOut = {}; for (const m of S.moves) if (m.qty < 0 && m.refType !== 'rsplit' && (!lastOut[m.itemId] || m.date > lastOut[m.itemId])) lastOut[m.itemId] = m.date;
     const rows = its.map(i => { const q0 = qtyOf(i.id); return { i, q: q0, v: r2(Math.max(0, q0) * (cost ? num(i.cost) : num(i.price))), age: lastIn[i.id] ? daysBetween(today(), lastIn[i.id]) : 9999, idle: lastOut[i.id] ? daysBetween(today(), lastOut[i.id]) : 9999 }; });
     const fr = rows.filter(r => !D || r.i.dept === D), withQ = fr.filter(r => r.q > 0.0001), TV = r2(sum(withQ, 'v'));
     const byDept = DEPTS.map(d => ({ id: d, k: d, v: r2(sum(rows.filter(r => r.i.dept === d && r.q > 0), 'v')), c: azDeptColor(d) })).filter(r => r.v > 0).sort(by(r => r.v, true));

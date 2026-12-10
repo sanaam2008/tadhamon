@@ -253,7 +253,7 @@ function exitRows() {
   const dm = new Map(S.docs.map(d => [d.id, d])), rows = [], rbal = {};
   for (const m of S.moves) {
     const rb0 = m.rollId ? num(rbal[m.rollId]) : 0; if (m.rollId) rbal[m.rollId] = r3(rb0 + num(m.qty));
-    if (!(m.qty < 0) || m.note === 'إلغاء') continue;
+    if (!(m.qty < 0) || m.note === 'إلغاء' || m.refType === 'rsplit') continue;
     const d = dm.get(m.refId), it = item(m.itemId) || {};
     if (m.refType === 'trf' && d && m.branch !== d.branch) continue;
     const kind = exitKind(m, d), r = m.rollId ? roll(m.rollId) : null;

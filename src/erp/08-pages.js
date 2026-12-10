@@ -203,12 +203,13 @@ route('rolls', () => {
     title: 'الرولات', mod: 'inventory', rows,
     cols: [{ k: 'no', t: 'رقم الرول' }, { k: 'c', t: 'الصنف', v: r => (item(r.itemId) || {}).code + ' ' + (item(r.itemId) || {}).name }, { k: 'b', t: 'الفرع', v: r => r.branch === 'transit' ? 'في الطريق' : branchName(r.branch) }, { k: 'lot', t: 'التشغيلة' }, { k: 'loc', t: 'الموقع' }, { k: 'origLen', t: 'الأصلي', f: 'num' }, { k: 'rem', t: 'المتبقي', f: 'num' }, { k: 'age', t: 'العمر (يوم)', f: 'num', v: r => daysBetween(r.at, today()) }, { k: 'st', t: 'الحالة', f: 'html', v: r => badge(r.st, ROLL_ST_CLS[r.st]) + (resActive(r) ? ' <small>' + esc(partyName(r.res.partner)) + '</small>' : '') }],
     onRow: r => rollModal(roll(r.id)),
-    extra: `<select id="rl-b">${branchOptions(br, true)}</select><select id="rl-st">${[['', 'كل الحالات'], ...['كامل', 'مفتوح', 'بواقي', 'محجوز', 'تالف'].map(x => [x, x])].map(([v, t]) => opt(v, t, st)).join('')}</select><button class="btn" id="rl-lbl">🏷 ملصقات الرولات المعروضة</button><button class="btn" id="rl-scan">📷 مسح رول</button>${myBranches().some(b => hasBins(b.id)) ? '<button class="btn" id="rl-pa">📍 تخزين في المواقع</button>' : ''}`
+    extra: `<select id="rl-b">${branchOptions(br, true)}</select><select id="rl-st">${[['', 'كل الحالات'], ...['كامل', 'مفتوح', 'بواقي', 'محجوز', 'تالف'].map(x => [x, x])].map(([v, t]) => opt(v, t, st)).join('')}</select><button class="btn" id="rl-lbl">🏷 ملصقات الرولات المعروضة</button><button class="btn" id="rl-scan">📷 مسح رول</button>${canX('roll_split') ? '<button class="btn" id="rl-rs">✂ إعادة تقسيم الأوصال</button>' : ''}${myBranches().some(b => hasBins(b.id)) ? '<button class="btn" id="rl-pa">📍 تخزين في المواقع</button>' : ''}`
   });
   const nav = () => go('#/rolls?' + new URLSearchParams(Object.entries({ b: $('#rl-b').value, st: $('#rl-st').value }).filter(x => x[1])));
   $('#rl-b').onchange = nav; $('#rl-st').onchange = nav;
   $('#rl-lbl').onclick = () => openLabels('roll', rows.map(r => ({ item: item(r.itemId), roll: roll(r.id), qty: 1 })));
   $('#rl-scan').onclick = async () => { const c = await scanCamera('امسح ملصق الرول'); const p = c && parseScan(c); if (p && p.roll) rollModal(p.roll); else if (c) toast('ليس رقم رول: ' + c, 'err'); };
+  const rsb = $('#rl-rs'); if (rsb) rsb.onclick = () => rsplitModal({ branch: br });
   const pa = $('#rl-pa'); if (pa) pa.onclick = async () => { const b = br && hasBins(br) ? br : binBranches().find(x => myBranches().some(m => m.id === x)); await putawayModal(b); ROUTES.rolls(); };
 });
 function rollModal(r) {
@@ -228,6 +229,7 @@ function rollModal(r) {
         logAct('تعديل بيانات رول', r.no); commit(); toast('تم الحفظ'); return true; } },
       { label: '🏷 طباعة ملصق الرول', onClick: () => openLabels(r.piece ? 'piece' : 'roll', [{ item: it, roll: r, piece: r.piece ? r.origLen : 0, qty: 1 }]) },
       ...(r.piece ? [] : [{ label: '✂ قص وطباعة ملصق القطعة', onClick: ov => { const pr = cutPiece(r.id, $('#rm-cut', ov).value); toast('القطعة ' + pr.no + ' جاهزة'); openLabels('piece', [{ item: it, roll: pr, piece: pr.origLen, qty: 1 }]); } }]),
+      ...(canX('roll_split') && myBranches().some(b => b.id === r.branch) ? [{ label: '✂ إعادة تقسيم', onClick: () => { rsplitModal({ branch: r.branch, itemId: r.itemId, rollIds: [r.id] }); return true; } }] : []),
       { label: '🔎 تتبّع', onClick: () => { go('#/reports?r=i-roll-trace&text=' + encodeURIComponent(r.no)); return true; } },
       { label: 'إغلاق', value: null }]
   });
