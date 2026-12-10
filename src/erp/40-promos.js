@@ -30,12 +30,48 @@ const promoUsage = p => promoUsageMap()[p.id] || { uses: 0, amount: 0, custs: {}
 function promoExhausted(p) { const u = promoUsage(p); return (num(p.maxUses) > 0 && u.uses >= num(p.maxUses)) || (num(p.budget) > 0 && u.amount >= num(p.budget)); }
 
 /* ---------- نقاط الولاء: الرصيد محسوب من بيانات البيع (الإلغاء يعكسه تلقائياً) ---------- */
-function custPoints(cid) {
-  const L = loyaltyCfg(); if (!cid) return 0; let pts = 0;
-  for (const d of S.docs) if (d.type === 'inv' && live(d) && d.partner === cid) pts += Math.floor(docTotals(d).total / Math.max(1, num(L.earnPer))) - num(d.redeemPts);
-  for (const d of S.docs) if (d.type === 'sret' && live(d) && d.partner === cid) pts -= Math.floor(docTotals(d).total / Math.max(1, num(L.earnPer)));
-  return Math.max(0, pts);
+const LOY_TIERS0 = [{ name: 'برونزي', min: 0, mult: 1 }, { name: 'فضي', min: 10000, mult: 1 }, { name: 'ذهبي', min: 30000, mult: 1 }, { name: 'بلاتيني', min: 75000, mult: 1 }];
+const loyTiers = () => { const t = loyaltyCfg().tiers; return (Array.isArray(t) && t.length ? t : LOY_TIERS0).slice().sort((a, b) => num(a.min) - num(b.min)); };
+/** مستوى العضوية = مشتريات آخر 12 شهراً قبل التاريخ (بدون المستند نفسه) */
+function loyTierAt(cid, date, exceptId) {
+  const from = addDays(date, -365); let v = 0;
+  for (const d of S.docs) if (d.partner === cid && live(d) && d.id !== exceptId && d.date >= from && d.date <= date) { if (d.type === 'inv') v += docTotals(d).total; else if (d.type === 'sret') v -= docTotals(d).total; }
+  let t = loyTiers()[0]; for (const x of loyTiers()) if (v >= num(x.min)) t = x; return { ...t, spend: r2(v) };
 }
+/** دفتر نقاط العميل: يُبنى من بيانات البيع والمرتجعات المرحّلة والتسويات المعتمدة فقط — تعديل/إلغاء البيان يعكسه تلقائياً ولا يتكرر الاحتساب */
+function custPointsLedger(cid) {
+  const L = loyaltyCfg(), per = Math.max(1, num(L.earnPer)), rows = [];
+  if (!cid) return { rows, balance: 0 };
+  const mult = {};
+  for (const d of S.docs) if (d.type === 'inv' && live(d) && d.partner === cid) {
+    const m = L.tiers === false ? 1 : num(loyTierAt(cid, d.date, d.id).mult) || 1; mult[d.id] = m;
+    const e = Math.floor(docTotals(d).total / per * m);
+    if (e) rows.push({ date: d.date, kind: 'earn', t: 'اكتساب', pts: e, ref: d.no, refId: d.id, note: m !== 1 ? 'مضاعف ' + m : '' });
+    if (num(d.redeemPts)) rows.push({ date: d.date, kind: 'redeem', t: 'استبدال على بيان', pts: -num(d.redeemPts), ref: d.no, refId: d.id });
+  }
+  for (const d of S.docs) if (d.type === 'sret' && live(d) && d.partner === cid) { const p = Math.floor(docTotals(d).total / per * (mult[d.srcId] || 1)); if (p) rows.push({ date: d.date, kind: 'return', t: 'خصم مرتجع', pts: -p, ref: d.no, refId: d.id }); }
+  for (const a of S.loyaltyAdj || []) if (a.custId === cid && a.status === 'approved') {
+    if (a.invId && !(doc(a.invId) && live(doc(a.invId)))) continue; // مكافأة مرتبطة ببيان أُلغي
+    rows.push({ date: a.date, kind: a.kind, t: a.t || (a.kind === 'referral' ? 'مكافأة إحالة' : a.kind === 'reward' ? 'استبدال مكافأة' : 'تسوية'), pts: num(a.pts), ref: a.no, refId: a.id, note: a.note || '' });
+  }
+  rows.sort((a, b) => a.date.localeCompare(b.date) || (b.pts - a.pts));
+  // انتهاء النقاط: كل دفعة مكتسبة تنتهي بعد المدة، والخصم يستهلك الأقدم أولاً
+  const exp = num(L.expiryMonths), out = [], lots = []; let bal = 0;
+  const expireUntil = dt => { for (const l of lots) if (l.left > 0 && l.exp <= dt) { out.push({ date: l.exp, kind: 'expire', t: 'انتهاء صلاحية', pts: -l.left, ref: l.ref, note: 'اكتُسبت ' + l.date }); bal -= l.left; l.left = 0; } };
+  for (const r of rows) {
+    if (exp > 0) expireUntil(r.date);
+    out.push(r); bal += r.pts;
+    if (r.pts > 0) lots.push({ date: r.date, exp: addDays(r.date, Math.round(exp * 30.44)), left: r.pts, ref: r.ref });
+    else { let need = -r.pts; for (const l of lots) { if (need <= 0) break; const x = Math.min(l.left, need); l.left -= x; need -= x; } }
+    if (bal < 0) bal = 0;
+  }
+  if (exp > 0) expireUntil(today());
+  out.sort((a, b) => a.date.localeCompare(b.date));
+  const soon = exp > 0 ? lots.filter(l => l.left > 0 && l.exp <= addDays(today(), 30)).reduce((a, l) => a + l.left, 0) : 0;
+  const nextExp = exp > 0 ? (lots.filter(l => l.left > 0).sort(by(l => l.exp))[0] || {}).exp || '' : '';
+  return { rows: out, balance: Math.max(0, bal), earned: sum(out.filter(r => r.pts > 0), 'pts'), used: -sum(out.filter(r => r.kind === 'redeem' || r.kind === 'reward'), 'pts'), expired: -sum(out.filter(r => r.kind === 'expire'), 'pts'), soon, nextExp };
+}
+const custPoints = cid => custPointsLedger(cid).balance;
 
 /* ---------- محرك السلة ---------- */
 function applyCartPromos(W) {
@@ -203,8 +239,14 @@ async function loyaltyModal() {
   const r = await modal('برنامج نقاط الولاء', `<div class="form-grid">${fld('تفعيل البرنامج', `<label class="chk"><input type="checkbox" name="on" ${L.on ? 'checked' : ''}> مفعّل</label>`, 'chk')}
     ${fld('نقطة لكل (ر.س)', `<input type="number" name="earnPer" value="${esc(L.earnPer)}">`)}${fld('قيمة النقطة (ر.س)', `<input type="number" step="0.01" name="pointValue" value="${esc(L.pointValue)}">`)}
     ${fld('أقل نقاط للاستبدال', `<input type="number" name="minRedeem" value="${esc(L.minRedeem)}">`)}${fld('أقصى نسبة من بيان البيع يُدفع بالنقاط %', `<input type="number" name="maxPct" value="${esc(L.maxPct)}">`)}</div>
-    <p class="muted small">النقاط تُحسب تلقائياً من بيانات بيع العميل المرحّلة (الملغاة والمرتجعات تُخصم)، والاستبدال يظهر خصماً على بيان البيع.</p>`, { actions: [{ label: 'حفظ', cls: 'primary', onClick: ov => readForm(ov) }, { label: 'إلغاء', value: null }] });
+    <h4>الصلاحية والمستويات</h4><div class="form-grid">${fld('انتهاء النقاط بعد (شهر، 0 = لا تنتهي)', `<input type="number" name="expiryMonths" value="${esc(L.expiryMonths || 0)}">`)}</div>
+    <table class="tbl"><tr><th>المستوى</th><th>مشتريات 12 شهراً ≥</th><th>مضاعف النقاط</th></tr>${[0, 1, 2, 3].map(i => { const t = loyTiers()[i] || {}; return `<tr><td><input name="tn${i}" value="${esc(t.name || '')}"></td><td><input type="number" name="tm${i}" value="${esc(t.min ?? '')}"></td><td><input type="number" step="0.05" name="tx${i}" value="${esc(t.mult ?? '')}"></td></tr>`; }).join('')}</table>
+    <h4>المكافآت (تُستبدل بالنقاط باعتماد)</h4><textarea name="rewards" rows="3" placeholder="سطر لكل مكافأة: الاسم | النقاط">${esc((L.rewards || []).map(x => x.name + ' | ' + x.pts).join('\n'))}</textarea>
+    <h4>مكافأة الإحالة</h4><div class="form-grid">${fld('نقاط للمُحيل', `<input type="number" name="refPts" value="${esc(L.refPts ?? 200)}">`)}${fld('أقل قيمة لأول شراء للعميل المُحال', `<input type="number" name="refMin" value="${esc(L.refMin ?? 1000)}">`)}</div>
+    <p class="muted small">النقاط تُحسب تلقائياً من بيانات بيع العميل المرحّلة (الملغاة والمرتجعات تُخصم، وتعديل البيان لا يكرر الاحتساب)، والاستبدال يظهر خصماً على بيان البيع. مكافأة الإحالة تُستحق بعد سداد أول بيان للعميل المُحال بالكامل، وتحتاج اعتماداً، ومرة واحدة لكل عميل.</p>`, { wide: true, actions: [{ label: 'حفظ', cls: 'primary', onClick: ov => readForm(ov) }, { label: 'إلغاء', value: null }] });
   if (!r) return;
-  S.settings.loyalty = { on: !!r.on, earnPer: num(r.earnPer) || 10, pointValue: num(r.pointValue) || 0.1, minRedeem: num(r.minRedeem), maxPct: Math.min(100, num(r.maxPct) || 20) };
+  const tiers = [0, 1, 2, 3].map(i => ({ name: String(r['tn' + i] || '').trim(), min: num(r['tm' + i]), mult: num(r['tx' + i]) || 1 })).filter(t => t.name);
+  const rewards = String(r.rewards || '').split('\n').map(x => x.split('|')).filter(x => x[0].trim() && num(x[1]) > 0).map(x => ({ name: x[0].trim(), pts: num(x[1]) }));
+  S.settings.loyalty = { on: !!r.on, earnPer: num(r.earnPer) || 10, pointValue: num(r.pointValue) || 0.1, minRedeem: num(r.minRedeem), maxPct: Math.min(100, num(r.maxPct) || 20), expiryMonths: Math.max(0, num(r.expiryMonths)), tiers, rewards, refPts: num(r.refPts), refMin: num(r.refMin) };
   logAct('إعداد نقاط الولاء', JSON.stringify(S.settings.loyalty)); commit(); toast('تم الحفظ');
 }

@@ -294,6 +294,7 @@ function headerFields(type, W) {
   const T = DOC_TYPES[type], sale = T.side === 'sale', buy = T.side === 'buy';
   const h = [fld('الفرع', `<select name="branch">${branchOptions(W.branch)}</select>`), fld('التاريخ', `<input type="date" name="date" value="${esc(W.date)}">`)];
   if (sale) h.push(fld('العميل', `<div class="row"><select name="partner">${opt('', '— اختر —', W.partner)}${custOptions(W.partner)}</select><button type="button" class="btn sm" id="quick-cust">+</button></div>`), fld('البائع', `<select name="seller">${userOptions(W.seller)}</select>`));
+  if (sale && W.partner && typeof crmReturnCard === 'function') { const rc = crmReturnCard(W.partner, W); if (rc) h.push(`<div class="fld wide crm-rc-w">${rc}</div>`); }
   if (['quote', 'so', 'inv'].includes(type)) h.push(fld('بائع مشارك (عمولة مشتركة)', `<select name="coSeller">${opt('', '— بدون —', W.coSeller)}${userOptions(W.coSeller)}</select>`), ...(W.coSeller ? [fld('حصة المشارك %', `<input type="number" step="1" min="1" max="99" name="coShare" value="${esc(W.coShare ?? 50)}">`)] : []));
   if (buy) h.push(fld('المورد', `<select name="partner">${opt('', '— اختر —', W.partner)}${suppOptions(W.partner)}</select>`));
   if (type === 'quote') h.push(fld('صالح حتى', `<input type="date" name="validUntil" value="${esc(W.validUntil || addDays(W.date, 7))}">`));

@@ -193,6 +193,7 @@ function crmSearch(Q = {}) {
   const inDate = d => (!Q.from || d >= Q.from) && (!Q.to || d <= Q.to);
   const okCust = c => c && !c.mergedInto && crmVisible(c) && (!city || crmFuzzy((c.city || '') + ' ' + (c.area || ''), city)) && (!Q.customer || c.id === Q.customer);
   const itemHit = d => !itq || (d.lines || []).some(l => { const it = item(l.itemId); return it && (itemMatches(it, itq) || crmFuzzy([it.name, it.code, it.barcode, it.dept, it.group, it.color, l.size, it.size, it.desc].filter(Boolean).join(' '), itq)); });
+  const sq = String(Q.seller || '').trim(), sellerHit = d => !sq || !d || d.seller === sq || d.coSeller === sq || (!!d.seller && crmFuzzy(userName(d.seller), sq));
   const toks = q.split(/\s+/).filter(Boolean);
   const tokHit = (c, d, extra) => toks.every(t => {
     const digits = enDigits(t).replace(/\D/g, '');
@@ -214,7 +215,7 @@ function crmSearch(Q = {}) {
     if (!CRM_SDOCS.includes(d.type) || !d.partner) continue;
     const c = cust(d.partner); if (!okCust(c) || !inDate(d.date)) continue;
     if (hasAmt && !inAmt(docTotals(d).total)) continue;
-    if (!itemHit(d) || !tokHit(c, d)) continue;
+    if (!itemHit(d) || !tokHit(c, d) || !sellerHit(d)) continue;
     rows.push(invRow(d, c, hasAmt ? 'إجمالي مطابق' : 'مستند')); seen.add(d.id);
   }
   // ٢) عمليات السداد (المبلغ = قيمة السند أو الدفعة الموزعة على بيان) ← بيانات البيع المرتبطة
@@ -226,9 +227,9 @@ function crmSearch(Q = {}) {
     if (!hitWhole && !parts.length) continue;
     const targets = (hitWhole ? al : parts).map(a => doc(a.id)).filter(Boolean);
     const payMeta = a => ({ payAmt: a, payDate: p.date, payNo: p.no, method: PAY[p.method] || p.method || '' });
-    if (!targets.length) { if (!itq && tokHit(c, null, p.no)) rows.push({ kind: 'سداد بدون بيان', docId: p.id, type: 'rv', custId: c.id, name: c.name, phone: crmPhones(c)[0] || '', no: p.no, t: 'سند قبض', date: p.date, items: '', total: '', paid: '', due: custBalance(c.id), status: 'رصيد على الحساب', seller: '', ...payMeta(num(p.amount)) }); continue; }
+    if (!targets.length) { if (!itq && !sq && tokHit(c, null, p.no)) rows.push({ kind: 'سداد بدون بيان', docId: p.id, type: 'rv', custId: c.id, name: c.name, phone: crmPhones(c)[0] || '', no: p.no, t: 'سند قبض', date: p.date, items: '', total: '', paid: '', due: custBalance(c.id), status: 'رصيد على الحساب', seller: '', ...payMeta(num(p.amount)) }); continue; }
     for (const d of targets) {
-      if (!itemHit(d) || !tokHit(c, d, p.no)) continue;
+      if (!itemHit(d) || !tokHit(c, d, p.no) || !sellerHit(d)) continue;
       const a = hitWhole ? num(p.amount) : num((parts.find(x => x.id === d.id) || {}).amount);
       const partial = a + 0.01 < docTotals(d).total;
       rows.push(invRow(d, c, partial ? 'دفعة جزئية' : 'سداد', payMeta(a)));
@@ -237,15 +238,39 @@ function crmSearch(Q = {}) {
   // ٣) المبالغ المستردة
   if (hasAmt) for (const p of S.docs) {
     if (p.type !== 'pv' || p.partyType !== 'customer' || !live(p) || !inAmt(num(p.amount)) || !inDate(p.date)) continue;
-    const c = cust(p.partner); if (!okCust(c) || itq || !tokHit(c, null, p.no)) continue;
+    const c = cust(p.partner); if (!okCust(c) || itq || sq || !tokHit(c, null, p.no)) continue;
     rows.push({ kind: 'مبلغ مسترد', docId: p.id, type: 'pv', custId: c.id, name: c.name, phone: crmPhones(c)[0] || '', no: p.no, t: 'سند صرف (استرداد)', date: p.date, items: p.memo || '', total: '', paid: '', due: '', status: 'مسترد', seller: '', payAmt: -num(p.amount), payDate: p.date, method: PAY[p.method] || p.method || '' });
   }
   // ٤) عملاء بدون مستندات يطابقون الجوال/الاسم (عشان ما يضيع عميل مسجل)
-  if (toks.length && !hasAmt && !itq && !Q.from && !Q.to) for (const c of S.customers) {
+  if (toks.length && !hasAmt && !itq && !sq && !Q.from && !Q.to) for (const c of S.customers) {
     if (!okCust(c) || c.cash || rows.some(r => r.custId === c.id)) continue;
     if (tokHit(c, null)) rows.push({ kind: 'عميل', docId: '', type: '', custId: c.id, name: c.name, phone: crmPhones(c)[0] || '', no: c.no || '', t: 'ملف عميل', date: c.createdAt || '', items: '', total: '', paid: '', due: custBalance(c.id), status: crmStats(c).status, seller: c.ownerId ? userName(c.ownerId) : '', payAmt: '', payDate: '', method: '' });
   }
-  return rows.sort((a, b) => String(b.payDate || b.date).localeCompare(String(a.payDate || a.date)));
+  for (const r of rows) r.score = crmScore(r, Q, toks, lo, hi);
+  const mx = Math.max(1, ...rows.map(r => r.score));
+  for (const r of rows) r.match = Math.round(r.score / mx * 100);
+  return rows.sort((a, b) => b.score - a.score || String(b.payDate || b.date).localeCompare(String(a.payDate || a.date)));
+}
+/** درجة التطابق: تطابق تام للجوال/رقم البيان/المبلغ أعلى من الجزئي، والجزئي أعلى من التقريبي */
+function crmScore(r, Q, toks, lo, hi) {
+  let s = 10; const c = cust(r.custId) || {}, d = r.docId ? doc(r.docId) : null, phones = crmPhones(c);
+  for (const t of toks) {
+    const dg = enDigits(t).replace(/\D/g, ''), nt = compactS(normS(t));
+    if (dg.length >= 9 && phones.some(p => p.endsWith(crmPhone(dg).slice(-9)))) s += 40;
+    else if (dg.length >= 4 && phones.some(p => p.includes(dg))) s += 20 + dg.length;
+    if (d && compactS(normS(d.no || '')) === nt) s += 45; else if (d && crmNoHit(d.no || '', t)) s += 20;
+    const nm = compactS(normS(c.name || ''));
+    if (nm === nt) s += 35; else if (nt && nm.includes(nt)) s += 18; else if (crmFuzzy(c.name || '', t)) s += 8;
+  }
+  if (lo !== null || hi !== null) {
+    const a = Q.amount !== undefined && Q.amount !== '' ? num(Q.amount) : (num(lo) + num(hi || lo)) / 2;
+    const v = Math.abs(num(r.payAmt !== '' && r.payAmt != null ? r.payAmt : r.total)), w = Math.max(1, num(Q.tol) || Math.abs(num(hi) - num(lo)) / 2 || a * 0.05);
+    s += Math.max(0, 40 * (1 - Math.abs(v - a) / w)) + (Math.abs(v - a) < 0.01 ? 15 : 0);
+  }
+  if (Q.item && d) { const iq = compactS(normS(Q.item)); if ((d.lines || []).some(l => { const it = item(l.itemId) || {}; return [it.code, it.barcode, it.ean].some(x => x && compactS(normS(x)) === iq); })) s += 30; else s += 10; }
+  if (Q.seller && d && d.seller === Q.seller) s += 10;
+  if (r.date) s += Math.max(0, 5 - daysBetween(r.date, today()) / 365);
+  return Math.round(s * 10) / 10;
 }
 
 /* ---------- المكررون والدمج ---------- */

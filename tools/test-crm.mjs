@@ -104,17 +104,68 @@ const s15 = await p.evaluate(sc => { const u0 = SESSION.userId; SESSION.userId =
 ok('15. البائع يرى عملاءه فقط، ولا يرى الربحية ولا يدير الحملات أو الدمج أو التصدير', s15.a && !s15.z && s15.search === 0 && !s15.cost && !s15.mkt && !s15.exp && !s15.merge && !!s15.profitRep && /صلاحية/.test(s15.e), JSON.stringify(s15));
 // 16) تقارير العملاء تعمل بلا أخطاء + سجل عرض الملف
 const s16 = await p.evaluate(() => { const F = { from: '2000-01-01', to: today(), b: '' }; const bad = []; let n = 0; for (const r of REPORTS.filter(r => r.cat === CRMC)) { n++; try { const o = r.run(F); if (!o || !Array.isArray(o.rows)) bad.push(r.id); } catch (e) { bad.push(r.id + ':' + e.message); } } const risk = REPORTS.find(r => r.id === 'c-risk').run(F).rows.length; return { n, bad, risk }; });
-ok('16. تقارير «العملاء (CRM)» (' + s16.n + ') تعمل بلا أخطاء', s16.n >= 14 && !s16.bad.length, JSON.stringify(s16));
+ok('16. تقارير «العملاء (CRM)» (' + s16.n + ') تعمل بلا أخطاء', s16.n >= 20 && !s16.bad.length, JSON.stringify(s16));
+
+// ── المرحلة المتقدمة
+const a17 = await p.evaluate(sc => { const it = item(sc.it); it.color = it.color || 'رمادي'; it.model = it.model || 'نقشة اختبار'; _crmIdx = null; const f = crmFingerprint(cust(sc.a)); return { col: f.colors[0] && f.colors[0].k, pat: f.patterns[0] && f.patterns[0].k, fav: f.favs.length, per: f.perYear, avg: f.avg }; }, sc);
+ok('17. البصمة الشرائية: الألوان والنقشات والمفضلة والتكرار', !!a17.col && !!a17.pat && a17.fav >= 1 && a17.per > 0 && a17.avg > 0, JSON.stringify(a17));
+const a18 = await p.evaluate(sc => { const own = crmSearch({ seller: sc.own }), sel = crmSearch({ seller: sc.sel }); const sc1 = crmSearch({ q: '0551234567' }); return { own: own.length && own.every(r => doc(r.docId).seller === sc.own), sel: sel.length && sel.every(r => doc(r.docId).seller === sc.sel), byName: crmSearch({ seller: 'بائع' }).length > 0, sorted: sc1.every((r, i) => !i || sc1[i - 1].score >= r.score), top: sc1[0] && sc1[0].match }; }, sc);
+ok('18. البحث باسم الموظف + ترتيب النتائج حسب درجة التطابق', a18.own && a18.sel && a18.sorted && a18.top === 100, JSON.stringify(a18));
+const a19 = await p.evaluate(() => { const L = crmRFM(); return { n: L.length, ok: L.every(x => x.R >= 1 && x.R <= 5 && x.F >= 1 && x.M >= 1 && x.seg), noZero: L.every(x => x.st.n > 0) }; });
+ok('19. تصنيف RFM بدرجات 1-5 لعملاء لهم مشتريات فعلية فقط', a19.n > 0 && a19.ok && a19.noZero, JSON.stringify(a19));
+const a20 = await p.evaluate(sc => {
+  S.settings.loyalty = { on: true, earnPer: 10, pointValue: 0.1, minRedeem: 0, maxPct: 50, expiryMonths: 0 };
+  const P = d => { d.id = uid(); d.status = 'draft'; S.docs.push(d); postDoc(d); return d; };
+  const b0 = custPoints(sc.n);
+  const d = P({ type: 'inv', date: today(), branch: sc.br, partner: sc.n, seller: sc.sel, method: 'cash', paid: 1e9, lines: autoRolls([{ itemId: sc.it, qty: 2, price: 115 }], sc.br) });
+  const b1 = custPoints(sc.n); const again = custPoints(sc.n);
+  const rt = P({ type: 'sret', date: today(), branch: sc.br, partner: sc.n, srcId: d.id, refund: 'credit', reason: 'عيب مصنعي', restock: true, lines: remainingLines(d, 'sret').map(l => ({ ...l, qty: 1 })) });
+  const b2 = custPoints(sc.n); cancelDoc(rt, 'اختبار'); cancelDoc(d, 'اختبار'); const b3 = custPoints(sc.n);
+  // انتهاء الصلاحية
+  S.settings.loyalty.expiryMonths = 3; const old = P({ type: 'inv', date: addDays(today(), -200), branch: sc.br, partner: sc.n, seller: sc.sel, method: 'cash', paid: 1e9, lines: autoRolls([{ itemId: sc.it, qty: 1, price: 230 }], sc.br) });
+  const L = custPointsLedger(sc.n); commit();
+  return { b0, b1, again, b2, b3, exp: L.expired, bal: L.balance, kinds: [...new Set(L.rows.map(r => r.kind))] };
+}, sc);
+ok('20. الولاء: اكتساب بلا تكرار، خصم المرتجع، الإلغاء يعكس، انتهاء الصلاحية', a20.b1 - a20.b0 === 23 && a20.again === a20.b1 && a20.b2 === a20.b1 - 11 && a20.b3 === a20.b0 && a20.exp === 23 && a20.bal === a20.b0, JSON.stringify(a20));
+const a21 = await p.evaluate(sc => { let e = ''; try { crmSaveMeasure({ custId: sc.a, room: 'مجلس', len: 0, wid: 4 }); } catch (x) { e = x.message; } const m = crmSaveMeasure({ custId: sc.a, room: 'مجلس رجال', len: 5.5, wid: 4, floor: 'بلاط', product: 'موكيت', date: today(), photos: [] }); return { e, area: m.area, no: m.no }; }, sc);
+ok('21. ملف المقاسات: المساحة تلقائية والتحقق من الأبعاد', /أكبر من صفر/.test(a21.e) && a21.area === 22 && !!a21.no, JSON.stringify(a21));
+const a22 = await p.evaluate(sc => { const c = cust(sc.a); crmSetPrefs(c, { colors: 'بيج، رمادي', budget: '5000' }, 'طلب العميل'); const same = crmSetPrefs(c, { colors: 'بيج، رمادي', budget: '5000' }); crmDeletePrefs(c); return { same, gone: !c.prefs, log: c.prefsLog.map(x => x.act).join('|') }; }, sc);
+ok('22. التفضيلات: تحديث مع سجل، وحذف بطلب العميل', a22.same === false && a22.gone && a22.log === 'تحديث|حذف بطلب العميل', JSON.stringify(a22));
+const a23 = await p.evaluate(sc => { S.settings.crmWarranty = { [item(sc.it).dept]: 12 }; const inv = docsOf('inv', d => live(d) && d.partner === sc.z)[0]; S.installs.push({ id: uid(), no: 'IN-T1', date: addDays(today(), -290), customerId: sc.z, refId: inv.id, status: 'منجز', doneAt: addDays(today(), -290), techs: [], address: 'حي الشهداء' }); const w = crmWarranties(sc.z)[0]; return { months: w.months, end: w.end, exp: addMonths(addDays(today(), -290), 12), st: w.status, site: w.site }; }, sc);
+ok('23. الضمان من تاريخ التركيب المنجز ومدة المجموعة', a23.months === 12 && a23.end === a23.exp && a23.st === 'ساري' && a23.site === 'حي الشهداء', JSON.stringify(a23));
+const a24 = await p.evaluate(sc => { const inv = docsOf('inv', d => live(d) && d.partner === sc.a)[0]; let e1 = ''; try { crmSaveTicket({ custId: sc.a, invId: docsOf('inv', d => d.partner === sc.z)[0].id, desc: 'x', kind: 'تركيب' }); } catch (x) { e1 = x.message; } const k = crmSaveTicket({ custId: sc.a, invId: inv.id, desc: 'تموج في الموكيت', kind: 'تركيب', slaDays: 2, date: addDays(today(), -5), pri: 2, owner: sc.own }); const late = crmTkLate(k); let e2 = ''; try { crmTicketStatus(k, 'closed', {}); } catch (x) { e2 = x.message; } crmTicketStatus(k, 'resolved', { resolution: 'إعادة شد', sat: 4 }); return { e1, late, e2, st: k.status, sat: k.sat, log: k.log.length, w: crmWarranties(sc.a).some(w => w.tickets) }; }, sc);
+ok('24. الشكاوى: الربط بالبيان، مدة الحل، إلزام النتيجة، قياس الرضا', /لا يخص/.test(a24.e1) && a24.late && /نتيجة/.test(a24.e2) && a24.st === 'resolved' && a24.sat === 4 && a24.log >= 2 && a24.w, JSON.stringify(a24));
+const a25 = await p.evaluate(sc => { const full = crmReturnCard(sc.a, { lines: [], branch: sc.br }); const u0 = SESSION.userId; SESSION.userId = sc.sel; const lim = crmReturnCard(sc.z, { lines: [], branch: sc.br }); SESSION.userId = u0; const up = crmUpsell(sc.a, [], sc.br); return { full: /عميل عائد/.test(full) && /إجمالي المشتريات/.test(full), lim: /خارج صلاحيتك/.test(lim) && !/إجمالي المشتريات/.test(lim), up: up.length, why: up.every(x => x.why.length) }; }, sc);
+ok('25. تنبيه عودة العميل أثناء البيع حسب الصلاحية + اقتراحات بسبب', a25.full && a25.lim && a25.why, JSON.stringify(a25));
+const a26 = await p.evaluate(sc => {
+  S.settings.loyalty = { ...S.settings.loyalty, expiryMonths: 0, refPts: 100, refMin: 100 };
+  const nc = { id: uid(), no: nextNo('C', 4), name: 'عميل محال جديد', phone: '0533334444', active: true, createdAt: today() }; S.customers.push(nc);
+  const e = []; for (const [c, r] of [[nc, nc.id], [cust(sc.a), sc.z]]) { try { crmSetReferrer(c, r); } catch (x) { e.push(x.message); } }
+  crmSetReferrer(nc, sc.z); try { crmSetReferrer(nc, sc.a); } catch (x) { e.push(x.message); }
+  const P = d => { d.id = uid(); d.status = 'draft'; S.docs.push(d); postDoc(d); return d; };
+  const d = P({ type: 'inv', date: today(), branch: sc.br, partner: nc.id, seller: sc.sel, method: 'credit', lines: autoRolls([{ itemId: sc.it, qty: 1, price: 230 }], sc.br) });
+  const st1 = crmReferrals().find(x => x.c.id === nc.id).st; let e2 = ''; try { crmGrantReferral(nc.id); } catch (x) { e2 = x.message; }
+  P({ type: 'rv', date: today(), branch: sc.br, partyType: 'customer', partner: nc.id, amount: 230, method: 'cash', allocations: [{ id: d.id, amount: 230 }] }); _crmIdx = null;
+  const st2 = crmReferrals().find(x => x.c.id === nc.id).st; const b0 = custPoints(sc.z); crmGrantReferral(nc.id); const b1 = custPoints(sc.z);
+  let e3 = ''; try { crmGrantReferral(nc.id); } catch (x) { e3 = x.message; }
+  return { e, st1, e2, st2, gain: b1 - b0, e3 };
+}, sc);
+ok('26. الإحالات: منع التلاعب، الاستحقاق بعد السداد، الصرف مرة واحدة', a26.e.length === 3 && a26.st1 === 'بانتظار السداد' && /غير مستحقة/.test(a26.e2) && a26.st2 === 'مستحقة' && a26.gain === 100 && /التكرار|سابقاً/.test(a26.e3), JSON.stringify(a26));
 
 // ── الواجهة: كل التبويبات + ملف 360 بكل تبويباته + سجل العرض
-const tabs = ['dash', 'search', 'list', 'alerts', 'seg', 'camp', 'tpl', 'consent', 'dup', 'set'];
+const tabs = ['dash', 'search', 'list', 'alerts', 'rfm', 'care', 'loy', 'seg', 'camp', 'tpl', 'consent', 'dup', 'set'];
 const ui = [];
 for (const t of tabs) { await p.evaluate(t => go('#/crm?t=' + t), t); await p.waitForTimeout(250); const bad = await p.evaluate(() => /تعذر العرض|undefined|NaN/.test($('#view').innerText)); if (bad) ui.push(t); }
 ok('واجهة #/crm: كل التبويبات تُعرض بلا أخطاء', !ui.length, ui.join());
 const ui2 = [];
-for (const t of ['info', 'invs', 'pays', 'items', 'rets', 'quotes', 'proj', 'notes', 'comms', 'camps', 'consent', 'behav']) { await p.evaluate(([id, t]) => go('#/c360/' + id + '?t=' + t), [sc.a, t]); await p.waitForTimeout(200); const bad = await p.evaluate(() => /undefined|NaN|تعذر/.test($('#view').innerText)); if (bad) ui2.push(t); }
-const viewLog = await p.evaluate(sc => S.activity ? S.activity.filter(a => a.action === 'عرض ملف عميل' && a.ref === sc.a).length : (S.log || []).filter(a => /عرض ملف عميل/.test(JSON.stringify(a))).length, sc);
-ok('ملف العميل 360: 12 تبويب بلا أخطاء + تسجيل العرض مرة واحدة', !ui2.length && viewLog === 1, ui2.join() + ' log=' + viewLog);
+for (const t of ['info', 'invs', 'pays', 'items', 'rets', 'quotes', 'proj', 'notes', 'comms', 'camps', 'consent', 'behav', 'fp', 'meas', 'prefs', 'warr', 'tick', 'loy', 'ref']) { await p.evaluate(([id, t]) => go('#/c360/' + id + '?t=' + t), [sc.a, t]); await p.waitForTimeout(200); const bad = await p.evaluate(() => /undefined|NaN|تعذر/.test($('#view').innerText)); if (bad) ui2.push(t); }
+const viewLog = await p.evaluate(sc => S.activity ? S.activity.filter(a => a.action === 'عرض ملف عميل' && a.ref === sc.a).length : (S.log || []).filter(a => a.action === 'عرض ملف عميل' && a.ref === sc.a).length, sc);
+ok('ملف العميل 360: 19 تبويب بلا أخطاء + تسجيل العرض مرة واحدة', !ui2.length && viewLog === 1, ui2.join() + ' log=' + viewLog);
+await p.evaluate(id => go('#/doc/inv/new?customer=' + id), sc.a); await p.waitForTimeout(400);
+const invCard = await p.evaluate(() => !!$('.crm-rc') && /عميل عائد/.test($('.crm-rc').innerText));
+await p.evaluate(() => go('#/pos')); await p.waitForTimeout(400);
+const posCard = await p.evaluate(async () => { const i = $('#p-qp'); if (!i) return 'no-input'; i.value = '0551234567'; i.dispatchEvent(new Event('input')); await new Promise(r => setTimeout(r, 500)); return !!$('#p-crm .crm-rc'); });
+ok('تنبيه العميل العائد يظهر في بيان البيع ونقطة البيع', invCard && posCard === true, invCard + ',' + posCard);
 await p.evaluate(q => go('#/crm?t=search&q=4567&amount=200'), 0); await p.waitForTimeout(300);
 const clickTo = await p.evaluate(() => { const tr = $('#view tr.click'); if (!tr) return ''; tr.click(); return location.hash; });
 await p.waitForTimeout(300);

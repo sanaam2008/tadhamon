@@ -104,6 +104,7 @@ route('pos', () => {
       <section class="pos2-r">
         <div class="pos-cust">${c ? `<div class="pos-cc"><b>${esc(c.name)}</b><small dir="ltr">${esc(c.phone || '')}</small><button class="btn sm ghost" id="p-cx">✕</button></div>`
           : `<div class="pos-qc"><input id="p-qn" placeholder="اسم العميل (اختياري)" value="${esc(P.qc.name)}"><input id="p-qp" inputmode="tel" dir="ltr" placeholder="05xxxxxxxx" value="${esc(P.qc.phone)}"><button class="btn sm" id="p-cs" title="اختيار عميل مسجّل">👤</button></div><small class="muted" id="p-qh">${P.qc.phone && S.customers.find(x => normPhone(x.phone) === normPhone(P.qc.phone)) ? '✔ عميل مسجّل: ' + esc(S.customers.find(x => normPhone(x.phone) === normPhone(P.qc.phone)).name) : 'عميل سريع: الاسم والجوال يكفيان — يُحفظ تلقائياً مع البيع'}</small>`}</div>
+        <div id="p-crm"></div>
         ${priceModeBar()}<div class="pos-cart">${W.lines.length ? W.lines.map((l, i) => { const it = item(l.itemId); const lt = r2(num(l.qty) * num(l.price) * (1 - num(l.disc) / 100)); return `<div class="pos-ln" data-i="${i}">
             <div class="pos-ln-h"><b>${esc(it.name)}</b>${l.clearId ? ' ' + badge('تصفية', 'warn') : ''}${l.promo ? ' ' + badge(esc(l.promo), 'ok') : ''}<button class="pos-del" title="حذف">🗑</button></div>
             <div class="pos-ln-b">${isRollItem(it) ? `<select class="p-roll">${opt('', 'الرول —', l.rollId)}${rollsOf(it.id, W.branch).map(r => opt(r.id, r.no + ' (' + fmtQ(r.rem) + ')', l.rollId)).join('')}</select>` : ''}
@@ -137,6 +138,8 @@ route('pos', () => {
       const r = await modal('اختيار عميل', `${fld('العميل', `<select id="pc-s">${custOptions(W.partner)}</select>`)}`, { actions: [{ label: 'اختيار', cls: 'primary', onClick: ov => $('#pc-s', ov).value }, { label: 'عميل جديد بالتفاصيل', onClick: async () => { const c = await customerModal(); return c && c.id; } }, { label: 'إلغاء', value: null }] });
       if (r) { P.custId = r; draw(); }
     };
+    const posCrm = () => { const el = $('#p-crm'); if (!el || typeof crmReturnCard !== 'function') return; const ph = typeof crmPhone === 'function' ? crmPhone(P.qc.phone) : ''; const id = P.custId || (ph.length >= 10 ? (S.customers.find(x => !x.mergedInto && !x.cash && crmPhones(x).includes(ph)) || {}).id : ''); el.innerHTML = id ? crmReturnCard(id, W, true) : ''; $$('.crm-upi', el).forEach(x => x.onclick = () => addScan(x.dataset.code)); };
+    posCrm(); if (qp) qp.addEventListener('input', debounce(posCrm, 300));
     bindPriceMode(document, draw);
     const cx = $('#p-cx'); if (cx) cx.onclick = () => { P.custId = ''; draw(); };
     // السلة

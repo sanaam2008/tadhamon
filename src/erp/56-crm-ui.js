@@ -51,18 +51,18 @@ const CRM_VIEWS = {
   },
   search() {
     const q = CUR.q, g = k => q.get(k) || '';
-    const has = ['q', 'amount', 'amtFrom', 'amtTo', 'item', 'from', 'to', 'city'].some(k => g(k));
-    const Q = { q: g('q'), amount: g('amount'), tol: g('tol'), amtFrom: g('amtFrom'), amtTo: g('amtTo'), item: g('item'), from: g('from'), to: g('to'), city: g('city') };
+    const has = ['q', 'amount', 'amtFrom', 'amtTo', 'item', 'from', 'to', 'city', 'seller'].some(k => g(k));
+    const Q = { q: g('q'), amount: g('amount'), tol: g('tol'), amtFrom: g('amtFrom'), amtTo: g('amtTo'), item: g('item'), from: g('from'), to: g('to'), city: g('city'), seller: g('seller') };
     const rows = has ? crmSearch(Q) : [];
     const amt = !!(Q.amount || Q.amtFrom || Q.amtTo);
-    const cols = [{ k: 'name', t: 'العميل' }, { k: 'phone', t: 'الجوال', f: 'html', v: r => r.phone ? `<span dir="ltr">${esc(r.phone)}</span>` : '' }, { k: 'no', t: 'المستند', f: 'html', v: r => `<b dir="ltr">${esc(r.no)}</b><small class="muted d-b">${esc(r.t || '')}</small>` }, { k: 'date', t: 'التاريخ' },
+    const cols = [{ k: 'match', t: 'التطابق', f: 'html', v: r => `<b class="${r.match >= 80 ? 'ok' : r.match >= 50 ? '' : 'muted'}">${r.match}%</b>` }, { k: 'name', t: 'العميل' }, { k: 'phone', t: 'الجوال', f: 'html', v: r => r.phone ? `<span dir="ltr">${esc(r.phone)}</span>` : '' }, { k: 'no', t: 'المستند', f: 'html', v: r => `<b dir="ltr">${esc(r.no)}</b><small class="muted d-b">${esc(r.t || '')}</small>` }, { k: 'date', t: 'التاريخ' },
       ...(amt ? [{ k: 'kind', t: 'نوع المطابقة' }, { k: 'payAmt', t: 'مبلغ السداد', f: 'money' }, { k: 'payDate', t: 'تاريخ السداد' }, { k: 'method', t: 'وسيلة الدفع' }] : []),
       { k: 'items', t: 'الأصناف' }, { k: 'total', t: 'إجمالي البيان', f: 'money' }, { k: 'paid', t: 'المدفوع', f: 'money' }, { k: 'due', t: 'المتبقي', f: 'money' }, { k: 'status', t: 'الحالة' }, { k: 'seller', t: 'الموظف' }];
     return `<div class="card"><form id="cs-f" class="crm-sf">
       <input name="q" id="cs-q" value="${esc(Q.q)}" placeholder="جوال (كامل أو آخر 4) / رقم بيان / اسم عميل / صنف — أي شيء" autofocus autocomplete="off" class="crm-q">
       <div class="form-grid">${fld('مبلغ السداد أو البيان', `<input name="amount" inputmode="decimal" value="${esc(Q.amount)}" placeholder="مثال 1500">`)}${fld('± هامش', `<input name="tol" inputmode="decimal" value="${esc(Q.tol)}" placeholder="مثال 50">`)}
       ${fld('أو مبلغ من', `<input name="amtFrom" inputmode="decimal" value="${esc(Q.amtFrom)}">`)}${fld('إلى', `<input name="amtTo" inputmode="decimal" value="${esc(Q.amtTo)}">`)}
-      ${fld('الصنف (اسم/رقم/باركود/لون/مقاس/مجموعة)', `<input name="item" value="${esc(Q.item)}">`)}${fld('المدينة', `<input name="city" value="${esc(Q.city)}">`)}
+      ${fld('الصنف (اسم/رقم/باركود/لون/مقاس/مجموعة)', `<input name="item" value="${esc(Q.item)}">`)}${fld('المدينة', `<input name="city" value="${esc(Q.city)}">`)}${fld('الموظف (البائع)', `<select name="seller">${opt('', 'الكل', Q.seller)}${userOptions(Q.seller)}</select>`)}
       ${fld('من تاريخ', `<input type="date" name="from" value="${esc(Q.from)}">`)}${fld('إلى تاريخ', `<input type="date" name="to" value="${esc(Q.to)}">`)}</div>
       <div class="row-btns"><button class="btn primary">بحث</button><a class="btn" href="#/crm?t=search">مسح</a></div></form>
       <p class="muted small">المعايير تتجمع (جوال + مبلغ، صنف + تاريخ، مبلغ + تاريخ سداد…). البحث يتسامح مع الهمزات والمسافات وخطأ حرف في الأسماء، والجوال بصيغة 05 أو 966 أو آخر 4/6 أرقام. البحث بالمبلغ يميّز: إجمالي البيان، السداد، الدفعة الجزئية، والمبلغ المسترد.</p></div>
@@ -192,6 +192,7 @@ function crmCampView(k) {
 /* ---------- ملف العميل الشامل ---------- */
 const C360_TABS = [['info', 'المعلومات'], ['invs', 'بيانات البيع'], ['pays', 'المدفوعات'], ['items', 'الأصناف'], ['rets', 'المرتجعات'], ['quotes', 'عروض الأسعار'], ['proj', 'المشاريع والتركيب'], ['notes', 'الملاحظات'], ['comms', 'سجل التواصل'], ['camps', 'الحملات'], ['consent', 'الموافقات التسويقية'], ['behav', 'تحليل السلوك']];
 const _c360Seen = new Set();
+const C360_EXT = {};
 route('c360', id => {
   guard('crm');
   let c = cust(id); if (c && c.mergedInto) { toast('هذا الملف مدموج في ملف آخر'); return go('#/c360/' + c.mergedInto); }
@@ -230,7 +231,9 @@ route('c360', id => {
         <h4>المشتريات آخر 12 شهراً</h4><div class="c360-bars">${last12.map(x => `<div title="${esc(x.m)}: ${fmt(x.v)}"><i style="height:${Math.round(x.v / mx * 100)}%"></i><small>${esc(x.m.slice(5))}</small></div>`).join('')}</div>
         <h4>توزيع المشتريات حسب المجموعة</h4>${table([{ k: 0, t: 'المجموعة', v: x => x[0] }, { k: 1, t: 'صافي القيمة', f: 'money', v: x => x[1] }, { k: 2, t: '%', f: 'pct', v: x => r2(x[1] / tot * 100) }], dep, { empty: 'لا يوجد' })}</div>`; }
   };
+  for (const [k, x] of Object.entries(C360_EXT)) T[k] = () => x.html(c, st, b);
   view().innerHTML = `<div class="crm c360">${head}${T[tab]()}</div>`;
+  if (C360_EXT[tab] && C360_EXT[tab].bind) C360_EXT[tab].bind(c);
   // ربط
   if ($('#cc-wa')) $('#cc-wa').onclick = () => { window.open(waLink(ph, 'السلام عليكم ' + c.name + '، معك ' + crmCompany()), '_blank', 'noopener'); crmLogContactSilent(c, { ch: 'wa', note: 'فُتح رابط واتساب — ليس تأكيداً للإرسال', status: 'opened' }); commit(); toast('فُتح واتساب — سجّل نتيجة التواصل بعدها'); };
   if ($('#cc-copy')) $('#cc-copy').onclick = async () => { try { await navigator.clipboard.writeText(ph); toast('نُسخ الرقم'); } catch (e) { toast(ph); } };
@@ -260,8 +263,8 @@ const CRM_BIND = {
   dash() { const D = crmDashData(); const top = D.buyers.slice().sort(by(x => x.st.spent, true)).slice(0, 10); bindRows($('.crm-grid .card'), top, x => go('#/c360/' + x.c.id)); },
   search() {
     $('#cs-f').onsubmit = e => { e.preventDefault(); const f = readForm(e.target); go('#/crm?' + new URLSearchParams({ t: 'search', ...Object.fromEntries(Object.entries(f).filter(x => String(x[1]).trim())) })); };
-    const q = CUR.q, has = ['q', 'amount', 'amtFrom', 'amtTo', 'item', 'from', 'to', 'city'].some(k => q.get(k));
-    if (has) { const rows = crmSearch(Object.fromEntries(['q', 'amount', 'tol', 'amtFrom', 'amtTo', 'item', 'from', 'to', 'city'].map(k => [k, q.get(k) || '']))); bindRows(view(), rows, r => go('#/c360/' + r.custId + (r.docId && r.type === 'inv' ? '?t=invs&d=' + r.docId : r.type === 'quote' ? '?t=quotes' : r.type === 'sret' ? '?t=rets' : r.type === 'rv' || r.type === 'pv' ? '?t=pays' : ''))); }
+    const q = CUR.q, has = ['q', 'amount', 'amtFrom', 'amtTo', 'item', 'from', 'to', 'city', 'seller'].some(k => q.get(k));
+    if (has) { const rows = crmSearch(Object.fromEntries(['q', 'amount', 'tol', 'amtFrom', 'amtTo', 'item', 'from', 'to', 'city', 'seller'].map(k => [k, q.get(k) || '']))); bindRows(view(), rows, r => go('#/c360/' + r.custId + (r.docId && r.type === 'inv' ? '?t=invs&d=' + r.docId : r.type === 'quote' ? '?t=quotes' : r.type === 'sret' ? '?t=rets' : r.type === 'rv' || r.type === 'pv' ? '?t=pays' : ''))); }
     const i = $('#cs-q'); if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); }
   },
   list() {

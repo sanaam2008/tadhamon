@@ -154,7 +154,7 @@ async function installModal(i, refId) {
     { k: 'refId', t: 'مرتبط ببيان بيع / أمر بيع', type: 'select', opts: () => [['', '—']].concat(S.docs.filter(d => ['inv', 'so'].includes(d.type) && live(d)).slice(-200).reverse().map(d => [d.id, d.no + ' — ' + partnerName(d)])) },
     { k: 'projectId', t: 'المشروع', type: 'select', opts: () => [['', '—']].concat(S.projects.map(p => [p.id, p.name])) },
     { k: 'address', t: 'العنوان', type: 'textarea' }, { k: 'meters', t: 'الأمتار المركبة', type: 'number' },
-    { k: 'status', t: 'الحالة', type: 'select', opts: INSTALL_ST }, { k: 'notes', t: 'ملاحظات', type: 'textarea' }
+    { k: 'status', t: 'الحالة', type: 'select', opts: INSTALL_ST }, { k: 'warrantyMonths', t: 'مدة الضمان (شهر) — فارغ = حسب المجموعة', type: 'number' }, { k: 'notes', t: 'ملاحظات', type: 'textarea' }
   ], i, { wide: true, onSave: o => { if (isNew) { o.no = nextNo('IN', 4); S.installs.push(o); } if (o.status === 'منجز' && !o.doneAt) o.doneAt = today(); logAct(isNew ? 'جدولة تركيب' : 'تحديث تركيب', o.no + ' — ' + o.status); } });
   if (r) {
     if (await confirmBox('تم الحفظ. تبي تفتح "محضر تركيب" معبّى ببيانات الموعد؟', 'محضر تركيب')) return openInstallForm(r);
