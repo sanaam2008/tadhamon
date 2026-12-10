@@ -104,11 +104,11 @@ route('pos', () => {
       <section class="pos2-r">
         <div class="pos-cust">${c ? `<div class="pos-cc"><b>${esc(c.name)}</b><small dir="ltr">${esc(c.phone || '')}</small><button class="btn sm ghost" id="p-cx">✕</button></div>`
           : `<div class="pos-qc"><input id="p-qn" placeholder="اسم العميل (اختياري)" value="${esc(P.qc.name)}"><input id="p-qp" inputmode="tel" dir="ltr" placeholder="05xxxxxxxx" value="${esc(P.qc.phone)}"><button class="btn sm" id="p-cs" title="اختيار عميل مسجّل">👤</button></div><small class="muted" id="p-qh">${P.qc.phone && S.customers.find(x => normPhone(x.phone) === normPhone(P.qc.phone)) ? '✔ عميل مسجّل: ' + esc(S.customers.find(x => normPhone(x.phone) === normPhone(P.qc.phone)).name) : 'عميل سريع: الاسم والجوال يكفيان — يُحفظ تلقائياً مع البيع'}</small>`}</div>
-        <div class="pos-cart">${W.lines.length ? W.lines.map((l, i) => { const it = item(l.itemId); const lt = r2(num(l.qty) * num(l.price) * (1 - num(l.disc) / 100)); return `<div class="pos-ln" data-i="${i}">
+        ${priceModeBar()}<div class="pos-cart">${W.lines.length ? W.lines.map((l, i) => { const it = item(l.itemId); const lt = r2(num(l.qty) * num(l.price) * (1 - num(l.disc) / 100)); return `<div class="pos-ln" data-i="${i}">
             <div class="pos-ln-h"><b>${esc(it.name)}</b>${l.clearId ? ' ' + badge('تصفية', 'warn') : ''}${l.promo ? ' ' + badge(esc(l.promo), 'ok') : ''}<button class="pos-del" title="حذف">🗑</button></div>
             <div class="pos-ln-b">${isRollItem(it) ? `<select class="p-roll">${opt('', 'الرول —', l.rollId)}${rollsOf(it.id, W.branch).map(r => opt(r.id, r.no + ' (' + fmtQ(r.rem) + ')', l.rollId)).join('')}</select>` : ''}
               <span class="pos-step"><button class="p-dec">−</button><input class="p-qty" type="number" step="0.01" value="${esc(l.qty)}"><button class="p-inc">+</button></span>
-              <label>× <input class="p-price" type="number" step="0.01" value="${esc(l.price)}"></label><label>خصم% <input class="p-disc" type="number" step="0.01" value="${esc(l.disc || 0)}"></label><b class="pos-lt">${money(lt)}</b></div></div>`; }).join('')
+              <label>× <input class="p-price" type="number" step="0.01" value="${esc(priceMode() === 'ex' ? exOfInc(l.price) : l.price)}" title="${priceMode() === 'ex' ? 'السعر قبل الضريبة' : 'السعر شامل الضريبة'}"><small class="muted pm-alt">${priceMode() === 'ex' ? 'شامل ' + fmt(l.price) : 'قبل ض ' + fmt(exOfInc(l.price))}</small></label><label>خصم% <input class="p-disc" type="number" step="0.01" value="${esc(l.disc || 0)}"></label><b class="pos-lt">${money(lt)}<small class="muted">ضريبة ${fmt(r2(lt - lt / (1 + vatRate())))}</small></b></div></div>`; }).join('')
           : '<div class="pos-empty">🛒<p>السلة فاضية — امسح أو اختر صنفاً</p></div>'}</div>
         <div class="pos-promo"><input id="p-cp" dir="ltr" placeholder="🎟 كوبون" value="${esc(P.coupon || '')}">${loyaltyCfg().on && W.partner && !(cust(W.partner) || {}).cash ? `<input id="p-pts" type="number" placeholder="⭐ نقاط (الرصيد ${custPoints(W.partner)})" value="${esc(P.redeemPts || '')}">` : ''}</div>
         ${W.couponErr ? `<small class="bad">${esc(W.couponErr)}</small>` : ''}${(W.promoInfo || []).length ? `<div class="pos-pi">${W.promoInfo.map(x => `<span>🎁 ${esc(x.name)} <b>−${money(x.amount)}</b></span>`).join('')}</div>` : ''}${W.cashbackPromo ? `<div class="pos-pi"><span>🎟 يستحق قسيمة استرداد للزيارة القادمة</span></div>` : ''}
@@ -137,6 +137,7 @@ route('pos', () => {
       const r = await modal('اختيار عميل', `${fld('العميل', `<select id="pc-s">${custOptions(W.partner)}</select>`)}`, { actions: [{ label: 'اختيار', cls: 'primary', onClick: ov => $('#pc-s', ov).value }, { label: 'عميل جديد بالتفاصيل', onClick: async () => { const c = await customerModal(); return c && c.id; } }, { label: 'إلغاء', value: null }] });
       if (r) { P.custId = r; draw(); }
     };
+    bindPriceMode(document, draw);
     const cx = $('#p-cx'); if (cx) cx.onclick = () => { P.custId = ''; draw(); };
     // السلة
     $$('.pos-ln').forEach(row => {
@@ -145,7 +146,7 @@ route('pos', () => {
       $('.p-qty', row).onchange = e => { l.qty = num(e.target.value); reRoll(); draw(); };
       $('.p-inc', row).onclick = () => { l.qty = r3(num(l.qty) + 1); reRoll(); draw(); };
       $('.p-dec', row).onclick = () => { l.qty = r3(Math.max(0, num(l.qty) - 1)); if (!l.qty) W.lines.splice(+row.dataset.i, 1); else reRoll(); draw(); };
-      $('.p-price', row).onchange = e => { l.price = num(e.target.value); draw(); };
+      $('.p-price', row).onchange = e => { l.price = priceMode() === 'ex' ? incOfEx(e.target.value) : num(e.target.value); draw(); };
       $('.p-disc', row).onchange = e => { l.disc = num(e.target.value); draw(); };
       const r = $('.p-roll', row); if (r) r.onchange = e => { l.rollId = e.target.value; draw(); };
       $('.pos-del', row).onclick = () => { W.lines.splice(+row.dataset.i, 1); draw(); };

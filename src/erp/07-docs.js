@@ -182,8 +182,9 @@ function editDoc(type, W) {
     const out = STOCK_OUT.includes(type), rin = ROLL_IN.includes(type), price = !['trf', 'adj', 'dn', 'iss'].includes(type);
     const cols = ['رقم الصنف', 'الصنف', 'المقاس'];
     if (out) cols.push('الرول'); if (rin) cols.push('الرولات: الأطوال · التشغيلة');
-    cols.push(type === 'adj' ? 'الكمية (+ زيادة / − نقص)' : 'الكمية'); if (price) cols.push(type === 'ob' ? 'التكلفة' : buy ? 'السعر (غير شامل)' : 'السعر (شامل)');
-    if (sale && price) cols.push('خصم %'); if (price) cols.push('الإجمالي'); cols.push('');
+    cols.push(type === 'adj' ? 'الكمية (+ زيادة / − نقص)' : 'الكمية'); const pmEx = sale && price && priceMode() === 'ex';
+    if (price) cols.push(type === 'ob' ? 'التكلفة' : buy ? 'السعر (غير شامل)' : pmEx ? 'السعر (قبل الضريبة)' : 'السعر (شامل الضريبة)');
+    if (sale && price) cols.push('خصم %'); if (sale && price) cols.push('الضريبة'); if (price) cols.push(sale ? 'الإجمالي (شامل)' : 'الإجمالي'); cols.push('');
     const rows = W.lines.map((l, i) => {
       const it = item(l.itemId);
       const stock = it && isStock(it) ? stockQty(it.id, W.branch) : null;
@@ -200,11 +201,12 @@ function editDoc(type, W) {
         <td><input class="l-size" value="${esc(l.size || '')}" placeholder="مثال 4×5"></td>${rollCell}
         ${rin ? `<td>${isRollItem(it) && !(l.src && type === 'bill') ? `<input class="l-rolls" value="${esc(l.rolls || '')}" placeholder="مثال: 30, 25"><input class="l-lot" value="${esc(l.lot || '')}" placeholder="التشغيلة (الصبغة)" title="رقم التشغيلة للرولات">${hasBins(W.branch) && type !== 'bill' ? `<input class="l-loc" dir="ltr" value="${esc(l.loc || '')}" placeholder="الموقع A-03-2">` : ''}` : '<span class="muted">—</span>'}</td>` : ''}
         <td><input class="l-qty" type="number" step="0.01" value="${esc(l.qty)}"></td>
-        ${price ? `<td><input class="l-price" type="number" step="0.01" value="${esc(type === 'ob' ? (l.cost ?? l.price) : l.price)}" ${type === 'sret' ? 'readonly' : ''}></td>` : ''}
+        ${price ? `<td><input class="l-price" type="number" step="0.01" value="${esc(type === 'ob' ? (l.cost ?? l.price) : pmEx ? exOfInc(l.price) : l.price)}" ${type === 'sret' ? 'readonly' : ''}>${sale && l.itemId ? `<small class="muted pm-alt">${pmEx ? 'شامل: ' + fmt(l.price) : 'قبل الضريبة: ' + fmt(exOfInc(l.price))}</small>` : ''}</td>` : ''}
         ${sale && price ? `<td><input class="l-disc" type="number" step="0.1" value="${esc(l.disc || '')}" ${type === 'sret' ? 'readonly' : ''}></td>` : ''}
-        ${price ? `<td class="n">${fmt(lineTotal(l))}</td>` : ''}<td><button class="btn sm danger l-del" aria-label="حذف">×</button></td></tr>`;
+        ${sale && price ? `<td class="n muted">${fmt(lineVatInc(l))}</td>` : ''}${price ? `<td class="n">${fmt(lineTotal(l))}</td>` : ''}<td><button class="btn sm danger l-del" aria-label="حذف">×</button></td></tr>`;
     }).join('');
-    $('#lines').innerHTML = `<div class="tbl-wrap"><table class="tbl lines"><thead><tr>${cols.map(c => `<th>${esc(c)}</th>`).join('')}</tr></thead><tbody>${rows || `<tr><td colspan="${cols.length}" class="empty">أضف سطراً</td></tr>`}</tbody></table></div>`;
+    $('#lines').innerHTML = (sale && price && type !== 'sret' ? priceModeBar() : '') + `<div class="tbl-wrap"><table class="tbl lines"><thead><tr>${cols.map(c => `<th>${esc(c)}</th>`).join('')}</tr></thead><tbody>${rows || `<tr><td colspan="${cols.length}" class="empty">أضف سطراً</td></tr>`}</tbody></table></div>`;
+    bindPriceMode($('#lines'), () => { renderLines(); renderTotals(); });
     $$('#lines tr[data-i]').forEach(tr => {
       const i = +tr.dataset.i, l = W.lines[i];
       $('.l-code', tr).onchange = e => {
@@ -217,7 +219,7 @@ function editDoc(type, W) {
         renderLines(); renderTotals();
       };
       const set = (cls, k, f = num) => { const el = $(cls, tr); if (el) el.onchange = e => { l[k] = f(e.target.value); if (k === 'price' && type === 'ob') l.cost = l.price; if (k === 'qty' && out && isRollItem(item(l.itemId)) && !l.rollId && type !== 'adj') { const s = suggestRoll(l.itemId, W.branch, num(l.qty), usedRolls(i), { lot: docLot(W.lines, l.itemId, i), partner: W.partner }); if (s) l.rollId = s.roll.id; } renderLines(); renderTotals(); }; };
-      set('.l-qty', 'qty'); set('.l-price', 'price'); set('.l-disc', 'disc'); set('.l-size', 'size', String); set('.l-rolls', 'rolls', String); set('.l-lot', 'lot', String); set('.l-loc', 'loc', v => String(v).trim().toUpperCase());
+      set('.l-qty', 'qty'); set('.l-price', 'price', v => pmEx ? incOfEx(v) : num(v)); set('.l-disc', 'disc'); set('.l-size', 'size', String); set('.l-rolls', 'rolls', String); set('.l-lot', 'lot', String); set('.l-loc', 'loc', v => String(v).trim().toUpperCase());
       const rs = $('.l-roll', tr); if (rs) rs.onchange = e => { l.rollId = e.target.value; renderLines(); };
       const sg = $('.l-sug', tr); if (sg) sg.onclick = () => { const s = suggestRoll(l.itemId, W.branch, num(l.qty), usedRolls(i), { lot: docLot(W.lines, l.itemId, i), partner: W.partner }); if (!s) return toast('لا يوجد رول واحد يكفي — سيتم التقسيم على أكثر من رول', 'err'), (W.lines.splice(i, 1, ...autoRolls([l], W.branch, W.partner)), renderLines()); l.rollId = s.roll.id; if (s.warn) toast('تنبيه: سيبقى من الرول ' + fmtQ(s.leftover) + ' م', 'err'); renderLines(); };
       $('.l-del', tr).onclick = () => { W.lines.splice(i, 1); renderLines(); renderTotals(); };

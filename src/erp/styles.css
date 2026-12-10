@@ -894,3 +894,9 @@ a.rp-dl{color:var(--pri,#1f5fae);text-decoration:none;border-bottom:1px dotted c
 .ix a.chip.on{color:#fff}
 .ix-per select{width:auto;min-width:160px}
 .ix .rp-kpis{margin-bottom:12px}
+
+/* طريقة إدخال السعر */
+.pm-bar{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:0 0 8px}
+.pm-bar .chip{min-height:28px;padding:3px 10px}
+.pm-alt{display:block;font-size:11px;line-height:1.3;white-space:nowrap}
+.pos-lt small{display:block;font-size:11px;font-weight:400}

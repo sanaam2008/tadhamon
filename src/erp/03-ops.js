@@ -37,6 +37,14 @@ const supp = id => S.suppliers.find(c => c.id === id);
 const partnerName = d => d ? ((DOC_TYPES[d.type] || {}).side === 'buy' || d.partyType === 'supplier' ? (supp(d.partner) || {}).name : (cust(d.partner) || {}).name) || d.partnerName || '—' : '—';
 const cashCustomer = () => S.customers.find(c => c.cash) || null;
 const vatRate = () => (S.settings.vat || 15) / 100;
+/** طريقة إدخال سعر البيع: شامل الضريبة (inc) أو قبل الضريبة (ex) — يُخزَّن السعر دائماً شاملاً الضريبة */
+const priceMode = () => { try { return localStorage.getItem('t-price-mode') === 'ex' ? 'ex' : 'inc'; } catch (e) { return 'inc'; } };
+const setPriceMode = m => { try { localStorage.setItem('t-price-mode', m === 'ex' ? 'ex' : 'inc'); } catch (e) { } };
+const exOfInc = p => r2(num(p) / (1 + vatRate()));
+const incOfEx = p => r2(num(p) * (1 + vatRate()));
+const lineVatInc = l => { const t = lineTotal(l); return r2(t - t / (1 + vatRate())); };
+const priceModeBar = () => { const m = priceMode(); return `<div class="pm-bar"><span class="muted small">إدخال السعر:</span><button type="button" class="chip ${m === 'inc' ? 'on' : ''}" data-pm="inc">شامل الضريبة</button><button type="button" class="chip ${m === 'ex' ? 'on' : ''}" data-pm="ex">قبل الضريبة</button><span class="muted small">يُحوَّل آلياً ويُحفظ شاملاً الضريبة ${S.settings.vat || 15}%</span></div>`; };
+const bindPriceMode = (root, redraw) => $$('[data-pm]', root).forEach(b => b.onclick = () => { setPriceMode(b.dataset.pm); redraw(); });
 
 /** طرق دفع بيان البيع: d.pays = [{m:'cash',a},{m:'mada',a}] للدفع المقسّم، وإلا طريقة واحدة بالمبلغ المدفوع */
 const invPays = d => d.method === 'credit' && !(d.pays || []).length ? [] : (d.pays || []).length ? d.pays.filter(p => p && p.m && p.m !== 'credit' && num(p.a) > 0).map(p => ({ m: p.m, a: r2(num(p.a)) })) : num(d.paid) > 0 ? [{ m: d.method || 'cash', a: r2(num(d.paid)) }] : [];
