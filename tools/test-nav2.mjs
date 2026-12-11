@@ -127,18 +127,73 @@ await p.keyboard.press('Escape'); await p.evaluate(() => document.querySelectorA
 const i10 = await p.evaluate(async id => { const sel = S.users.find(u => u.role === 'storekeeper') || S.users.find(u => !['owner', 'gm', 'accountant'].includes(u.role) && can && true); const own = SESSION.userId; SESSION.userId = sel.id; const ok1 = canCost(); location.hash = '#/item/' + id + '?t=main&x=' + Date.now(); await new Promise(r => setTimeout(r, 200)); const r = { role: sel.role, canInv: can('inventory'), cost: ok1, tab: !!document.querySelector('.ic-tabs a[href$="t=cost"]'), lock: !!document.querySelector('.ic-kpi .k.lock') }; SESSION.userId = own; return r; }, it0.id);
 ok('22. التكلفة مخفية لمن لا يملك صلاحيتها', !i10.canInv || (i10.cost || (!i10.tab && i10.lock)), JSON.stringify(i10));
 
+// 23–27) صفحة الأنظمة الجديدة
+await nav('#/systems'); await p.waitForTimeout(150);
+const sh1 = await p.evaluate(() => ({ cards: document.querySelectorAll('.shc').length, vis: SYSTEMS.filter(s => can(s.mod)).length, grps: [...document.querySelectorAll('.sh-grp h4')].map(h => h.textContent.trim().split(' ')[1]), hero: !!document.querySelector('.sh-hero h2'), hk: document.querySelectorAll('.sh-hk div').length, kv: [...document.querySelectorAll('.shc .sh-k b')].length, qa: document.querySelectorAll('.shc[data-sys=sales] .sh-qa a').length, spark: document.querySelectorAll('.shc .sh-sp').length }));
+ok('23. صفحة الأنظمة: رأس + مؤشرات + كل نظام في كرت داخل مجموعته + اختصارات', sh1.cards === sh1.vis && sh1.grps.length >= 4 && sh1.hero && sh1.hk >= 2 && sh1.kv >= 10 && sh1.qa >= 3, JSON.stringify(sh1));
+const sh2 = await p.evaluate(() => {
+  const inv = document.querySelector('.shc[data-sys=inventory] .sh-k'), act = S.items.filter(i => i.active !== false && isStock(i));
+  const sales = document.querySelector('.shc[data-sys=sales] .sh-k b').textContent.replace(/[^\d]/g, ''), mon = Math.round(sysSales(sysMonth(), today()));
+  const gl = document.querySelector('.shc[data-sys=gl] .sh-k b').textContent, c = checkBalanced();
+  return { inv: inv && inv.textContent.includes('قيمة المخزون'), sales: sales === String(mon), mon, gl: gl.includes(c.tbOk ? 'متوازن' : 'غير'), zero: (document.querySelector('.shc[data-sys=inventory] .sh-tr') || {}).textContent || '', zeroN: act.filter(i => stockQty(i.id) <= 0).length };
+});
+ok('24. أرقام الكروت من البيانات الفعلية (مبيعات الشهر، الميزان، الأصناف بلا رصيد)', sh2.inv && sh2.sales && sh2.gl && (sh2.zeroN ? sh2.zero.includes(String(sh2.zeroN)) : !sh2.zero), JSON.stringify(sh2));
+await p.click('.sh-flt button[data-g=fin]');
+const sh3 = await p.evaluate(() => [...document.querySelectorAll('.sh-grp')].filter(g => !g.hidden).map(g => g.dataset.g).join(','));
+await p.click('.sh-flt button[data-g=""]');
+await p.click('.sh-vt button[data-v=list]'); const sh3b = await p.evaluate(() => document.querySelector('.sh-page').classList.contains('list') && localStorage.getItem('sh-view'));
+await p.click('.sh-vt button[data-v=grid]');
+ok('25. الفلترة حسب المجموعة + عرض القائمة/البطاقات ويُحفظ', sh3 === 'fin' && sh3b === 'list', sh3 + ' | ' + sh3b);
+await p.fill('#sh-q', 'مخزون'); await p.waitForTimeout(250);
+const sh4 = await p.evaluate(() => ({ h: [...document.querySelectorAll('#sh-sug h6')].map(x => x.textContent), n: document.querySelectorAll('#sh-sug a').length, mark: !!document.querySelector('#sh-sug mark'), first: (document.querySelector('#sh-sug a') || {}).getAttribute && document.querySelector('#sh-sug a').getAttribute('href') }));
+await p.press('#sh-q', 'Enter'); await p.waitForTimeout(250);
+const sh4h = await p.evaluate(() => location.hash);
+ok('26. البحث الشامل: شاشات + تقارير مع تظليل، و Enter يفتح أول نتيجة', sh4.n >= 3 && sh4.h.includes('تقارير') && sh4.h.includes('شاشات') && sh4.mark && sh4h === sh4.first, JSON.stringify(sh4) + ' → ' + sh4h);
+await nav('#/systems'); await p.click('.shc[data-sys=purchases] .sh-h'); await p.waitForTimeout(200);
+const sh5 = await p.evaluate(() => location.hash);
+await nav('#/systems'); await p.keyboard.press('/'); const sh5b = await p.evaluate(() => document.activeElement && document.activeElement.id);
+ok('27. الضغط على الكرت يفتح لوحة النظام، و / يركّز البحث', sh5 === '#/sys/purchases' && sh5b === 'sh-q', sh5 + ' ' + sh5b);
+
+// 28–31) بحث بيانات الأصناف
+await nav('#/item/' + it0.id);
+await p.fill('#ic-q', 'موكيت'); await p.waitForTimeout(250);
+const is1 = await p.evaluate(() => ({ n: document.querySelectorAll('#ic-sug a').length, pill: !!document.querySelector('#ic-sug .ic-sq'), mark: !!document.querySelector('#ic-sug mark'), price: !!document.querySelector('#ic-sug .ic-sp'), h: (document.querySelector('#ic-sug h6') || {}).textContent, second: (document.querySelectorAll('#ic-sug a')[1] || { getAttribute: () => '' }).getAttribute('href') }));
+await p.press('#ic-q', 'ArrowDown'); await p.press('#ic-q', 'Enter'); await p.waitForTimeout(250);
+const is1h = await p.evaluate(() => location.hash);
+ok('28. بحث الأصناف: نتائج فيها المتاح والسعر والتظليل، والأسهم + Enter تفتح الصنف', is1.n >= 2 && is1.pill && is1.mark && is1.price && is1h === is1.second, JSON.stringify(is1) + ' → ' + is1h);
+const is2 = await p.evaluate(async () => { const r = S.rolls.find(x => x.no && item(x.itemId)); if (!r) return { skip: true }; const xs = icFind(r.no, ''); return { ok: xs[0] && xs[0].id === r.itemId, no: r.no }; });
+const is2b = await p.evaluate(() => { const it = S.items.find(i => i.color); if (!it) return { skip: true }; return { ok: icFind(it.color, '').some(x => x.id === it.id), c: it.color }; });
+ok('29. البحث برقم الرول وباللون', (is2.skip || is2.ok) && (is2b.skip || is2b.ok), JSON.stringify([is2, is2b]));
+await p.click('[data-icf=stock]'); await p.waitForTimeout(200);
+const is3 = await p.evaluate(() => { const as = [...document.querySelectorAll('#ic-sug a')].map(a => item(a.getAttribute('href').split('/').pop())); return { n: as.length, allStock: as.every(i => stockQty(i.id) > 0), on: document.querySelector('[data-icf=stock]').classList.contains('on'), keep: sessionStorage.getItem('ic-f') }; });
+await p.click('[data-icf=stock]'); await p.waitForTimeout(100);
+ok('30. تصفية «عليها رصيد» تعرض الأصناف اللي لها رصيد فقط وتُحفظ', is3.n > 0 && is3.allStock && is3.on && is3.keep === 'stock', JSON.stringify(is3));
+await p.click('.ic-hero h1'); await p.keyboard.press('/'); const is4 = await p.evaluate(() => document.activeElement && document.activeElement.id);
+await p.fill('#ic-q', 'zzzqqq'); await p.waitForTimeout(250); const is4b = await p.evaluate(() => (document.querySelector('#ic-sug .ic-none') || {}).textContent || '');
+await p.fill('#ic-q', '');
+ok('31. / يركّز بحث الأصناف + رسالة واضحة عند عدم وجود نتيجة', is4 === 'ic-q' && /لا يوجد صنف/.test(is4b), is4 + ' | ' + is4b);
+// البائع: صفحة الأنظمة حسب الصلاحية
+const sl = await p.evaluate(async () => { const sel = S.users.find(u => u.role === 'seller'); if (!sel) return { skip: true }; const own = SESSION.userId; SESSION.userId = sel.id; location.hash = '#/systems?x=' + Date.now(); await new Promise(r => setTimeout(r, 250)); const ids = [...document.querySelectorAll('.shc')].map(c => c.dataset.sys); const txt = document.querySelector('.sh-page').textContent; SESSION.userId = own; return { ids, gl: ids.includes('gl') || ids.includes('treasury'), cost: txt.includes('قيمة المخزون') }; });
+ok('32. صفحة الأنظمة للبائع: بلا أنظمة مالية ولا قيمة مخزون', sl.skip || (!sl.gl && !sl.cost && sl.ids.length > 0), JSON.stringify(sl));
+await nav('#/home');
+
 // لقطات
 await nav('#/item/' + it0.id); await p.screenshot({ path: path.join(OUT, 'item-card.png'), fullPage: true });
 await nav('#/sys/inventory'); await p.screenshot({ path: path.join(OUT, 'sys-inventory.png'), fullPage: true });
 await nav('#/sys/inventory?t=reps'); await p.screenshot({ path: path.join(OUT, 'sys-inventory-reps.png'), fullPage: true });
 await nav('#/favs'); await p.screenshot({ path: path.join(OUT, 'favs.png'), fullPage: true });
+await nav('#/systems'); await p.screenshot({ path: path.join(OUT, 'systems.png'), fullPage: true });
+await p.hover('.shc[data-sys=crm]'); await p.waitForTimeout(350); await p.screenshot({ path: path.join(OUT, 'systems-hover.png') });
+await p.fill('#sh-q', 'مخزون'); await p.waitForTimeout(250); await p.screenshot({ path: path.join(OUT, 'systems-search.png') }); await p.fill('#sh-q', '');
+await nav('#/item/' + it0.id); await p.fill('#ic-q', 'موكيت'); await p.waitForTimeout(250); await p.screenshot({ path: path.join(OUT, 'item-search.png') }); await p.fill('#ic-q', '');
 const mctx = await b.newContext({ viewport: { width: 390, height: 844 }, isMobile: true });
 const { p: mp, errs: merrs } = await login(mctx);
 const ovf = [];
-for (const h of ['#/item/' + (await mp.evaluate(() => S.items.find(i => i.code === '1002').id)), '#/sys/inventory', '#/sys/inventory?t=reps', '#/favs']) { await mp.evaluate(h => { location.hash = h; }, h); await mp.waitForTimeout(250); ovf.push(await mp.evaluate(() => document.documentElement.scrollWidth - innerWidth)); }
+for (const h of ['#/item/' + (await mp.evaluate(() => S.items.find(i => i.code === '1002').id)), '#/sys/inventory', '#/sys/inventory?t=reps', '#/favs', '#/systems']) { await mp.evaluate(h => { location.hash = h; }, h); await mp.waitForTimeout(250); ovf.push(await mp.evaluate(() => document.documentElement.scrollWidth - innerWidth)); }
 await mp.evaluate(() => { location.hash = '#/item/' + S.items.find(i => i.code === '1002').id; }); await mp.waitForTimeout(250); await mp.screenshot({ path: path.join(OUT, 'item-card-mobile.png'), fullPage: true });
+await mp.evaluate(() => { location.hash = '#/systems'; }); await mp.waitForTimeout(300); await mp.screenshot({ path: path.join(OUT, 'systems-mobile.png'), fullPage: true });
 await mp.click('#menu-btn'); await mp.waitForTimeout(300); await mp.screenshot({ path: path.join(OUT, 'side-mobile.png') });
-ok('الجوال: بلا تمرير أفقي (الصنف، لوحة النظام، التقارير، المفضلة)', ovf.every(x => x <= 2), ovf.join(','));
+ok('الجوال: بلا تمرير أفقي (الصنف، لوحة النظام، التقارير، المفضلة، الأنظمة)', ovf.every(x => x <= 2), ovf.join(','));
 ok('لا أخطاء JavaScript', !errs.length && !merrs.length, [...errs, ...merrs].slice(0, 3).join(' | '));
 
 await b.close(); srv.close();

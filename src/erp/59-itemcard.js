@@ -89,8 +89,8 @@ route('item', id => {
       <div class="k"><span>متاح للبيع</span><b>${fmtQ(r3(tot - resQ))} <small>${esc(unitT)}</small></b><small>${resQ ? fmtQ(resQ) + ' محجوز' : 'لا حجوزات'}</small></div>
       <div class="k"><span>مبيعات 90 يوم</span><b>${fmtQ(sl.qty || 0)} <small>${esc(unitT)}</small></b>${Array.isArray(sl.wk) ? icSpark(sl.wk) : ''}</div>
       <div class="k ${cost ? '' : 'lock'}"><span>متوسط التكلفة ${cost ? '' : '🔒'}</span><b>${cost ? fmt(num(it.cost), 2) : '•••••'}</b><small>${cost ? 'هامش ' + fmt(marginOf(it.price, it.cost), 1) + '%' : 'لصاحب صلاحية التكلفة'}</small></div></div></div>`;
-  const bar = `<div class="ic-bar"><span class="ic-crumb"><a href="#/sys/inventory">المخزون</a> › <a href="#/sys/inventory?t=setup">التهيئة</a> › <b>بيانات الأصناف</b></span><span class="sp"></span>
-    <div class="ic-srch"><input type="search" id="ic-q" placeholder="🔎 رقم أو اسم أو باركود…" autocomplete="off"><div class="ic-sug" id="ic-sug" hidden></div></div>
+  const bar = `<div class="ic-bar"><span class="ic-crumb"><a href="#/sys/inventory">المخزون</a> › <a href="#/sys/inventory?t=setup">التهيئة</a> › <b>بيانات الأصناف</b></span>
+    <div class="ic-srch"><span class="ic-si" aria-hidden="true">🔎</span><input type="search" id="ic-q" placeholder="ابحث برقم الصنف أو الاسم أو الباركود أو اللون أو رقم الرول…" autocomplete="off" aria-label="بحث الأصناف"><button type="button" class="ic-scan" id="ic-scan" title="مسح باركود بالكاميرا">📷 <span>مسح باركود</span></button><kbd title="اضغط / للبحث">/</kbd><div class="ic-sug" id="ic-sug" hidden></div></div>
     <div class="ic-nav"><a href="${nav(0)}" title="الأول">⏮</a><a href="${nav(pos - 1) || '#/item/' + it.id}" title="السابق">›</a><small>${fmt(pos + 1, 0)} / ${fmt(order.length, 0)}</small><a href="${nav(pos + 1) || '#/item/' + it.id}" title="التالي">‹</a><a href="${nav(order.length - 1)}" title="الأخير">⏭</a></div>
     <button class="ib" id="ic-copy" title="نسخ كصنف جديد">⧉</button><button class="ib" id="ic-lbl" title="ملصق باركود">🏷</button><button class="ib" id="ic-prn" title="طباعة / PDF / Excel">🖨</button><a class="ib" href="#/items" title="قائمة الأصناف">☰</a>
     <button class="bt" id="ic-new">＋ جديد</button><button class="bt pr" id="ic-save">💾 حفظ</button></div>`;
@@ -163,7 +163,7 @@ route('item', id => {
     ${rolls.length ? icCard('🧵', 'الرولات', `<div class="ic-rl">${rolls.slice(0, 8).map(r => { const st = rollStatus(r, r.rem); return `<button data-roll="${r.id}" class="${ROLL_ST_CLS[st] || ''}">${esc(r.no)} · ${fmtQ(r.rem)}م</button>`; }).join('')}</div>`, `<a href="#/item/${it.id}?t=rolls">الكل ${rolls.length}</a>`) : ''}
     ${icCard('📜', 'سجل الصنف', `<div class="ic-tl">${created || it.createdAt ? `<div class="ev"><b>أُدخل${created ? ' بواسطة ' + esc(created.user) : ''}</b><small>${esc(String((created || {}).at || it.createdAt).slice(0, 16).replace('T', ' · '))}</small></div>` : ''}${lg.filter(l => l !== created).slice(0, 4).map(l => `<div class="ev e"><b>${esc(l.action)}${l.detail && l.detail.includes(' — ') ? ': ' + esc(l.detail.split(' — ').pop()).slice(0, 60) : ''}</b><small>${esc(l.user)} · ${esc(String(l.at).slice(0, 16).replace('T', ' · '))}</small></div>`).join('') || '<p class="muted small">لا عمليات مسجلة</p>'}</div>
       <div class="ic-stat"><span>مرات التعديل ${edits}</span><span>مرات الطباعة ${prints}</span></div>`)}</aside>`;
-  view().innerHTML = `<div class="ic-page">${bar}${hero}<div class="ic-body">${nav2}<form class="ic-main" id="ic-f" onsubmit="return false">${body}</form>${side}</div></div>`;
+  view().innerHTML = `<div class="ic-page">${bar}${icFltHtml()}${hero}<div class="ic-body">${nav2}<form class="ic-main" id="ic-f" onsubmit="return false">${body}</form>${side}</div></div>`;
   /* ربط الأحداث */
   const f = $('#ic-f'), editable = () => $$('[name]', f).some(e => !e.disabled && !e.readOnly);
   if (!editable()) $('#ic-save').disabled = true;
@@ -178,10 +178,65 @@ route('item', id => {
   const addImg = async inp => { const fl = inp.files && inp.files[0]; if (!fl) return; try { const u = await crmPhoto(fl); it.imgs = [...imgs, u].slice(0, 4); logAct('تعديل صنف', it.code + ' ' + it.name + ' — صورة', it.id); commit(); go('#/item/' + it.id + '?' + (tab !== 'main' ? 't=' + tab + '&' : '') + 'img=' + (it.imgs.length - 1)); } catch (e) { toast(e.message, 'err'); } };
   $('#ic-img').onchange = e => addImg(e.target); $$('.ic-img2').forEach(x => x.onchange = e => addImg(e.target));
   const del = $('#ic-imgdel'); if (del) del.onclick = async () => { if (!(await confirmBox('حذف هذه الصورة؟'))) return; it.imgs = imgs.filter((_, i) => i !== im); logAct('تعديل صنف', it.code + ' ' + it.name + ' — حذف صورة', it.id); commit(); go('#/item/' + it.id + (tab !== 'main' ? '?t=' + tab : '')); };
-  const q = $('#ic-q'), sug = $('#ic-sug');
-  q.oninput = debounce(() => { const s = q.value.trim(); if (!s) { sug.hidden = true; return; } const p = parseScan(s), xs = p && p.item ? [p.item] : searchItems(s, { list: S.items }).slice(0, 8); sug.innerHTML = xs.map(x => `<a href="#/item/${x.id}"><bdi dir="ltr">${esc(x.code)}</bdi> ${esc(x.name)}</a>`).join('') || '<p class="muted small">لا نتائج</p>'; sug.hidden = false; }, 120);
-  q.onkeydown = e => { if (e.key === 'Enter') { const a = $('a', sug); if (a) go(a.getAttribute('href')); } if (e.key === 'Escape') sug.hidden = true; };
-  q.onblur = () => setTimeout(() => { sug.hidden = true; }, 200);
+  icSearchBind(it);
+});
+/* ---------- بحث الأصناف ---------- */
+const IC_FLT = () => { let f = ''; try { f = sessionStorage.getItem('ic-f') || ''; } catch { } return f; };
+function icFltOk(i, f) {
+  if (!f) return true; if (f === 'stock') return isStock(i) && stockQty(i.id) > 0; if (f === 'off') return i.active === false;
+  return f.startsWith('d:') ? i.dept === f.slice(2) : true;
+}
+function icFind(q, f) {
+  const list = S.items.filter(i => icFltOk(i, f)); q = String(q || '').trim();
+  if (!q) return f ? icOrder().filter(i => icFltOk(i, f)).slice(0, 30) : [];
+  const p = parseScan(q); if (p && p.item && icFltOk(p.item, f)) return [p.item];
+  const rl = S.rolls.find(r => String(r.no || '').toLowerCase() === q.toLowerCase()), ri = rl && item(rl.itemId);
+  const xs = searchItems(q, { list }), lq = q.toLowerCase();
+  const more = list.filter(i => !xs.includes(i) && [i.color, i.colorNo, i.nameEn, i.ref].some(v => v && String(v).toLowerCase().includes(lq)));
+  return [...(ri && icFltOk(ri, f) ? [ri] : []), ...xs, ...more].filter((x, k, a) => a.indexOf(x) === k).slice(0, 30);
+}
+function icFltHtml() {
+  const f = IC_FLT(), cnt = d => S.items.filter(i => i.dept === d).length;
+  const depts = DEPTS.filter(d => cnt(d)).sort((a, b) => cnt(b) - cnt(a)).slice(0, 5);
+  const ch = (k, t) => `<button type="button" class="${f === k ? 'on' : ''}" data-icf="${esc(k)}">${t}</button>`;
+  return `<div class="ic-flt" role="group" aria-label="تصفية البحث"><span>تصفية البحث:</span>${ch('', 'كل الأصناف')}${depts.map(d => ch('d:' + d, esc(d))).join('')}${ch('stock', '📦 عليها رصيد')}${ch('off', '⛔ موقوفة')}</div>`;
+}
+function icSugRow(x, q, on) {
+  const im = (x.imgs || [])[0], st = isStock(x) ? stockQty(x.id) : null, rl = isRollItem(x) ? S.rolls.filter(r => r.itemId === x.id && rollRemaining(r.id) > 0).length : 0;
+  const pill = st == null ? '<span class="ic-sq sv">خدمة</span>' : st > 0 ? `<span class="ic-sq">${fmtQ(st)} ${esc(x.unit || '')} متاح</span>` : '<span class="ic-sq z">نفد</span>';
+  return `<a href="#/item/${x.id}" class="${on ? 'on' : ''}" role="option"><span class="ic-th">${im ? `<img src="${esc(im)}" alt="">` : esc((x.dept || x.name || '؟').trim().slice(0, 1))}</span>
+    <span class="ic-sn"><b>${hl(x.name, q)}${x.active === false ? ' <em class="ic-off">موقوف</em>' : ''}</b><small><bdi dir="ltr">${hl(x.code, q)}</bdi>${x.dept ? ' · ' + esc(x.dept) : ''}${x.color ? ' · ' + hl(x.color, q) : ''}${x.unit ? ' · ' + esc(x.unit) : ''}${rl ? ' · ' + rl + ' رول' : ''}</small></span>${pill}<span class="ic-sp">${fmt(num(x.price), 2)}</span></a>`;
+}
+function icSearchBind(it) {
+  const q = $('#ic-q'), sug = $('#ic-sug'), box = q.closest('.ic-srch'); let act = 0, xs = [];
+  const draw = () => {
+    const s = q.value.trim(), f = IC_FLT(); xs = icFind(s, f);
+    if (!s && !f) { close(); return; }
+    act = Math.min(act, Math.max(0, xs.length - 1));
+    sug.innerHTML = `<h6><span>${s ? 'الأصناف المطابقة' : 'الأصناف'} (${fmt(xs.length, 0)}${xs.length >= 30 ? '+' : ''})</span><span>↑↓ للتنقل · Enter للفتح · Esc للإغلاق</span></h6>`
+      + (xs.length ? xs.map((x, k) => icSugRow(x, s, k === act)).join('') : `<p class="ic-none">لا يوجد صنف مطابق${f ? ' ضمن التصفية الحالية' : ''}.</p>`)
+      + '<div class="ic-hint">💡 تقدر تكتب: رقم الصنف، الاسم، الباركود، اللون، أو رقم الرول</div>';
+    sug.hidden = false; box.classList.add('open');
+    $$('a', sug).forEach((a, k) => a.onmouseenter = () => { act = k; $$('a', sug).forEach((b, j) => b.classList.toggle('on', j === k)); });
+  };
+  const close = () => { sug.hidden = true; box.classList.remove('open'); };
+  q.oninput = debounce(() => { act = 0; draw(); }, 110);
+  q.onfocus = () => { if (q.value.trim() || IC_FLT()) draw(); };
+  q.onkeydown = e => {
+    const as = $$('a', sug);
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); if (sug.hidden) return draw(); if (!as.length) return; act = (act + (e.key === 'ArrowDown' ? 1 : -1) + as.length) % as.length; as.forEach((b, j) => b.classList.toggle('on', j === act)); as[act].scrollIntoView({ block: 'nearest' }); }
+    else if (e.key === 'Enter') { e.preventDefault(); if (sug.hidden) draw(); const bs = $$('a', sug), a = bs[act] || bs[0]; if (a) go(a.getAttribute('href')); else if (q.value.trim()) toast('لا يوجد صنف بهذا الرقم أو الاسم', 'warn'); }
+    else if (e.key === 'Escape') { close(); q.blur(); }
+  };
+  q.onblur = () => setTimeout(close, 180);
+  $('#ic-scan').onclick = async () => { const c = await scanCamera('امسح باركود الصنف'); if (!c) return; const p = parseScan(c); if (p && p.item) go('#/item/' + p.item.id); else { q.value = c; q.focus(); draw(); } };
+  $$('[data-icf]').forEach(b => b.onmousedown = e => e.preventDefault());
+  $$('[data-icf]').forEach(b => b.onclick = () => { const k = b.dataset.icf; try { sessionStorage.setItem('ic-f', IC_FLT() === k ? '' : k); } catch { } $$('[data-icf]').forEach(x => x.classList.toggle('on', x.dataset.icf === IC_FLT())); act = 0; q.focus(); draw(); });
+}
+document.addEventListener('keydown', e => {
+  if (e.key !== '/' || e.ctrlKey || e.metaKey || e.altKey || !$('#ic-q') || document.querySelector('.modal-ov')) return;
+  const a = document.activeElement; if (a && (/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) || a.isContentEditable)) return;
+  e.preventDefault(); $('#ic-q').focus();
 });
 async function icNew() { const r = await itemModal(); if (r) go('#/item/' + r.id); }
 function icPrint(it) {
