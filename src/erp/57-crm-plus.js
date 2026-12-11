@@ -85,7 +85,7 @@ function crmWarranties(cid) {
     const ins = (S.installs || []).filter(i => i.refId === d.id), done = ins.find(i => i.status === 'منجز');
     for (const l of d.lines || []) {
       const it = item(l.itemId); if (!it || !num(l.qty)) continue;
-      const m = num((done || ins[0] || {}).warrantyMonths) || crmWarrantyMonths(it.dept);
+      const m = num((done || ins[0] || {}).warrantyMonths) || num(it.warrantyMonths) || crmWarrantyMonths(it.dept);
       const start = (done && (done.doneAt || done.date)) || d.date, end = m ? addMonths(start, m) : '';
       const tk = (S.crmTickets || []).filter(k => k.invId === d.id && (!k.itemId || k.itemId === it.id));
       out.push({ custId: d.partner, name: c.name, invId: d.id, inv: d.no, saleDate: d.date, installDate: done ? (done.doneAt || done.date) : (ins[0] ? ins[0].date + ' (مجدول)' : ''), itemId: it.id, item: (it.code || '') + ' ' + it.name, qty: num(l.qty), unit: it.unit, site: (done || ins[0] || {}).address || c.address || '', techs: ((done || ins[0] || {}).techs || []).map(id => (S.employees.find(e => e.id === id) || {}).name).filter(Boolean).join('، '), months: m, end, status: !m ? 'بدون ضمان محدد' : end < t ? 'منتهي' : daysBetween(t, end) <= 30 ? 'ينتهي قريباً' : 'ساري', tickets: tk.length, open: tk.filter(k => !['resolved', 'closed'].includes(k.status)).length });

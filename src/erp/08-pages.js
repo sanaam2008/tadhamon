@@ -168,8 +168,8 @@ route('items', () => {
   listPage({
     title: 'الأصناف', mod: 'inventory', rows: S.items, search: (q, rows) => searchItems(q, { list: rows }),
     cols: [{ k: 'code', t: 'الرقم الكامل' }, { k: 'name', t: 'الاسم' }, { k: 'dept', t: 'المجموعة' }, { k: 'pg', t: 'رقم الصنف', v: i => prodOf(i) || (isMiscItem(i) ? 'متنوع' : '') }, { k: 'color', t: 'اللون' }, { k: 'origin', t: 'المنشأ' }, { k: 's', t: 'المورد', v: i => (supp(i.supplierId) || {}).name || '' }, { k: 'width', t: 'العرض', f: 'num' }, { k: 'size', t: 'المقاس', v: i => szT(i.size) }, { k: 'unit', t: 'الوحدة' }, { k: 'price', t: 'سعر البيع', f: 'money' }, ...(cost ? [{ k: 'cost', t: 'التكلفة', f: 'money' }] : []), { k: 'q', t: 'الرصيد', f: 'num', v: i => stock[i.id] || 0 }, { k: 'minQty', t: 'الحد الأدنى', f: 'num' }, { k: 'w', t: 'بالموقع', v: i => i.web ? '✔' : '' }, { k: 'bc', t: 'الباركود', v: i => itemBarcode(i) }, { k: 'pc', t: 'البطاقة', f: 'html', v: i => i.priceChangedAt && (!i.labelPrintedAt || i.labelPrintedAt < i.priceChangedAt) ? badge('تحتاج طباعة', 'warn') : '' }],
-    onNew: () => itemModal(), onRow: i => itemModal(i),
-    extra: `<a class="btn" href="#/products">🔢 أرقام الأصناف</a><a class="btn" href="#/missing">⚠ أصناف ناقصة</a><button class="btn" id="exp-web">تصدير أصناف الموقع</button><button class="btn" id="it-price">🏷 بطاقات السعر</button><button class="btn" id="it-lbl">ملصقات الباركود</button><button class="btn" id="it-disp">بطاقات العرض (QR)</button>`
+    onNew: async () => { const r = await itemModal(); if (r) go('#/item/' + r.id); }, onRow: i => go('#/item/' + i.id),
+    extra: `<a class="btn" href="#/item">🗂 بيانات الأصناف</a><a class="btn" href="#/products">🔢 أرقام الأصناف</a><a class="btn" href="#/missing">⚠ أصناف ناقصة</a><button class="btn" id="exp-web">تصدير أصناف الموقع</button><button class="btn" id="it-price">🏷 بطاقات السعر</button><button class="btn" id="it-lbl">ملصقات الباركود</button><button class="btn" id="it-disp">بطاقات العرض (QR)</button>`
   });
   $('#exp-web').onclick = exportWebProducts;
   const its = () => S.items.filter(i => i.active !== false && i.unit !== 'خدمة').map(it => ({ item: it, qty: 1 }));
@@ -177,8 +177,8 @@ route('items', () => {
   $('#it-lbl').onclick = () => openLabels('item', its());
   $('#it-disp').onclick = () => openLabels('display', its().filter(x => x.item.web));
 });
-async function itemModal(it) {
-  const isNew = !it; it = it || { id: uid(), unit: 'م طولي', dept: DEPTS[0], width: 4, web: true, active: true, cost: 0 };
+async function itemModal(it, mo = {}) {
+  const isNew = !it || !!mo.isNew; it = it || { id: uid(), unit: 'م طولي', dept: DEPTS[0], width: 4, web: true, active: true, cost: 0 };
   const before = { price: it.price, oldPrice: it.oldPrice, ownPrice: !!it.ownPrice };
   const hasMvI = !isNew && S.moves.some(m => m.itemId === it.id); let codeCheck = null;
   const r = await editModal(isNew ? 'صنف جديد' : it.name, [
@@ -187,7 +187,8 @@ async function itemModal(it) {
     { k: 'width', t: 'العرض (م)', type: 'number' }, { k: 'size', t: 'المقاس (للزل والسجاد مثل 200×300)' }, { k: 'unit', t: 'الوحدة', type: 'select', opts: UNITS }, { k: 'price', t: 'سعر البيع (شامل الضريبة) — فاضي = سعر رقم الصنف', type: 'number' }, { k: 'ownPrice', t: 'سعر خاص (ما يتبع السعر الموحد لرقم الصنف)', type: 'checkbox' },
     { k: 'oldPrice', t: 'السعر قبل العرض (اختياري)', type: 'number' }, { k: 'barcode', t: 'باركود المصنع (اختياري)' }, { k: 'minQty', t: 'الحد الأدنى', type: 'number' }, { k: 'maxQty', t: 'الحد الأعلى (لإعادة الطلب)', type: 'number' }, ...(canCost() ? [{ k: 'targetMargin', t: 'الهامش المستهدف % (اختياري)', type: 'number' }] : []), { k: 'noRolls', t: 'بدون تتبع رولات', type: 'checkbox' }, { k: 'web', t: 'يظهر في الموقع', type: 'checkbox' }, { k: 'desc', t: 'وصف للموقع', type: 'textarea' }
   ], it, { wide: true, pre: codeBuilderHtml(it, isNew), onOpen: ov => { codeCheck = bindCodeBuilder(ov, { isNew, hasMv: hasMvI }); }, onSave: async o => { o.code = String(o.code).trim(); if (S.items.some(x => x.id !== o.id && String(x.code) === String(o.code))) throw new Error('رقم الصنف مكرر'); if (codeCheck) await codeCheck(o); { const hasMv = !isNew && S.moves.some(m => m.itemId === o.id); const u0 = o.unit; const ic = applyItemCode(o); if (hasMv && o.unit !== u0) o.unit = u0; if (ic.notes.length) toast('من رقم الصنف: ' + ic.notes.join(' · '), 'warn'); } if (o.barcode && S.items.some(x => x.id !== o.id && (x.barcode === o.barcode || itemEan(x) === o.barcode))) throw new Error('الباركود مستخدم لصنف آخر'); prodPriceOnSave(o, before, isNew); if (isNew && !o.createdAt) o.createdAt = new Date().toISOString(); if (isNew || num(before.price) !== num(o.price) || num(before.oldPrice) !== num(o.oldPrice)) { o.priceChangedAt = new Date().toISOString(); o.priceCost = num(o.cost); } if (!isNew && num(before.price) !== num(o.price)) priceHistAdd(o, before.price, o.price, 'تعديل يدوي من بطاقة الصنف'); if (isNew) S.items.push(o); logAct(isNew ? 'إضافة صنف' : 'تعديل صنف', o.code + ' ' + o.name); } });
-  if (r) ROUTES.items();
+  if (r && CUR.name !== 'item') ROUTES.items();
+  return r;
 }
 function exportWebProducts() {
   const lines = S.items.filter(i => i.web && i.active !== false).map(i => `  { id: '${String(i.code).replace(/'/g, '')}', section: '${sectionKey(i.dept)}', name: '${i.name.replace(/'/g, '’')}', price: ${num(i.price) || 0}, unit: '${i.unit}', img: 'img/${sectionKey(i.dept)}.jpg', desc: '${(i.desc || i.color || '').replace(/'/g, '’').replace(/\n/g, ' ')}' },`);
@@ -289,6 +290,7 @@ route('assets', () => {
     extra: `<button class="btn" id="as-dep">ترحيل إهلاك شهر</button>`
   });
   $('#as-dep').onclick = async () => { const m = await promptBox('الإهلاك الشهري', 'الشهر', monthOf(today()), 'month'); if (!m) return; try { const t = runDepreciation(m); commit(); toast('تم ترحيل إهلاك ' + money(t)); ROUTES.assets(); } catch (e) { toast(e.message, 'err'); } };
+  if (CUR.q.get('new') && $('#lp-new')) { CUR.q.delete('new'); history.replaceState(null, '', '#/assets'); $('#lp-new').click(); const ov = [...document.querySelectorAll('.modal-ov')].pop(), off = () => { removeEventListener('hashchange', off); if (ov && ov.isConnected && !location.hash.startsWith('#/assets')) { const x = ov.querySelector('.x'); x ? x.click() : ov.remove(); } }; addEventListener('hashchange', off); }
 });
 route('budgets', () => {
   guard('accounting'); setTitle('الموازنات');

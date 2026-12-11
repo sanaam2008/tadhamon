@@ -340,7 +340,7 @@ function rpHome(reps) {
   const favs = rpFavs().filter(f => reps.some(r => r.id === f.r));
   const scheds = rpScheds().filter(s => canX('rp_sched') || rpSchedFor(s));
   const side = `<aside class="rp-side card"><a class="rp-si ${!cat ? 'on' : ''}" href="#/reports"><i>🏠</i><span>الرئيسية وكل التقارير</span><b>${reps.length}</b></a>
-    <a class="rp-si ${cat === 'fav' ? 'on' : ''}" href="#/reports?c=fav"><i>⭐</i><span>تقاريري المحفوظة</span><b>${favs.length}</b></a>
+    <a class="rp-si ${cat === 'fav' ? 'on' : ''}" href="#/reports?c=fav"><i>⭐</i><span>تقاريري المحفوظة</span><b>${favs.length}</b></a><a class="rp-si" href="#/favs"><i>🌟</i><span>مركز التقارير المفضلة</span></a>
     ${scheds.length || canX('rp_sched') ? `<a class="rp-si ${cat === 'sched' ? 'on' : ''}" href="#/reports?c=sched"><i>📬</i><span>التقارير المجدولة</span><b>${scheds.length}</b></a>` : ''}
     <hr>${cats.map(c => `<a class="rp-si ${cat === c ? 'on' : ''}" href="#/reports?c=${encodeURIComponent(c)}"><i>${RICON[c] || '📄'}</i><span>${esc(c)}</span><b>${reps.filter(r => r.cat === c).length}</b></a>`).join('')}
     <hr><a class="rp-si" href="#/profit"><i>💹</i><span>الربح الفعلي الشامل</span></a><a class="rp-si" href="#/fincmp"><i>📊</i><span>المقارنات المالية</span></a></aside>`;
@@ -385,8 +385,9 @@ function rpHome(reps) {
     const shown = cat ? reps.filter(r => r.cat === cat) : reps;
     const draw = () => {
       const s = $('#rc-s').value.trim();
-      $('#rc-l').innerHTML = RCATS.map(c => { const xs = shown.filter(r => r.cat === c && (!s || smartMatch(r.t + ' ' + r.code + ' ' + r.cat, s))); return xs.length ? `<div class="card rcat"><h3><i>${RICON[c] || ''}</i>${esc(c)} <small class="muted">(${xs.length})</small></h3><div class="rlist">${xs.map(r => `<a href="#/reports?r=${r.id}"><code>${esc(r.code)}</code><span>${esc(r.t)}</span>${r.cost ? '<em title="يحتوي تكلفة أو ربح">●</em>' : ''}</a>`).join('')}</div></div>` : ''; }).join('') || '<div class="card empty">لا توجد نتائج</div>';
+      $('#rc-l').innerHTML = RCATS.map(c => { const xs = shown.filter(r => r.cat === c && (!s || smartMatch(r.t + ' ' + r.code + ' ' + r.cat, s))); return xs.length ? `<div class="card rcat"><h3><i>${RICON[c] || ''}</i>${esc(c)} <small class="muted">(${xs.length})</small></h3><div class="rlist">${xs.map(r => `<a href="#/reports?r=${r.id}">${typeof favStarBtn === 'function' ? favStarBtn(r.id) : ''}<code>${esc(r.code)}</code><span>${esc(r.t)}</span>${r.cost ? '<em title="يحتوي تكلفة أو ربح">●</em>' : ''}</a>`).join('')}</div></div>` : ''; }).join('') || '<div class="card empty">لا توجد نتائج</div>';
     };
-    $('#rc-s').oninput = debounce(draw, 120); draw();
+    const draw2 = () => { draw(); if (typeof favBindStars === 'function') favBindStars($('#rc-l')); };
+    $('#rc-s').oninput = debounce(draw2, 120); draw2();
   }
 }

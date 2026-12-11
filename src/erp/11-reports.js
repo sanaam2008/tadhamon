@@ -378,13 +378,14 @@ route('reports', () => {
       ${fld('التقرير (' + reps.length + ')', `<select id="r-sel">${RCATS.map(c => { const xs = reps.filter(r => r.cat === c); return xs.length ? `<optgroup label="${esc(c)} (${xs.length})">${xs.map(r => opt(r.id, r.code + ' · ' + r.t, rep.id)).join('')}</optgroup>` : ''; }).join('')}</select>`)}
       ${rpPeriodBar(rep, F, q)}
       <form class="form-grid filters" id="r-f">${fld('من', `<input type="date" name="from" value="${F.from}">`)}${fld('إلى', `<input type="date" name="to" value="${F.to}">`)}${fld('الفرع', `<select name="b">${branchOptions(F.b, true)}</select>`)}${extra}${rpExtraFilters(rep, F)}</form>
-      <div class="toolbar"><button class="btn primary" id="r-go">عرض</button><button class="btn" id="r-out">🖨 طباعة / PDF / Excel / واتساب</button><button class="btn" id="r-fav">⭐ حفظ الإعداد</button>${canX('rp_sched') && !rep.own ? '<button class="btn" id="r-sch">📬 جدولة</button>' : ''}<input type="search" id="r-find" placeholder="بحث داخل التقرير"></div></div>
+      <div class="toolbar"><button class="btn primary" id="r-go">عرض</button><button class="btn" id="r-out">🖨 طباعة / PDF / Excel / واتساب</button>${typeof favStarBtn === 'function' ? favStarBtn(rep.id).replace('fav-st', 'btn fav-st') : ''}<button class="btn" id="r-fav">⭐ حفظ الإعداد</button>${canX('rp_sched') && !rep.own ? '<button class="btn" id="r-sch">📬 جدولة</button>' : ''}<input type="search" id="r-find" placeholder="بحث داخل التقرير"></div></div>
     <div class="doc-preview report-paper">${pHtml}</div></div>`;
   try { fitPaper($('.report-paper .paper')); } catch (e) { console.warn(e); }
   const apply = () => { const p = new URLSearchParams(readForm($('#r-f'))); p.set('r', $('#r-sel').value); for (const k of ['cmp', 'cmpk', 'sk', 'sd']) if (q.get(k)) p.set(k, q.get(k)); if ($('#r-cmp')) { if ($('#r-cmp').value) p.set('cmp', $('#r-cmp').value); else p.delete('cmp'); } for (const [k, v] of [...p]) if (!v || v === 'false') p.delete(k); if (!$('#r-f [name=from]').value) p.set('from', ''); go('#/reports?' + p); };
   $$('[data-rp]').forEach(b => b.onclick = () => { const R0 = rpPreset(b.dataset.rp); $('#r-f [name=from]').value = R0.from; $('#r-f [name=to]').value = R0.to; apply(); });
   if ($('#r-cmp')) $('#r-cmp').onchange = apply;
   $('#r-fav').onclick = () => rpSaveFav(rep);
+  if (typeof favBindStars === 'function') { favBindStars(view()); try { favTrack(rep); } catch (e) { console.warn(e); } }
   if ($('#r-sch')) $('#r-sch').onclick = () => rpSchedAdd(rep);
   try { rpBindSort(view(), out, q); rpDrill(view(), out); } catch (e) { console.warn(e); }
   $('#r-sel').onchange = () => go('#/reports?r=' + $('#r-sel').value);

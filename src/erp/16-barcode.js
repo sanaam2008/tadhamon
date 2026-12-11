@@ -44,7 +44,7 @@ function parseScan(raw) {
     if (v.startsWith('21')) { const it = itemByBcn(v.slice(2, 7)); if (it) return { kind: 'piece', item: it, qty: +v.slice(7, 12) / 100 }; }
     if (v.startsWith('20')) { const it = itemByBcn(v.slice(2, 7)); if (it) return { kind: 'item', item: it }; }
   }
-  const it = S.items.find(i => i.barcode && i.barcode === v) || itemByCode(v);
+  const it = S.items.find(i => i.barcode && i.barcode === v) || itemByCode(v) || S.items.find(i => Array.isArray(i.barcodes) && i.barcodes.includes(v));
   return it ? { kind: 'item', item: it } : null;
 }
 function genBarcodes(force) {

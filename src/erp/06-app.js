@@ -18,7 +18,7 @@ const NAV = [
   { mod: 'settings', t: 'الإدارة والصلاحيات', ic: '🛡', items: [['#/sys/admin', '▦ لوحة النظام'], ['#/settings', 'الإعدادات'], ['#/settings?tab=users', 'المستخدمون والصلاحيات'], ['#/security', 'الأمان ومصفوفة الصلاحيات'], ['#/print-themes', '🎨 تصاميم الطباعة'], ['#/settings?tab=log', 'سجل النشاط']] }
 ];
 /** عناصر القائمة المسموحة: صلاحية المجموعة، أو صلاحية العنصر نفسه (العنصر الثالث) */
-const navItems = n => (n.items || []).filter(([, , m]) => (m ? can(m) : can(n.mod)));
+const navItems = n => (n.items || []).filter(([, , m]) => (!m ? can(n.mod) : typeof m === 'function' ? (() => { try { return can(n.mod) && !!m(); } catch { return false; } })() : can(m)));
 const navVisible = () => NAV.filter(n => n.items ? navItems(n).length : can(n.mod)).map(n => n.items ? { ...n, items: navItems(n) } : n);
 const ROUTES = {};
 const route = (name, fn) => ROUTES[name] = fn;
@@ -28,13 +28,15 @@ function renderShell() {
   const u = me();
   document.body.innerHTML = `<div id="app" class="app">
     <aside id="side"><div class="side-h"><img src="${LOGO}" alt=""><div><b>التضامن الأول</b><small>${esc(S.settings.branchLine)}</small></div></div>
-      <nav>${navVisible().map(n => n.items ? `<details ${n.items.some(([h]) => location.hash === h || (h.split('?')[0].length > 2 && location.hash.split('?')[0] === h.split('?')[0])) ? 'open' : ''}><summary><i>${n.ic}</i>${esc(n.t)}</summary>${n.items.map(([h, t]) => `<a href="${h}">${esc(t)}</a>`).join('')}</details>` : `<a class="top" href="${n.href}"><i>${n.ic}</i>${esc(n.t)}</a>`).join('')}</nav>
+      <nav>${navVisible().map(n => n.sys && typeof sysNavHtml === 'function' ? sysNavHtml(n) : n.items ? `<details ${n.items.some(([h]) => location.hash === h || (h.split('?')[0].length > 2 && location.hash.split('?')[0] === h.split('?')[0])) ? 'open' : ''}><summary><i>${n.ic}</i>${esc(n.t)}</summary>${n.items.map(([h, t]) => `<a href="${h}">${esc(t)}</a>`).join('')}</details>` : `<a class="top" href="${n.href}"><i>${n.ic}</i>${esc(n.t)}</a>`).join('')}</nav>
       <div class="side-f">${S.demo ? '<span class="badge warn">بيانات تجريبية</span>' : ''}<small class="muted app-ver" title="تاريخ آخر تحديث للنظام — إذا كان قديماً اضغط Ctrl+Shift+R">نسخة ${typeof APP_BUILD !== 'undefined' ? esc(APP_BUILD) : '—'}</small></div></aside>
-    <div class="main"><header class="topbar"><button id="menu-btn" class="btn sm" aria-label="القائمة">☰</button><h1 id="page-title"></h1><button class="btn sm gs-btn" id="gs-open" title="بحث عام (Ctrl+K)">🔍 <span>بحث</span></button>
+    <div class="main"><header class="topbar"><button id="menu-btn" class="btn sm" aria-label="القائمة">☰</button><h1 id="page-title"></h1><button class="btn sm gs-btn" id="gs-open" title="بحث عام (Ctrl+K)">🔍 <span>بحث</span></button><button class="btn sm fav-btn" id="fav-open" title="التقارير المفضلة">⭐ <span>المفضلة</span></button>
       <div class="tb-r"><span id="cloud-st" class="cloud-st"></span><span class="who">${esc(u.name)} · ${esc(ROLES[u.role])}</span><button class="btn sm" id="logout">خروج</button></div></header>
       <main id="view"></main></div><div id="side-ov"></div></div>`;
   $('#menu-btn').onclick = () => document.body.classList.toggle('nav-open');
   $('#gs-open').onclick = () => openGlobalSearch();
+  $('#fav-open').onclick = e => { if (typeof favMenu === 'function') favMenu(e.currentTarget); };
+  if (typeof visibleReports === 'function' && !visibleReports().length) $('#fav-open').hidden = true;
   $('#side-ov').onclick = () => document.body.classList.remove('nav-open');
   $('#logout').onclick = () => { logAct('تسجيل خروج'); commit(); if (Cloud.on) return Cloud.signOut(); SESSION.userId = null; sessionStorage.removeItem('t-user'); showLogin(); };
   if (Cloud.on) Cloud.setStatus(Cloud.status);
@@ -49,10 +51,21 @@ async function router() {
   const h = (location.hash || '#/home').slice(2).split('?')[0];
   const [name, ...args] = h.split('/');
   CUR = { name, args, q: new URLSearchParams((location.hash.split('?')[1]) || '') };
-  $$('#side a').forEach(a => a.classList.toggle('active', a.getAttribute('href') === '#/' + h));
+  sideSync();
   const fn = ROUTES[name] || ROUTES.home;
   try { view().innerHTML = ''; window.scrollTo(0, 0); await fn(...args); }
   catch (e) { console.error(e); view().innerHTML = `<div class="card"><h3>حدث خطأ</h3><p>${esc(e.message)}</p></div>`; }
+}
+/** تمييز الرابط الحالي في الشريط وفتح نظامه وقسمه */
+function sideSync() {
+  const full = location.hash || '#/home', h = full.split('?')[0], links = $$('#side a');
+  const exact = links.some(b => b.getAttribute('href') === full);
+  let hit = null;
+  links.forEach(a => { const x = a.getAttribute('href'), on = x === full || (!exact && !x.includes('?') && x === h); a.classList.toggle('active', on); if (on && !hit) hit = a; });
+  const curSys = (hit && hit.closest('details.nv-sys')) || (/^#\/sys\/([a-z]+)/.test(full) && $(`#side details.nv-sys[data-sys="${/^#\/sys\/([a-z]+)/.exec(full)[1]}"]`)) || null;
+  if (curSys) $$('#side details.nv-sys[open]').forEach(d => { if (d !== curSys) d.open = false; });
+  if (hit) { let d = hit.parentElement; while (d && d.id !== 'side') { if (d.tagName === 'DETAILS') d.open = true; d = d.parentElement; } }
+  const sm = /^#\/sys\/([a-z]+)/.exec(full); if (sm) { const d = $(`#side details.nv-sys[data-sys="${sm[1]}"]`); if (d) d.open = true; }
 }
 function guard(mod) { if (!can(mod)) { view().innerHTML = `<div class="card"><h3>لا تملك صلاحية</h3><p>هذه الوحدة غير متاحة لدورك.</p></div>`; throw new Error('صلاحية'); } }
 const go = h => { if (location.hash === h) router(); else location.hash = h; };
