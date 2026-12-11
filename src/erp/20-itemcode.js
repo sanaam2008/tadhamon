@@ -100,9 +100,9 @@ function parseRollCode(C) {
     والعرض المكتوب في الاسم («عرض 4 متر») يغلب. يرجع { no, width } */
 /** العرض المكتوب في الاسم: «عرض 4 متر» أو «1م عرض» */
 function widthFromName(name) { const n = String(name || ''), m = n.match(/عرض\s*(\d+(?:[.,]\d+)?)\s*(?:م|متر)/) || n.match(/(\d+(?:[.,]\d+)?)\s*(?:م|متر)\s*عرض/); return m ? +m[1].replace(',', '.') : 0; }
-function rollNoWidth(p, name) {
+function rollNoWidth(p, name, colorNo) {
   const n = String(name || ''), v = +p.sizeRaw, nums = (n.match(/\d+/g) || []);
-  const isNo = nums.some(x => +x === v || (v >= 100 && x.length > p.sizeRaw.replace(/^0+/, '').length && x.endsWith(String(v))));
+  const isNo = (colorNo != null && colorNo !== '' && String(colorNo) === p.sizeRaw) || nums.some(x => +x === v || (v >= 100 && x.length > p.sizeRaw.replace(/^0+/, '').length && x.endsWith(String(v))));
   const wName = widthFromName(n);
   // عرض أقل من 50 سم مو عرض رول — غالباً رقم لون
   return { no: isNo ? p.sizeRaw : '', width: wName || (isNo || p.kind === 'odd' || p.width < 0.5 ? 0 : p.width) };
@@ -112,7 +112,7 @@ function applyItemCode(o, { unitFromErp } = {}) {
   if (!p) return { p: null, notes };
   // رقم من 6–7 خانات مكتوب في الاسم («رقم 20100») = رقم لون لرول، مو مقاس قطعة
   if (p.kind === 'piece' && o.name && (o.unit === 'م طولي' || erpUnit(o.unit) === 'م طولي') && (String(o.name).match(/\d+/g) || []).some(x => x === p.sizeRaw || +x === +p.sizeRaw)) Object.assign(p, { kind: 'odd', size: '', area: 0, unit: 'م طولي', wCm: 0, lCm: 0 });
-  if (p.kind !== 'piece' && p.fmt !== 'colour' && o.name) { const rw = rollNoWidth(p, o.name); if (rw.no || (p.kind === 'odd' && rw.width)) { p.kind = 'roll'; p.no = rw.no; p.width = rw.width; p.wCm = Math.round(rw.width * 100); p.unit = 'م طولي'; } else { p.width = rw.width; p.wCm = Math.round(rw.width * 100); } }
+  if (p.kind !== 'piece' && p.fmt !== 'colour' && (o.name || o.colorNo)) { const rw = rollNoWidth(p, o.name, o.colorNo); if (rw.no || (p.kind === 'odd' && rw.width)) { p.kind = 'roll'; p.no = rw.no; p.width = rw.width; p.wCm = Math.round(rw.width * 100); p.unit = 'م طولي'; } else { p.width = rw.width; p.wCm = Math.round(rw.width * 100); } }
   if (p.kind === 'odd') notes.push('المقاس ' + p.sizeRaw + ' (5 أرقام) غير مفهوم — لازم 3–4 للرول أو 6–7 للقطعة');
   if (p.dept) { if (o.dept && o.dept !== p.dept) notes.push('المجموعة «' + o.dept + '» ← «' + p.dept + '» حسب رمز المجموعة ' + p.deptCode); o.dept = p.dept; }
   else if (!o.dept) notes.push('رمز المجموعة ' + p.deptCode + ' غير معرّف — عرّفه في الإعدادات ← ترميز الأصناف');

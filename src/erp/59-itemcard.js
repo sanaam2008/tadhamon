@@ -93,7 +93,7 @@ route('item', id => {
     <div class="ic-srch"><span class="ic-si" aria-hidden="true">🔎</span><input type="search" id="ic-q" placeholder="ابحث برقم الصنف أو الاسم أو الباركود أو اللون أو رقم الرول…" autocomplete="off" aria-label="بحث الأصناف"><button type="button" class="ic-scan" id="ic-scan" title="مسح باركود بالكاميرا">📷 <span>مسح باركود</span></button><kbd title="اضغط / للبحث">/</kbd><div class="ic-sug" id="ic-sug" hidden></div></div>
     <div class="ic-nav"><a href="${nav(0)}" title="الأول">⏮</a><a href="${nav(pos - 1) || '#/item/' + it.id}" title="السابق">›</a><small>${fmt(pos + 1, 0)} / ${fmt(order.length, 0)}</small><a href="${nav(pos + 1) || '#/item/' + it.id}" title="التالي">‹</a><a href="${nav(order.length - 1)}" title="الأخير">⏭</a></div>
     <button class="ib" id="ic-copy" title="نسخ كصنف جديد">⧉</button><button class="ib" id="ic-lbl" title="ملصق باركود">🏷</button><button class="ib" id="ic-prn" title="طباعة / PDF / Excel">🖨</button><a class="ib" href="#/items" title="قائمة الأصناف">☰</a>
-    <button class="bt" id="ic-new">＋ جديد</button><button class="bt pr" id="ic-save">💾 حفظ</button></div>`;
+    <button class="bt" id="ic-new">＋ جديد</button><button class="bt" id="ic-xl" title="إضافة أصناف من Excel أو لصق">📥 Excel</button><a class="bt" href="#/item-tree" title="المجموعات وأرقام الأصناف والنقل">🌳 المجموعات</a><button class="bt pr" id="ic-save">💾 حفظ</button></div>`;
   const nav2 = `<nav class="ic-tabs">${tabs.map(t => t[0] === '-' ? '<hr>' : `<a href="#/item/${it.id}${t[0] === 'main' ? '' : '?t=' + t[0]}" class="${t[0] === tab ? 'on' : ''}"><i>${t[1]}</i>${esc(t[2])}${t[0] === 'rolls' && rolls.length ? `<em>${rolls.length}</em>` : t[0] === 'log' && lg.length ? `<em>${lg.length}</em>` : ''}</a>`).join('')}</nav>`;
   const hasMv = S.moves.some(m => m.itemId === it.id);
   let body = '';
@@ -169,7 +169,7 @@ route('item', id => {
   if (!editable()) $('#ic-save').disabled = true;
   $('#ic-save').onclick = () => { try { const n = icSave(it, icRead(f, it)); toast(n ? 'تم الحفظ ✓' : 'لا توجد تغييرات'); router(); } catch (e) { toast(e.message, 'err'); } };
   const act = $('[name="active"]', f); if (act) act.onchange = () => $('.ic-stop', f).classList.toggle('hid', !act.checked);
-  $('#ic-new').onclick = icNew;
+  $('#ic-new').onclick = icNew; $('#ic-xl').onclick = iaImportModal;
   $('#ic-copy').onclick = async () => { const c = JSON.parse(JSON.stringify(it)); Object.assign(c, { id: uid(), code: '', barcode: '', barcodes: [], ean: '', createdAt: '', updatedAt: '', priceChangedAt: '', labelPrintedAt: '' }); const r = await itemModal(c, { isNew: true }); if (r) go('#/item/' + r.id); };
   $('#ic-code').onclick = async () => { const r = await itemModal(it); if (r) router(); };
   $('#ic-lbl').onclick = () => { logAct('طباعة ملصق صنف', it.code + ' ' + it.name, it.id); commit(); openLabels('item', [{ item: it, qty: 1 }]); };

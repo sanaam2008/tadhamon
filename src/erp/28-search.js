@@ -55,14 +55,14 @@ function smartFilter(rows, q, fn) {
 /* ---------- نص البحث للصنف (مخزّن مؤقتاً حتى يتغير الصنف) ---------- */
 const ITEM_HAY = new WeakMap();
 function itemHay(it) {
-  const sig = [it.code, it.name, it.barcode, it.ean, it.color, it.colorCode, it.colorNo, it.group, it.groupName, it.model, it.dept, it.width, it.unit, it.origin, it.supplierId, it.size].join('|');
+  const sig = [it.code, it.name, it.barcode, it.ean, it.color, it.colorCode, it.colorNo, it.group, it.groupName, it.model, it.dept, it.width, it.unit, it.origin, it.supplierId, it.size, (it.prevCodes || []).join(',')].join('|');
   const c = ITEM_HAY.get(it); if (c && c.sig === sig) return c;
   const ps = typeof pieceSize === 'function' ? pieceSize(it) : null, sz = [];
   if (ps && ps.size) { const m = String(ps.size).match(/(\d+(?:\.\d+)?)\D+(\d+(?:\.\d+)?)/); if (m) { const a = +m[1], b = +m[2]; sz.push(`${a}x${b}`, `${b}x${a}`, `${r2(a / 100)}x${r2(b / 100)}`, `${r2(b / 100)}x${r2(a / 100)}`); } }
   if (num(it.width)) sz.push(num(it.width) + 'م', 'عرض ' + num(it.width));
   const pc = typeof parseItemCode === 'function' ? parseItemCode(it.code) : null;
   const gname = it.groupName || (typeof groupName === 'function' ? groupName(it.group) : '') || '';
-  const text = [it.code, it.barcode, it.ean, it.name, gname, it.dept, it.color, it.colorCode, pc && pc.colorName, it.colorNo, it.model, it.origin, (supp(it.supplierId) || {}).name, ...sz].filter(Boolean).join(' ');
+  const text = [it.code, it.barcode, it.ean, it.name, gname, it.dept, it.color, it.colorCode, pc && pc.colorName, it.colorNo, it.model, it.origin, (supp(it.supplierId) || {}).name, ...(it.prevCodes || []), ...sz].filter(Boolean).join(' ');
   const hay = normS(text), o = { sig, hay, comp: compactS(hay), code: normS(it.code), codeC: compactS(normS(it.code)), name: normS(it.name), bars: [it.barcode, it.ean].filter(Boolean).map(x => normS(x)) };
   ITEM_HAY.set(it, o); return o;
 }
@@ -73,6 +73,7 @@ function itemScore(it, P) {
   let s = 1;
   if (P.raw && (h.code === P.raw || h.codeC === P.comp)) s += 1000;
   else if (h.bars.includes(P.raw)) s += 900;
+  else if (P.raw && (it.prevCodes || []).includes(P.raw)) s += 800;
   else if (P.raw && (h.code.startsWith(P.raw) || (P.comp.length >= 3 && h.codeC.startsWith(P.comp)))) s += 500;
   if (P.raw && h.name.startsWith(P.raw)) s += 300;
   for (const alts of P.inc) {

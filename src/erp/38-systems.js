@@ -38,7 +38,7 @@ const SYSTEMS = [
     reps: { cats: ['المشتريات'] }, links: ['inventory', 'treasury', 'gl'],
     kpis: () => [['مشتريات الشهر', money(sum(docsOf('bill', d => live(d) && d.date >= sysMonth()), d => docTotals(d).total))], ['مستحق للموردين', money(sum(S.suppliers, s => Math.max(0, suppBalance(s.id))))], ['أوامر شراء مفتوحة', docsOf('po', d => ['confirmed', 'posted'].includes(d.status)).length]] },
   { id: 'inventory', t: 'المخزون والمستودعات', ic: '🧶', c: '#8a5a00', mod: 'inventory', desc: 'بيانات الأصناف والرولات والتشغيلات، التحويلات، أذونات الصرف، خروج البضاعة',
-    setup: [['#/item', '🗂', 'بيانات الأصناف'], ['#/items', '🧶', 'قائمة الأصناف'], ['#/products', '🔢', 'أرقام الأصناف'], ['#/settings?tab=itemcode', '🔤', 'ترميز الأصناف', 'settings'], ['#/settings?tab=branches', '🏬', 'الفروع والمستودعات', 'settings']],
+    setup: [['#/item', '🗂', 'بيانات الأصناف'], ['#/item-tree', '🌳', 'المجموعات وإضافة الأصناف'], ['#/items', '🧶', 'قائمة الأصناف'], ['#/products', '🔢', 'أرقام الأصناف'], ['#/settings?tab=itemcode', '🔤', 'ترميز الأصناف', 'settings'], ['#/settings?tab=branches', '🏬', 'الفروع والمستودعات', 'settings']],
     input: [['#/list/ob', '📦', 'الأرصدة الافتتاحية'], ['#/missing', '⚠', 'أصناف ناقصة (سعر/كمية)'], ['#/list/trf', '🔁', 'التحويل المخزني'], ['#/list/iss', '📤', 'أذونات الصرف'], ['#/list/adj', '⚖', 'التسويات المخزنية']],
     ops: [['#/rolls', '🧵', 'الرولات'], ['#/exits', '🚪', 'سجل خروج البضاعة'], ['#/labels', '🏷', 'الملصقات وبطاقات السعر'], ['#/reorder', '🛒', 'إعادة الطلب الذكية', 'purchases']],
     reps: { cats: ['المخزون', 'خروج البضاعة'] }, links: ['count', 'purchases', 'sales', 'gl'],
