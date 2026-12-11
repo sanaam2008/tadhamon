@@ -1179,7 +1179,7 @@ const sy = await page.evaluate(async () => { const bad = [], res = [];
   NAV.forEach(n => (n.items || [[n.href]]).forEach(([h]) => chk(h)));
   for (const x of SYSTEMS) { [...x.ops.map(o => o[0]), ...x.master.map(o => o[0])].forEach(chk); location.hash = '#/sys/' + x.id; await new Promise(r => setTimeout(r, 120)); res.push(x.id + ':' + document.querySelectorAll('.sys-ops a').length + '/' + document.querySelectorAll('.sys-reps a').length); }
   location.hash = '#/systems'; await new Promise(r => setTimeout(r, 120));
-  return { bad, res, tiles: document.querySelectorAll('.sys-tile').length, reps: SYSTEMS.reduce((n, x) => n + sysReports(x).length, 0), all: visibleReports().length }; });
+  return { bad, res, tiles: document.querySelectorAll('.shc').length, reps: SYSTEMS.reduce((n, x) => n + sysReports(x).length, 0), all: visibleReports().length }; });
 ok('الأنظمة المتكاملة: ' + sy.tiles + ' نظام، لكل نظام عملياته وتقاريره وروابط سليمة', !sy.bad.length && sy.tiles >= 14 && sy.res.every(r => !/:0\//.test(r)) && sy.reps >= sy.all * 0.8, JSON.stringify(sy));
 await page.screenshot({ path: path.join(OUT, 'erp-systems.png'), fullPage: true });
 await page.evaluate(() => { location.hash = '#/sys/sales'; }); await page.waitForTimeout(200); await page.screenshot({ path: path.join(OUT, 'erp-sys-sales.png'), fullPage: true });
