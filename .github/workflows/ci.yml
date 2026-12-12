@@ -20,6 +20,8 @@ jobs:
         run: |
           sudo systemctl start postgresql.service
           sudo -u postgres psql -c "alter user postgres password 'pg';"
+          chmod o+rx /home/runner /home/runner/work "$GITHUB_WORKSPACE"/..
+          chmod -R o+rX "$GITHUB_WORKSPACE"
       - name: Install Playwright + Chromium
         run: |
           npm install --no-save --prefix tools playwright@1.63.0
