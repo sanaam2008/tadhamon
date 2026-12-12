@@ -101,7 +101,7 @@ const Cloud = {
   async pull() {
     const rows = [];
     for (let from = 0; ; from += 1000) {
-      const { data, error } = await this.sb.from('records').select('coll,id,data').not('coll', 'in', '(versions,approvals)').order('coll').order('id').range(from, from + 999);
+      const { data, error } = await this.sb.from('records').select('coll,id,data').not('coll', 'in', '(versions,approvals)').is('data->>_deleted', null).order('coll').order('id').range(from, from + 999);
       if (error) throw error;
       rows.push(...data); if (data.length < 1000) break;
     }
@@ -129,8 +129,9 @@ const Cloud = {
       const rows = this.diff();
       if (!rows.length) { this.setStatus('ok'); return; }
       this.setStatus('sync', rows.length);
-      for (let i = 0; i < rows.length; i += 300) {
-        const chunk = rows.slice(i, i + 300);
+      const CH = 2000;   // دفعة واحدة ذرّية لأي عملية عادية (حتى 2000 سجل) — لا حفظ جزئي
+      for (let i = 0; i < rows.length; i += CH) {
+        const chunk = rows.slice(i, i + CH);
         const { error } = await this.sb.rpc('commit_records', { p_rows: chunk.map(r => ({ coll: r.coll, id: r.id, data: r.data })) });
         if (error) {
           if (isNetErr(error)) { this.setStatus('offline', rows.length - i); this.persistDirty(); return; }

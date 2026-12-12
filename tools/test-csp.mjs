@@ -1,0 +1,50 @@
+// اختبار سياسة أمان المحتوى (CSP): يُقدَّم الترويس الفعلي من _headers ويُفحص كل مسار بلا مخالفات
+import { createRequire } from 'node:module';
+import http from 'node:http';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+const require = createRequire(import.meta.url);
+const { chromium } = require('playwright');
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const DIR = path.join(ROOT, 'dist/erp');
+const CSP = fs.readFileSync(path.join(DIR, '_headers'), 'utf8').match(/Content-Security-Policy:\s*(.+)/)[1].trim();
+const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.png': 'image/png', '.webmanifest': 'application/manifest+json', '.css': 'text/css' };
+const srv = http.createServer((q, s) => { let p = decodeURIComponent(q.url.split('?')[0]); if (p.endsWith('/')) p += 'index.html'; const f = path.join(DIR, p); if (!f.startsWith(DIR) || !fs.existsSync(f)) { s.writeHead(404); return s.end(); } s.writeHead(200, { 'Content-Type': TYPES[path.extname(f)] || 'application/octet-stream', 'Content-Security-Policy': CSP }); fs.createReadStream(f).pipe(s); }).listen(0);
+const URL0 = `http://127.0.0.1:${srv.address().port}/`;
+const res = []; const ok = (n, p, i = '') => { res.push(p); console.log((p ? '✔' : '✖') + ' ' + n + (i ? ' — ' + i : '')); };
+const browser = await chromium.launch();
+for (const vp of [{ n: 'سطح المكتب', w: 1366, h: 900 }, { n: 'الجوال', w: 390, h: 844 }]) {
+  const ctx = await browser.newContext({ acceptDownloads: true, viewport: { width: vp.w, height: vp.h } });
+  await ctx.addInitScript(() => { try { localStorage.setItem('t-cloud-off', '1'); } catch (e) { } });
+  const page = await ctx.newPage();
+  const viol = [], errs = [];
+  await page.exposeFunction('__cspv', v => viol.push(v));
+  await page.addInitScript(() => document.addEventListener('securitypolicyviolation', e => window.__cspv(e.violatedDirective + ' ' + e.blockedURI + ' ' + (e.sourceFile || '') + ':' + e.lineNumber)));
+  page.on('console', m => { if (m.type() === 'error') errs.push(m.text()); });
+  page.on('pageerror', e => errs.push('pageerror: ' + e.message));
+  await page.goto(URL0);
+  ok(vp.n + ': لا سكربت مضمّن في الصفحة', (await page.evaluate(() => [...document.scripts].filter(s => !s.src && s.textContent.trim()).length)) === 0);
+  await page.waitForSelector('#l-demo'); await page.click('#l-demo');
+  await page.waitForSelector('#l-go', { timeout: 60000 });
+  await page.selectOption('#l-user', { index: 0 }); await page.fill('#l-pin', '1234'); await page.click('#l-go');
+  await page.waitForSelector('#page-title');
+  ok(vp.n + ': الدخول يعمل تحت CSP', true);
+  const routes = await page.evaluate(() => { const hs = []; for (const n of NAV) (n.items ? n.items.map(i => i[0]) : [n.href]).forEach(h => hs.push(h)); return hs.concat(['#/doc/inv/new', '#/gosi', '#/zatca', '#/settings?tab=backup', '#/settings?tab=excel']); });
+  let bad = 0;
+  for (const h of routes) { const e0 = errs.length; await page.evaluate(x => { location.hash = x; }, h); await page.waitForTimeout(120); if (errs.length > e0) { bad++; console.log('   خطأ في', h, errs.slice(e0).join(' | ').slice(0, 200)); } }
+  ok(vp.n + `: ${routes.length} مسار بلا أخطاء`, bad === 0, bad + ' خطأ');
+  const lib = await page.evaluate(async () => { await loadLib('exceljs'); await loadLib('docx'); const wb = new ExcelJS.Workbook(); wb.addWorksheet('a').addRow(['تجربة', 1]); const buf = await wb.xlsx.writeBuffer(); const rows = await xlsxRead(buf); return buf.byteLength + ':' + JSON.stringify(rows).length; }).catch(e => 'ERR ' + e.message);
+  ok(vp.n + ': إكسل كتابة وقراءة (عامل خلفي) تحت CSP', !String(lib).startsWith('ERR'), lib);
+  const enc = await page.evaluate(async () => { const o = await backupEncrypt(JSON.stringify({ a: 'تجربة', n: 5 }), 'Passw0rd!'); const back = JSON.parse(await backupDecrypt(o, 'Passw0rd!')); let wrong = ''; try { await backupDecrypt(o, 'bad-pass'); } catch (e) { wrong = e.message; } return back.a === 'تجربة' && !o.ct.includes('تجربة') && /خاطئة/.test(wrong); });
+  ok(vp.n + ': النسخة المشفّرة تُفك بكلمة المرور فقط', enc);
+  await page.evaluate(() => { logAct('محاولة دخول فاشلة', 'اختبار'); logAct('نسخة احتياطية', 'اختبار'); location.hash = '#/settings?tab=security'; }); await page.waitForTimeout(300);
+  ok(vp.n + ': شاشة الأحداث الأمنية', await page.evaluate(() => /دخول فاشل/.test(document.body.innerText) && document.querySelectorAll('#set-b tbody tr').length >= 2));
+  await page.evaluate(() => { location.hash = '#/settings?tab=backup'; }); await page.waitForTimeout(200);
+  ok(vp.n + ': زر النسخة المشفّرة ظاهر', !!(await page.$('#bk-enc')));
+  if (vp.w < 500) ok(vp.n + ': بلا تمرير أفقي', await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 2));
+  ok(vp.n + ': لا مخالفات CSP', viol.length === 0, viol.slice(0, 5).join(' | '));
+  await ctx.close();
+}
+await browser.close(); srv.close();
+const f = res.filter(x => !x).length; console.log(`\n${res.length - f}/${res.length} نجح`); process.exit(f ? 1 : 0);

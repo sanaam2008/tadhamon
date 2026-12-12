@@ -163,7 +163,7 @@ route('item', id => {
     ${rolls.length ? icCard('🧵', 'الرولات', `<div class="ic-rl">${rolls.slice(0, 8).map(r => { const st = rollStatus(r, r.rem); return `<button data-roll="${r.id}" class="${ROLL_ST_CLS[st] || ''}">${esc(r.no)} · ${fmtQ(r.rem)}م</button>`; }).join('')}</div>`, `<a href="#/item/${it.id}?t=rolls">الكل ${rolls.length}</a>`) : ''}
     ${icCard('📜', 'سجل الصنف', `<div class="ic-tl">${created || it.createdAt ? `<div class="ev"><b>أُدخل${created ? ' بواسطة ' + esc(created.user) : ''}</b><small>${esc(String((created || {}).at || it.createdAt).slice(0, 16).replace('T', ' · '))}</small></div>` : ''}${lg.filter(l => l !== created).slice(0, 4).map(l => `<div class="ev e"><b>${esc(l.action)}${l.detail && l.detail.includes(' — ') ? ': ' + esc(l.detail.split(' — ').pop()).slice(0, 60) : ''}</b><small>${esc(l.user)} · ${esc(String(l.at).slice(0, 16).replace('T', ' · '))}</small></div>`).join('') || '<p class="muted small">لا عمليات مسجلة</p>'}</div>
       <div class="ic-stat"><span>مرات التعديل ${edits}</span><span>مرات الطباعة ${prints}</span></div>`)}</aside>`;
-  view().innerHTML = `<div class="ic-page">${bar}${icFltHtml()}${hero}<div class="ic-body">${nav2}<form class="ic-main" id="ic-f" onsubmit="return false">${body}</form>${side}</div></div>`;
+  view().innerHTML = `<div class="ic-page">${bar}${icFltHtml()}${hero}<div class="ic-body">${nav2}<form class="ic-main" id="ic-f" data-nosubmit="1">${body}</form>${side}</div></div>`;
   /* ربط الأحداث */
   const f = $('#ic-f'), editable = () => $$('[name]', f).some(e => !e.disabled && !e.readOnly);
   if (!editable()) $('#ic-save').disabled = true;

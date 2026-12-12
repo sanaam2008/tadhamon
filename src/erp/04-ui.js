@@ -1,3 +1,6 @@
+/* بدائل المعالجات المضمّنة في HTML (سياسة CSP تمنع السكربت المضمّن) */
+document.addEventListener('input', e => { const t = e.target; if (t && t.dataset && t.dataset.touch) t.dataset.touched = 1; }, true);
+document.addEventListener('submit', e => { if (e.target && e.target.dataset && e.target.dataset.nosubmit) e.preventDefault(); }, true);
 /* =====================================================================
    مكونات الواجهة: تنبيهات، نوافذ، جداول، حقول، توقيع، رقم سري
    ===================================================================== */

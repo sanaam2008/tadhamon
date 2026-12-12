@@ -1,0 +1,38 @@
+name: CI
+on:
+  push:
+    branches: [main, 'claude/**']
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install build tools
+        run: npm ci --prefix tools
+      - name: Start PostgreSQL
+        run: |
+          sudo systemctl start postgresql.service
+          sudo -u postgres psql -c "alter user postgres password 'pg';"
+      - name: Install Playwright + Chromium
+        run: |
+          npm install --no-save --prefix tools playwright@1.63.0
+          cd tools && npx playwright install --with-deps chromium
+      - name: Build
+        run: node tools/build.mjs
+      - name: Statutory (GOSI / ZATCA)
+        run: node tools/test-statutory.mjs
+      - name: Database security (RLS, triggers, RPC)
+        run: sudo -E env "PATH=$PATH" node tools/test-cloud-sql.mjs
+      - name: Cloud end-to-end
+        run: sudo -E env "PATH=$PATH" node tools/test-cloud-e2e.mjs
+      - name: Content-Security-Policy
+        run: node tools/test-csp.mjs
+      - name: Full ERP
+        run: node tools/test-erp.mjs

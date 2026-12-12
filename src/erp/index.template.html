@@ -10,7 +10,6 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icon-192.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<script>if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));</script>
 <style>/*@@CSS@@*/</style>
 <script src="vendor/html2canvas.min.js" defer></script>
 <script src="vendor/jspdf.umd.min.js" defer></script>
@@ -22,10 +21,6 @@
 <body>
 <noscript>هذا النظام يحتاج تفعيل JavaScript.</noscript>
 <div class="login"><div class="login-card"><p>جاري التحميل…</p></div></div>
-<script>
-/* نظام التضامن ERP — ملف واحد، يعمل بدون سيرفر. البيانات محلياً في IndexedDB. */
-const LOGO = "/*@@LOGO@@*/";
-/*@@JS@@*/
-</script>
+<script src="app.js?v=/*@@VER@@*/"></script>
 </body>
 </html>

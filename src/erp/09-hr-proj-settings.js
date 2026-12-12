@@ -127,7 +127,7 @@ async function projectModal(p) {
 route('settings', () => {
   guard('settings'); setTitle('الإعدادات');
   const tab = CUR.q.get('tab') || 'company';
-  const tabs = [['company', 'بيانات الشركة'], ['branches', 'الفروع'], ['rules', 'القواعد'], ['links', 'دليل الحسابات والربط'], ['itemcode', 'ترميز الأصناف'], ['users', 'المستخدمون'], ['cloud', '☁ السحابة'], ['excel', 'استيراد من Excel'], ['backup', 'النسخ الاحتياطي'], ['import', 'استيراد النظام السابق'], ['demo', 'البيانات التجريبية'], ['log', 'سجل النشاط']];
+  const tabs = [['company', 'بيانات الشركة'], ['branches', 'الفروع'], ['rules', 'القواعد'], ['links', 'دليل الحسابات والربط'], ['itemcode', 'ترميز الأصناف'], ['users', 'المستخدمون'], ['cloud', '☁ السحابة'], ['excel', 'استيراد من Excel'], ['backup', 'النسخ الاحتياطي'], ['import', 'استيراد النظام السابق'], ['demo', 'البيانات التجريبية'], ['log', 'سجل النشاط'], ['security', '🛡 الأحداث الأمنية']];
   view().innerHTML = `<div class="tabs">${tabs.map(([k, t]) => `<a class="tab ${k === tab ? 'on' : ''}" href="#/settings?tab=${k}">${t}</a>`).join('')}</div><div id="set-b" class="card"></div>`;
   const B = $('#set-b'), st = S.settings;
   if (tab === 'links') return linksTab(B);
@@ -154,9 +154,20 @@ route('settings', () => {
   if (tab === 'cloud') cloudTab(B);
   if (tab === 'backup') {
     B.innerHTML = `<p>آخر نسخة: <b>${esc(st.lastBackup ? st.lastBackup.replace('T', ' ').slice(0, 16) : 'لا يوجد')}</b></p><p class="muted small">النسخة ملف JSON فيه كل البيانات. احفظها خارج الجهاز (درايف/إيميل). يذكّرك النظام يومياً.</p>
-      <button class="btn primary" id="bk-dl">تنزيل نسخة احتياطية</button> <label class="btn">استرجاع من نسخة<input type="file" id="bk-up" accept=".json" hidden></label>`;
+      <button class="btn primary" id="bk-dl">تنزيل نسخة احتياطية</button> <button class="btn" id="bk-enc">🔒 نسخة مشفّرة بكلمة مرور</button> <label class="btn">استرجاع من نسخة<input type="file" id="bk-up" accept=".json" hidden></label>
+      ${Cloud.on && isAdminRole() ? '<hr><p class="small">☁ السحابة تأخذ لقطة يومية تلقائية (02:47 فجراً) وتحتفظ بآخر 7 أيام داخل قاعدة البيانات.</p><button class="btn" id="bk-snap">أخذ لقطة سحابية الآن</button> <span id="bk-snap-r" class="small"></span>' : ''}
+      <p class="muted small">النسخة المشفّرة: AES-256-GCM بمفتاح مشتق من كلمة المرور (PBKDF2 ‏250 ألف دورة). بدون كلمة المرور ما تنفتح — احفظها بمكان آمن.</p>`;
     $('#bk-dl').onclick = () => { st.lastBackup = new Date().toISOString(); logAct('نسخة احتياطية'); commit(); downloadFile('tadhamon-backup-' + today() + '.json', JSON.stringify(S)); };
-    $('#bk-up').onchange = async e => { const f = e.target.files[0]; if (!f) return; if (Cloud.on) return toast('في الوضع السحابي الاسترجاع من نسخ Supabase (Database ← Backups) حتى لا يُكتب فوق بيانات الفروع', 'err'); try { const data = JSON.parse(await f.text()); if (!data.settings || !Array.isArray(data.journals)) throw new Error('ملف غير صالح'); if (!(await confirmBox('الاسترجاع يستبدل كل البيانات الحالية. متأكد؟'))) return; S = Object.assign(emptyState(), data); logAct('استرجاع نسخة احتياطية', f.name); await Store.save(S); location.reload(); } catch (err) { toast(err.message, 'err'); } };
+    $('#bk-enc').onclick = async () => {
+      const pw = await promptBox('نسخة احتياطية مشفّرة', 'كلمة المرور (8 أحرف على الأقل)', '', 'password'); if (!pw) return;
+      if (pw.length < 8) return toast('كلمة المرور قصيرة — 8 أحرف على الأقل', 'err');
+      const pw2 = await promptBox('تأكيد كلمة المرور', 'أعد كتابة كلمة المرور', '', 'password'); if (pw2 !== pw) return toast('كلمتا المرور غير متطابقتين', 'err');
+      const enc = await backupEncrypt(JSON.stringify(S), pw);
+      st.lastBackup = new Date().toISOString(); logAct('نسخة احتياطية', 'مشفّرة'); commit();
+      downloadFile('tadhamon-backup-' + today() + '.enc.json', JSON.stringify(enc));
+    };
+    if ($('#bk-snap')) $('#bk-snap').onclick = async () => { try { const r = await Cloud.rpc('admin_snapshot', { p_keep: 7 }); logAct('لقطة سحابية', r.rows + ' سجل'); $('#bk-snap-r').textContent = '✔ ' + r.rows + ' سجل — بصمة ' + String(r.checksum).slice(0, 12); } catch (e) { toast(e.message, 'err'); } };
+    $('#bk-up').onchange = async e => { const f = e.target.files[0]; if (!f) return; if (Cloud.on) return toast('في الوضع السحابي الاسترجاع من نسخ Supabase (Database ← Backups) حتى لا يُكتب فوق بيانات الفروع', 'err'); try { let data = JSON.parse(await f.text()); if (data && data.tadhamonEnc) { const pw = await promptBox('استرجاع نسخة مشفّرة', 'كلمة مرور النسخة', '', 'password'); if (!pw) return; data = JSON.parse(await backupDecrypt(data, pw)); } if (!data.settings || !Array.isArray(data.journals)) throw new Error('ملف غير صالح'); if (!(await confirmBox('الاسترجاع يستبدل كل البيانات الحالية. متأكد؟'))) return; S = Object.assign(emptyState(), data); logAct('استرجاع نسخة احتياطية', f.name); await Store.save(S); location.reload(); } catch (err) { toast(err.message, 'err'); } };
   }
   if (tab === 'import') {
     B.innerHTML = `<p>استيراد بيانات نظام النماذج السابق: ملف JSON نوعه <code>tadhamon-forms-import</code> (فروع، موظفين، طلبات).</p><ul class="small muted"><li>الطلبات تدخل بحالة "مؤرشف" وما تظهر في الموافقات.</li><li>يمنع التكرار بالرقم والنوع، والترقيم يكمل بعد آخر رقم مستورد.</li><li>كلمات المرور لا تُستورد — كل مستخدم يحط رقم سري جديد.</li></ul><label class="btn primary">اختر الملف<input type="file" id="im-f" accept=".json" hidden></label><div id="im-r"></div>`;
@@ -176,6 +187,7 @@ route('settings', () => {
       SESSION.userId = null; sessionStorage.removeItem('t-user'); location.hash = '#/home'; location.reload();
     };
   }
+  if (tab === 'security') { B.innerHTML = canX('view_log') ? securityEventsHtml() : '<p class="muted">ما عندك صلاحية مشاهدة الأحداث الأمنية.</p>'; return; }
   if (tab === 'log') {
     const rows = S.log.slice().reverse().slice(0, 1000);
     B.innerHTML = table([{ k: 'at', t: 'الوقت', v: l => l.at.replace('T', ' ').slice(0, 19) }, { k: 'user', t: 'المستخدم' }, { k: 'action', t: 'العملية' }, { k: 'detail', t: 'التفاصيل' }], rows);

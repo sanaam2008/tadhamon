@@ -22,7 +22,7 @@ const MOCK = `window.supabase = { createClient() {
       async signInWithPassword(a) { const r = await call('signin', a); if (r.error) return { error: r.error }; session = { user: { id: r.data } }; localStorage.setItem(LS, JSON.stringify(session)); return { data: { session } }; },
       async signOut() { session = null; localStorage.removeItem(LS); return {}; } },
     rpc(name, args) { return call('rpc', { name, args }); },
-    from() { const q = {}; const b = { select() { return b; }, order() { return b; }, not() { return b; }, range(a, z) { q.from = a; q.to = z; return call('select', q); } }; return b; },
+    from() { const q = {}; const b = { select() { return b; }, order() { return b; }, not() { return b; }, is() { return b; }, range(a, z) { q.from = a; q.to = z; return call('select', q); } }; return b; },
     channel() { const ch = { on(e, f, h) { hs.push(h); return ch; }, subscribe(cb) { cb && cb('SUBSCRIBED'); return ch; } }; return ch; },
     removeChannel() {}
   }; } };`;
@@ -49,7 +49,7 @@ async function device(name) {
     if (dev.offline) return JSON.stringify({ error: { message: 'TypeError: Failed to fetch' } });
     try {
       if (op === 'signin') return JSON.stringify({ data: await signIn(db, a.email.replace('@tadhamon1st.app', ''), a.password) });
-      if (op === 'select') return JSON.stringify({ data: (await as(db, uid, "select coll, id, data from records where coll not in ('versions', 'approvals') order by coll, id offset $1 limit $2", [a.from, a.to - a.from + 1])).rows });
+      if (op === 'select') return JSON.stringify({ data: (await as(db, uid, "select coll, id, data from records where coll not in ('versions', 'approvals') and not (data ? '_deleted') order by coll, id offset $1 limit $2", [a.from, a.to - a.from + 1])).rows });
       const keys = Object.keys(a.args || {});
       const sql = a.name === 'admin_members' ? 'select * from public.admin_members()' : `select public.${a.name}(${keys.map((k, i) => `${k} := $${i + 1}`).join(', ')}) as r`;
       const r = await as(db, uid, sql, keys.map(k => typeof a.args[k] === 'object' ? JSON.stringify(a.args[k]) : a.args[k]));

@@ -150,6 +150,19 @@ if (process.argv[1] && process.argv[1].endsWith('test-cloud-sql.mjs')) {
   ok('البائع ما يؤرشف', /FORBIDDEN/.test(await tryErr(() => as(c, uS, 'select admin_archive_deleted(30)'))));
   const arch = (await as(c, uO, 'select admin_archive_deleted(30) n')).rows[0].n;
   ok('أرشفة المحذوفات القديمة للنسخة الاحتياطية', arch === 1 && (await c.query(`select count(*)::int n from backup.records_archive where id='cv2'`)).rows[0].n === 1 && (await c.query(`select count(*)::int n from records where id='cv2'`)).rows[0].n === 0);
+  // تدقيق 2: الموارد البشرية تقرأ قيود الرواتب فقط
+  const hrU = { id: 'u-hr', name: 'موارد', role: 'hr', branches: [], active: true };
+  await commit(uO, [{ coll: 'users', id: hrU.id, data: hrU }]);
+  await as(c, uO, 'select admin_create_login($1,$2,$3)', ['hr1', 'HrUser#2026', hrU.id]);
+  const uH = await signIn(c, 'hr1', 'HrUser#2026');
+  ok('الموارد البشرية ترحّل قيد الرواتب', !(await tryErr(() => commit(uH, [{ coll: 'journals', id: 'j-pay', data: { id: 'j-pay', refType: 'pay', lines: [{ acc: '6100', dr: 500, cr: 0 }, { acc: '2100', dr: 0, cr: 500 }] } }]))));
+  const hrJ = (await as(c, uH, `select string_agg(id, ',' order by id) s from records where coll='journals'`)).rows[0].s || '';
+  ok('الموارد البشرية ما تقرأ قيود المبيعات والتكلفة', hrJ === 'j-pay', hrJ);
+  ok('البائع ما يأخذ لقطة احتياطية', /صلاحية/.test(await tryErr(() => as(c, uS, 'select admin_snapshot(7)'))));
+  const snap = (await as(c, uO, 'select admin_snapshot(7) r')).rows[0].r;
+  const liveSum = (await c.query(`select md5(string_agg(coll || ':' || id || ':' || md5(data::text), ',' order by coll, id)) s from records`)).rows[0].s;
+  ok('اللقطة الاحتياطية اليومية مطابقة للبيانات (checksum)', snap.rows > 0 && snap.checksum === liveSum, snap.rows + ' صف');
+  ok('اللقطات غير مقروءة من الواجهة', /permission denied/.test(await tryErr(() => as(c, uO, 'select count(*) from backup.snapshots'))));
   ok('إيقاف الحساب يمنع الوصول', await (async () => { await as(c, uO, 'select admin_set_active($1,false)', [seller.id]); return /NOT_MEMBER/.test(await tryErr(() => commit(uS, [{ coll: 'customers', id: 'c1', data: { id: 'c1' } }]))); })());
   ok('لا حذف للسجلات', /permission denied/.test(await tryErr(() => as(c, uO, `delete from records where id='d1'`))));
   await c.end(); await c2.end();
