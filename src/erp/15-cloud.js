@@ -302,6 +302,7 @@ const Cloud = {
         }
         const { error } = await this.sb.auth.signInWithPassword({ email: cloudEmail(u), password: p }); if (error) throw error;
         const cache = await Store.load();
+        homeHash();   // كل مستخدم يبدأ من الرئيسية لا من صفحة اللي قبله
         await this.start(cache);
         if (!init) await this.offerUpload(cache);
       } catch (e) { b.disabled = false; const m = cloudMsg(e); toast(m, 'err'); const er = $('#c-err'); if (er) { er.textContent = m; er.hidden = false; } }
@@ -324,7 +325,7 @@ const Cloud = {
     toast(this.status === 'ok' ? 'تم رفع البيانات للسحابة ✔' : 'بعض البيانات لم تُرفع بعد — يكمل تلقائياً', this.status === 'ok' ? 'ok' : 'warn');
     router();
   },
-  async signOut() { try { if (this.chan) this.sb.removeChannel(this.chan); await this.flush(); await this.sb.auth.signOut(); } catch (e) { } SESSION.userId = null; sessionStorage.removeItem('t-user'); this.loginScreen(); },
+  async signOut() { try { if (this.chan) this.sb.removeChannel(this.chan); await this.flush(); await this.sb.auth.signOut(); } catch (e) { } SESSION.userId = null; sessionStorage.removeItem('t-user'); homeHash(); this.loginScreen(); },
   async loadMembers() { if (!this.on) return []; const { data, error } = await this.sb.rpc('admin_members'); this.members = error ? [] : data || []; return this.members; },
   async rpc(name, args) { const { data, error } = await this.sb.rpc(name, args); if (error) throw new Error(cloudMsg(error)); return data; }
 };

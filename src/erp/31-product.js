@@ -135,49 +135,22 @@ route('product', () => {
     dkpi('السعر الموحد', rate ? money(rate) : 'غير محدد', { s: BASIS_T[s.k] + ' — شامل الضريبة', cls: rate ? 'ok' : 'warn' }), dkpi('مبيعات 90 يوم', fmtQ(sold) + ' ' + unit),
     ...(cost ? [dkpi('متوسط سعر الشراء', pb.avg ? money(pb.avg) : '—', { s: BASIS_T[s.k] + ' — بدون ضريبة' }), dkpi('آخر سعر شراء', pb.last ? money(pb.last) : '—', { s: pb.lastDate || '' }), dkpi('قيمة المخزون (تكلفة)', money(s.val))] : [])];
   const priceBox = setP ? `<div class="card"><h3>السعر الموحد لرقم الصنف <small class="muted">${BASIS_T[s.k]} — شامل الضريبة</small></h3>
-    <div class="toolbar"><input type="number" id="pp-rate" step="0.01" min="0" value="${rate || ''}" placeholder="مثال: ${s.k === 'm2' ? '120 للمتر المربع' : '45 للمتر'}" style="max-width:200px"><button class="btn primary" id="pp-go">معاينة وتطبيق على كل ${s.k === 'm2' ? 'المقاسات' : 'الألوان'}</button>${gp.at ? `<span class="muted small">آخر تحديد ${esc(gp.at)} — ${esc(gp.by || '')}</span>` : ''}</div>
-    <p class="muted small">${s.k === 'm2' ? 'سعر القطعة = سعر المتر المربع × مساحتها (يتقرّب حسب إعداد التقريب).' : 'كل الألوان تاخذ نفس السعر.'} الأصناف المعلّمة «خاص» تبقى بسعرها، وتقدر تعدّل سعر أي لون يدوياً من الجدول تحت فيصير «خاص». الأصناف الجديدة لهذا الرقم تاخذ السعر تلقائياً.</p></div>` : '';
+    <div class="toolbar"><b class="num" style="font-size:1.3em">${rate ? money(rate) : 'غير محدد'}</b><a class="btn primary" href="#/pricing?t=edit&v=g&g=${encodeURIComponent(g)}">✏ تعديل السعر الموحد</a><a class="btn" href="#/pricing?t=edit&v=i&g=${encodeURIComponent(g)}">أسعار ${s.k === 'm2' ? 'المقاسات' : 'الألوان'} صنف صنف</a>${gp.at ? `<span class="muted small">آخر تحديد ${esc(gp.at)} — ${esc(gp.by || '')}</span>` : ''}</div>
+    <p class="muted small">تعديل الأسعار من مكان واحد: شاشة «تعديل الأسعار». الألوان المعلّمة «خاص» تبقى بسعرها، والأصناف الجديدة لهذا الرقم تاخذ السعر الموحد تلقائياً.</p></div>` : '';
   const cols = [{ k: 'v', t: T_VAR, f: 'html', v: r => `<bdi dir="ltr"><b>${esc(varOf(r.it))}</b></bdi>` }, { k: 'n', t: 'الاسم', cls: 'pp-nm', v: r => r.it.name }, ...(s.k === 'm2' ? [{ k: 'sz', t: 'المقاس', v: r => { const p = pieceSize(r.it); return p ? szT(p.size) : ''; } }, { k: 'a', t: 'م²', f: 'num', v: r => r.area }] : []),
     ...sbs.map(b => ({ k: 'b_' + b.id, t: b.name, f: 'num', v: r => r.per[b.id] })), ...(sbs.length > 1 && !B ? [{ k: 't', t: 'الإجمالي', f: 'num' }] : []),
     { k: 'sold', t: 'مبيعات 90 يوم', f: 'num', v: r => sl[r.it.id] || 0 },
     ...(cost ? [{ k: 'lb', t: 'آخر شراء', f: 'money', v: r => buyStats(r.it.id).last }, { k: 'ab', t: 'متوسط الشراء', f: 'money', v: r => buyStats(r.it.id).avg }] : []),
-    { k: 'p', t: s.k === 'm2' ? 'سعر القطعة' : 'السعر', f: 'html', v: r => setP ? `<input class="pp-ip" data-id="${r.it.id}" type="number" step="0.01" min="0" value="${num(r.it.price) || ''}" style="width:96px">` : money(r.it.price) },
+    { k: 'p', t: s.k === 'm2' ? 'سعر القطعة' : 'السعر', f: 'money', v: r => num(r.it.price) },
     ...(s.k === 'm2' ? [{ k: 'pm', t: 'سعر م²', f: 'money', v: r => priceM2(r.it) }] : []),
-    { k: 'own', t: 'خاص', f: 'html', v: r => setP ? `<input type="checkbox" class="pp-own" data-id="${r.it.id}" ${r.it.ownPrice ? 'checked' : ''} title="سعر خاص — ما يتغير مع السعر الموحد">` : (r.it.ownPrice ? '✔' : '') }];
+    { k: 'own', t: 'خاص', v: r => r.it.ownPrice ? '✔' : '' }];
   const tot = { v: 'الإجمالي', n: s.colours + ' صنف', t: s.tot, sold, ...Object.fromEntries(bs.map(b => ['b_' + b.id, s.perB[b.id]])), a: s.m2 };
   view().innerHTML = `<div class="toolbar"><a class="btn sm" href="#/products">→ كل أرقام الأصناف</a><select id="pp-b">${bs.length > 1 ? opt('', 'كل الفروع', B) : ''}${bs.map(b => opt(b.id, b.name, B)).join('')}</select>
       <button class="btn sm" id="pp-lbl">🏷 بطاقات السعر (${s.colours})</button><a class="btn sm" href="#/reports?r=s-prod&prod=${encodeURIComponent(g)}">📊 مبيعاته</a><a class="btn sm" href="#/reports?r=i-prod&prod=${encodeURIComponent(g)}">📦 مخزونه</a></div>
     <div class="card">${crumbs}<div class="kpis">${ks.join('')}</div></div>${priceBox}
-    <div class="card"><h3>${s.k === 'm2' ? 'المقاسات' : 'الألوان'} والكميات <small class="muted">${B ? branchName(B) : 'الفروع اللي فيها رصيد'}</small></h3><div id="pp-t">${table(cols, s.rows, { total: tot })}</div>${setP ? '<div class="toolbar"><button class="btn primary" id="pp-save" disabled>حفظ الأسعار المعدّلة (<span id="pp-n">0</span>)</button></div>' : ''}</div>`;
+    <div class="card"><h3>${s.k === 'm2' ? 'المقاسات' : 'الألوان'} والكميات <small class="muted">${B ? branchName(B) : 'الفروع اللي فيها رصيد'}</small></h3><div id="pp-t">${table(cols, s.rows, { total: tot })}</div></div>`;
   $('#pp-b').onchange = e => go('#/product?g=' + g + (e.target.value ? '&b=' + e.target.value : ''));
   $('#pp-lbl').onclick = () => openLabels('price', xs.filter(i => i.active !== false).map(it => ({ item: it, qty: 1 })));
-  if (!setP) return;
-  const draft = {};
-  $$('.pp-ip').forEach(inp => inp.oninput = () => { const it = item(inp.dataset.id), v = inp.value; if (v !== '' && r2(num(v)) !== r2(num(it.price))) draft[it.id] = r2(num(v)); else delete draft[it.id]; inp.closest('tr').classList.toggle('hl', draft[it.id] != null); $('#pp-n').textContent = Object.keys(draft).length; $('#pp-save').disabled = !Object.keys(draft).length; });
-  $('#pp-save').onclick = async () => {
-    const ch = Object.entries(draft).map(([id, p]) => ({ it: item(id), price: p }));
-    if (!await prodPreview(ch, 'تعديل يدوي من بطاقة رقم الصنف ' + g)) return;
-    for (const c of ch) { const ip = prodInherit({ ...c.it, ownPrice: false }); c.it.ownPrice = ip != null && r2(ip) !== r2(c.price); }
-    commit(); ROUTES.product();
-  };
-  $$('.pp-own').forEach(cb => cb.onchange = async () => {
-    const it = item(cb.dataset.id);
-    if (cb.checked) { it.ownPrice = true; commit(); toast('صار «سعر خاص» — ما يتغير مع السعر الموحد', 'ok'); return; }
-    it.ownPrice = false; const ip = prodInherit(it);
-    if (ip != null && r2(ip) !== r2(num(it.price))) { if (await prodPreview([{ it, price: ip }], 'رجوع للسعر الموحد ' + g)) { commit(); ROUTES.product(); } else { it.ownPrice = true; cb.checked = true; } }
-    else { commit(); toast('يتبع السعر الموحد', 'ok'); }
-  });
-  $('#pp-go').onclick = async () => {
-    const r = num($('#pp-rate').value); if (!(r > 0)) return toast('اكتب السعر الموحد', 'err');
-    const act = xs.filter(i => i.active !== false), first = !prodRate(g);
-    // أول مرة: الألوان اللي سعرها يختلف عن أغلب الألوان تُعتبر «خاص» وتبقى
-    if (first) { const u = {}; for (const it of act) if (num(it.price) > 0) { const k = r2(num(it.price) / (costBasis(it).f || 1)); u[k] = (u[k] || 0) + 1; } const top = Object.entries(u).sort((a, b) => b[1] - a[1])[0]; if (top && Object.keys(u).length > 1) for (const it of act) if (num(it.price) > 0 && r2(num(it.price) / (costBasis(it).f || 1)) !== +top[0]) it.ownPrice = true; }
-    const own = act.filter(i => i.ownPrice), ch = act.filter(i => !i.ownPrice).map(it => ({ it, price: roundPrice(r * costBasis(it).f) }));
-    const ok = await prodPreview(ch, 'السعر الموحد لرقم الصنف ' + g + ' = ' + money(r) + ' ' + BASIS_T[s.k], { note: own.length ? `${own.length} صنف بسعر خاص يبقى بسعره: ${own.slice(0, 6).map(i => varOf(i)).join('، ')}${own.length > 6 ? '…' : ''}` : '', force: true });
-    if (!ok) { if (first) for (const it of own) delete it.ownPrice; return; }
-    gpAll()[g] = { ...(gpAll()[g] || {}), price: r, at: today(), by: (me() || {}).name || '' };
-    commit(); ROUTES.product();
-  };
 });
 /** معاينة تغيير الأسعار فقط (بدون تكلفة) ثم الاعتماد */
 async function prodPreview(changes, reason, o = {}) {

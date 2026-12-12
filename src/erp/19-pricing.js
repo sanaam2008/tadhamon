@@ -196,12 +196,14 @@ function bindFilter(root, f, redraw) {
   $$('[data-f]', root).forEach(el => { const set = () => { f[el.dataset.f] = el.value.trim(); redraw(); }; if (el.tagName === 'INPUT') liveInput(el, set, 350); else el.onchange = set; });
 }
 /* ---------- الصفحة ---------- */
-const PTABS = [['cost', 'التكلفة والأسعار'], ['bulk', 'تعديل الأسعار الجماعي'], ['promos', 'العروض والتخفيضات'], ['lists', 'قوائم الأسعار'], ['hist', 'سجل الأسعار'], ['batches', 'دفعات التعديل'], ['alerts', 'تنبيهات التسعير'], ['clear', 'التصفية'], ['rules', 'الإعدادات']];
+const PTABS = [['edit', '✏ تعديل الأسعار'], ['promos', 'العروض والتخفيضات'], ['lists', 'قوائم الأسعار'], ['hist', 'سجل الأسعار'], ['batches', 'دفعات التعديل'], ['alerts', 'تنبيهات التسعير'], ['clear', 'التصفية'], ['rules', 'الإعدادات']];
 route('pricing', () => {
   guard('inventory'); PX(); applyDueBatches();
-  const tab = CUR.q.get('t') || (canCost() ? 'cost' : 'bulk'); setTitle('الأسعار والعروض');
-  view().innerHTML = `<div class="tabs">${PTABS.filter(([k]) => (k !== 'rules' || ['owner', 'gm'].includes(me().role)) && (k !== 'cost' || canCost())).map(([k, t]) => `<a class="tab ${k === tab ? 'on' : ''}" href="#/pricing?t=${k}">${t}</a>`).join('')}</div><div id="pv"></div>`;
-  ({ cost: pCost, bulk: pBulk, promos: pPromos, lists: pLists, hist: pHist, batches: pBatches, alerts: pAlerts, clear: pClear, rules: pRules }[tab] || pBulk)($('#pv'));
+  let tab = CUR.q.get('t') || 'edit'; setTitle('الأسعار والعروض');
+  // الروابط القديمة (التكلفة والأسعار / التعديل الجماعي) تفتح نفس الشاشة الموحّدة
+  if (tab === 'cost' || tab === 'bulk') { const qs = new URLSearchParams(CUR.q); qs.set('t', 'edit'); if (!qs.get('v')) qs.set('v', tab === 'bulk' ? 'b' : 'g'); history.replaceState(null, '', '#/pricing?' + qs); CUR.q = qs; tab = 'edit'; }
+  view().innerHTML = `<div class="tabs">${PTABS.filter(([k]) => (k !== 'rules' || ['owner', 'gm'].includes(me().role))).map(([k, t]) => `<a class="tab ${k === tab ? 'on' : ''}" href="#/pricing?t=${k}">${t}</a>`).join('')}</div><div id="pv"></div>`;
+  ({ edit: pCost, promos: pPromos, lists: pLists, hist: pHist, batches: pBatches, alerts: pAlerts, clear: pClear, rules: pRules }[tab] || pCost)($('#pv'));
 });
 /* ===== 1) التعديل الجماعي ===== */
 function pBulk(box) {
@@ -221,7 +223,7 @@ function pBulk(box) {
     <div id="pm-out"></div>`;
   const redraw = () => { PB.rows = null; pBulk(box); };
   bindFilter(box, f, redraw);
-  $('#pf-clr').onclick = () => { PB.f = { depts: [], widths: [], sizes: [], sizeBand: [], groups: [], models: [] }; PB.rows = null; go('#/pricing?t=bulk'); };
+  $('#pf-clr').onclick = () => { PB.f = { depts: [], widths: [], sizes: [], sizeBand: [], groups: [], models: [] }; PB.rows = null; go('#/pricing?t=edit&v=b'); };
   const rd = () => { m.target = $('#pm-target').value; m.type = $('#pm-type').value; m.value = num($('#pm-val').value); m.round = $('#pm-round').value; m.effective = $('#pm-eff').value; m.reason = $('#pm-reason').value.trim(); m.guard = $('#pm-guard') ? $('#pm-guard').checked : true; m.showOld = $('#pm-old').checked; };
   $('#pm-type').onchange = () => { rd(); pBulk(box); };
   const curOf = it => m.target === 'base' ? num(it.price) : listPriceOf(S.priceLists.find(l => l.id === m.target), it);
@@ -357,7 +359,7 @@ function pAlerts(box) {
   const groups = [['noprice', 'أصناف بدون سعر', act.filter(i => !(num(i.price) > 0))], ...(cost ? [['costup', 'التكلفة زادت والسعر ما تغيّر', act.filter(costUp)], ['low', 'هامش تحت الحد الأدنى (' + minMargin() + '%)', act.filter(i => num(i.price) > 0 && marginOf(i.price, i.cost) < minMargin())], ['target', 'هامش تحت المستهدف', act.filter(i => num(i.price) > 0 && marginOf(i.price, i.cost) < targetMargin(i))]] : []), ['cards', 'بطاقات سعر تحتاج طباعة', act.filter(i => i.priceChangedAt && (!i.labelPrintedAt || i.labelPrintedAt < i.priceChangedAt))]];
   const soon = S.promos.filter(p => promoState(p) === 'on' && p.to && daysBetween(today(), p.to) <= 3);
   box.innerHTML = kpis(groups.map(([k, t, xs]) => ({ t, v: xs.length, cls: xs.length ? 'warn' : 'ok' })).concat([{ t: 'عروض تنتهي خلال 3 أيام', v: soon.length, cls: soon.length ? 'warn' : '' }])) +
-    groups.filter(g => g[2].length).map(([k, t, xs]) => `<div class="card"><h3>${esc(t)} <small class="muted">${xs.length}</small></h3>${table([{ k: 'code', t: 'الرقم' }, { k: 'name', t: 'الصنف' }, { k: 'dept', t: 'المجموعة' }, { k: 'price', t: 'السعر', f: 'money' }, ...(cost ? [{ k: 'cost', t: 'التكلفة', f: 'money' }, { k: 'lastCost', t: 'آخر تكلفة شراء', f: 'money' }, { k: 'm', t: 'الهامش', f: 'pct', v: i => marginOf(i.price, i.cost) }] : [])], xs.slice(0, 50))}<div class="toolbar">${k === 'cards' ? `<a class="btn sm primary" href="#/labels?t=price&chg=1">🏷 طباعتها</a>` : `<a class="btn sm primary" href="#/pricing?t=bulk&flag=${k}">عدّل أسعارها</a>`}</div></div>`).join('') + (soon.length ? `<div class="card"><h3>عروض تنتهي قريباً</h3>${table([{ k: 'name', t: 'العرض' }, { k: 'to', t: 'ينتهي' }], soon)}</div>` : '');
+    groups.filter(g => g[2].length).map(([k, t, xs]) => `<div class="card"><h3>${esc(t)} <small class="muted">${xs.length}</small></h3>${table([{ k: 'code', t: 'الرقم' }, { k: 'name', t: 'الصنف' }, { k: 'dept', t: 'المجموعة' }, { k: 'price', t: 'السعر', f: 'money' }, ...(cost ? [{ k: 'cost', t: 'التكلفة', f: 'money' }, { k: 'lastCost', t: 'آخر تكلفة شراء', f: 'money' }, { k: 'm', t: 'الهامش', f: 'pct', v: i => marginOf(i.price, i.cost) }] : [])], xs.slice(0, 50))}<div class="toolbar">${k === 'cards' ? `<a class="btn sm primary" href="#/labels?t=price&chg=1">🏷 طباعتها</a>` : `<a class="btn sm primary" href="#/pricing?t=edit&v=b&flag=${k}">عدّل أسعارها</a>`}</div></div>`).join('') + (soon.length ? `<div class="card"><h3>عروض تنتهي قريباً</h3>${table([{ k: 'name', t: 'العرض' }, { k: 'to', t: 'ينتهي' }], soon)}</div>` : '');
 }
 /* ===== 7) إعدادات التسعير ===== */
 function pRules(box) {

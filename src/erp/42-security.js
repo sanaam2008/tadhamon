@@ -37,7 +37,7 @@ function lockScreen() {
     logAct('محاولة دخول فاشلة', u.name + ' — شاشة القفل'); commit(); p.value = ''; $('#lk-e', ov).textContent = 'الرقم السري غير صحيح';
   };
   $('#lk-go', ov).onclick = go; p.onkeydown = e => { if (e.key === 'Enter') go(); };
-  $('#lk-sw', ov).onclick = () => { IDLE.locked = false; ov.remove(); const b = $('#logout'); if (b) b.click(); else { SESSION.userId = null; sessionStorage.removeItem('t-user'); showLogin(); } };
+  $('#lk-sw', ov).onclick = () => { IDLE.locked = false; ov.remove(); const b = $('#logout'); if (b) b.click(); else { SESSION.userId = null; sessionStorage.removeItem('t-user'); homeHash(); showLogin(); } };
 }
 function idleStart() {
   if (IDLE.timer) return;

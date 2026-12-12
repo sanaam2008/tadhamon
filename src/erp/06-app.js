@@ -7,7 +7,7 @@ const NAV = [
   { mod: 'sales', t: 'المبيعات والعملاء', ic: '🛒', items: [['#/sys/sales', '▦ لوحة النظام'], ['#/pos', 'نقطة البيع السريعة'], ['#/list/inv', 'بيانات البيع'], ['#/list/quote', 'عروض الأسعار'], ['#/list/so', 'أوامر البيع'], ['#/list/dn', 'سندات التسليم'], ['#/list/sret', 'مرتجعات المبيعات'], ['#/reports?c=%D8%AA%D9%82%D8%A7%D8%B1%D9%8A%D8%B1%D9%8A', '👤 تقاريري (مبيعاتي)'], ['#/exits?t=pending', 'بانتظار الخروج'], ['#/crm', '🤝 العملاء الذكي (360)', 'crm'], ['#/crm?t=search', '🔎 البحث الذكي عن عميل', 'crm'], ['#/customers', 'العملاء'], ['#/leads', 'العملاء المحتملون'], ['#/shifts', 'ورديات الكاشير']] },
   { mod: 'purchases', t: 'المشتريات والموردون', ic: '📦', items: [['#/sys/purchases', '▦ لوحة النظام'], ['#/list/po', 'أوامر الشراء'], ['#/reorder', 'إعادة الطلب الذكية'], ['#/list/grn', 'سندات الاستلام'], ['#/list/bill', 'فواتير الموردين'], ['#/list/pret', 'مرتجعات المشتريات'], ['#/suppliers', 'الموردون']] },
   { mod: 'inventory', t: 'المخزون والمستودعات', ic: '🧶', items: [['#/sys/inventory', '▦ لوحة النظام'], ['#/products', 'أرقام الأصناف'], ['#/items', 'الأصناف'], ['#/missing', 'أصناف ناقصة (سعر/كمية)'], ['#/rolls', 'الرولات'], ['#/list/trf', 'التحويل المخزني'], ['#/list/ob', 'الأرصدة الافتتاحية'], ['#/list/adj', 'الجرد والتسويات'], ['#/exits', 'سجل خروج البضاعة'], ['#/list/iss', 'أذونات الصرف'], ['#/count', 'الجرد (مسح · يدوي · Excel)'], ['#/labels', 'الملصقات وبطاقات السعر']] },
-  { mod: 'inventory', t: 'التسعير والعروض', ic: '🏷', items: [['#/sys/promos', '▦ لوحة النظام'], ['#/pricing?t=promos', 'العروض والتخفيضات'], ['#/pricing?t=bulk', 'تعديل الأسعار الجماعي'], ['#/pricing?t=lists', 'قوائم الأسعار'], ['#/pricing?t=clear', 'التصفية'], ['#/pricing?t=hist', 'سجل الأسعار'], ['#/pricing?t=batches', 'دفعات التعديل'], ['#/pricing?t=alerts', 'تنبيهات التسعير']] },
+  { mod: 'inventory', t: 'التسعير والعروض', ic: '🏷', items: [['#/sys/promos', '▦ لوحة النظام'], ['#/pricing?t=edit', '✏ تعديل الأسعار'], ['#/pricing?t=promos', 'العروض والتخفيضات'], ['#/pricing?t=lists', 'قوائم الأسعار'], ['#/pricing?t=clear', 'التصفية'], ['#/pricing?t=hist', 'سجل الأسعار'], ['#/pricing?t=batches', 'دفعات التعديل'], ['#/pricing?t=alerts', 'تنبيهات التسعير']] },
   { mod: 'accounting', t: 'الأستاذ العام', ic: '📒', items: [['#/sys/gl', '▦ لوحة النظام'], ['#/intel', '🧠 منظومة الذكاء المالي والإداري'], ['#/profit', '💹 تقرير الربح الفعلي الشامل'], ['#/fincmp', '📊 المقارنات المالية الدورية'], ['#/journals', 'القيود اليومية'], ['#/list/mj', 'القيود اليدوية'], ['#/accounts', 'دليل الحسابات'], ['#/budgets', 'الموازنات'], ['#/reports?r=acc-tb', 'ميزان المراجعة'], ['#/zatca', '🧾 الفوترة الإلكترونية (المرحلة 2)']] },
   { mod: 'accounting', t: 'الحسابات والخزينة', ic: '🏦', items: [['#/sys/treasury', '▦ لوحة النظام'], ['#/list/rv', 'سندات القبض'], ['#/list/pv', 'سندات الصرف'], ['#/list/tv', 'سندات التحويل'], ['#/cash', 'الصناديق والبنوك'], ['#/assets', 'الأصول والإهلاك']] },
   { mod: 'hr', t: 'الأجور والمرتبات', ic: '👥', items: [['#/sys/hr', '▦ لوحة النظام'], ['#/employees', 'الموظفون'], ['#/attendance', 'الحضور'], ['#/leaves', 'الإجازات'], ['#/loans', 'السلف والراتب المقدم'], ['#/overtime', 'العمل الإضافي'], ['#/payroll', 'مسير الرواتب'], ['#/gosi', 'التأمينات وملف البنك']] },
@@ -38,7 +38,7 @@ function renderShell() {
   $('#fav-open').onclick = e => { if (typeof favMenu === 'function') favMenu(e.currentTarget); };
   if (typeof visibleReports === 'function' && !visibleReports().length) $('#fav-open').hidden = true;
   $('#side-ov').onclick = () => document.body.classList.remove('nav-open');
-  $('#logout').onclick = () => { logAct('تسجيل خروج'); commit(); if (Cloud.on) return Cloud.signOut(); SESSION.userId = null; sessionStorage.removeItem('t-user'); showLogin(); };
+  $('#logout').onclick = () => { logAct('تسجيل خروج'); commit(); if (Cloud.on) return Cloud.signOut(); SESSION.userId = null; sessionStorage.removeItem('t-user'); homeHash(); showLogin(); };
   if (Cloud.on) Cloud.setStatus(Cloud.status);
 }
 function setTitle(t) { $('#page-title').textContent = t; document.title = t + ' — التضامن الأول'; }
@@ -69,6 +69,8 @@ function sideSync() {
 }
 function guard(mod) { if (!can(mod)) { view().innerHTML = `<div class="card"><h3>لا تملك صلاحية</h3><p>هذه الوحدة غير متاحة لدورك.</p></div>`; throw new Error('صلاحية'); } }
 const go = h => { if (location.hash === h) router(); else location.hash = h; };
+/** يرجّع العنوان للرئيسية بدون خطوة رجوع — عند الدخول/الخروج/تبديل المستخدم */
+const homeHash = () => { try { history.replaceState(null, '', location.pathname + location.search + '#/home'); } catch (e) { } };
 /** نفس go لكن بدون إضافة خطوة في سجل الرجوع — للبحث الحي */
 const goQuiet = h => { history.replaceState(null, '', h); router(); };
 
@@ -105,7 +107,7 @@ function showLogin() {
         if (u) { u.fails = (u.fails || 0) + 1; if (num(c.maxFails) > 0 && u.fails >= num(c.maxFails)) { u.lockUntil = now + num(c.lockMin) * 60000; u.fails = 0; logAct('قفل حساب', u.name + ' — ' + c.maxFails + ' محاولات خاطئة'); } }
         logAct('محاولة دخول فاشلة', u ? u.name : ''); commit(); return toast('الرقم السري غير صحيح' + (u && u.fails ? ' (' + u.fails + '/' + c.maxFails + ')' : ''), 'err');
       }
-      u.fails = 0; u.lockUntil = 0; u.lastLogin = new Date().toISOString();
+      u.fails = 0; u.lockUntil = 0; u.lastLogin = new Date().toISOString(); homeHash();
       SESSION.userId = u.id; sessionStorage.setItem('t-user', u.id); logAct('تسجيل دخول'); commit(); renderShell(); router();
       if (num(c.pinDays) > 0 && (!u.pinAt || daysBetween(today(), u.pinAt) >= num(c.pinDays))) pinChangeModal(true);
     };

@@ -165,6 +165,7 @@ const DES = {
 };
 function renderLabel(type, di, x, W, H, o) {
   const k = Math.min(W, H) / 30, d = labelData(x);
+  if (!x.loc && typeof lblName === 'function') d.name = lblName(d, (o && o.nm) || 'nocolor');
   return `<div class="L" style="width:${W}mm;height:${H}mm"><div class="in">${DES[type].d[di][1](d, o, W, H, k)}</div></div>`;
 }
 function a4Fit(W, H) {
@@ -217,10 +218,13 @@ async function scanCamera(title = 'امسح الباركود') {
 }
 
 /* ---------- مصمم الملصقات ---------- */
-const LBL = { type: 'price', design: 0, w: 148, h: 105, sizeKey: '148×105', mode: 'thermal', list: [], o: { f: {}, txt: '' } };
+const LBL = { type: 'price', design: 0, w: 148, h: 105, sizeKey: '148×105', mode: 'thermal', list: [], o: { f: {}, txt: '', nm: 'nocolor' } };
+/** معايرة الطابعة الحرارية: اتجاه وإزاحة (تنحفظ على الجهاز) */
+const lblCal = () => { try { return Object.assign({ rot: 0, dx: 0, dy: 0 }, JSON.parse(localStorage.getItem('t-lblcal') || '{}')); } catch (e) { return { rot: 0, dx: 0, dy: 0 }; } };
+const lblCalSet = c => { try { localStorage.setItem('t-lblcal', JSON.stringify(c)); } catch (e) { } };
 const lblHidden = t => ((S.settings.lblHidden || {})[t] || []);
 const lblVisible = t => DES[t].d.map((d, i) => i).filter(i => !lblHidden(t).includes(i));
-function lblLoadFields() { const sv = S.settings['lblf_' + LBL.type + '_' + LBL.design]; LBL.o = sv ? { f: { ...sv.f }, txt: sv.txt || '' } : { f: {}, txt: '' }; }
+function lblLoadFields() { const sv = S.settings['lblf_' + LBL.type + '_' + LBL.design], dd = (DES[LBL.type].d[LBL.design] || [])[2] || {}; LBL.o = sv ? { f: { ...dd, ...sv.f }, txt: sv.txt || '', nm: sv.nm || 'nocolor' } : { f: { ...dd }, txt: '', nm: 'nocolor' }; }
 function lblDefaults(type) {
   const t = DES[type], z = t.sizes[t.def]; LBL.type = type; LBL.design = +(S.settings['lbl_' + type] || 0); LBL.w = z[1]; LBL.h = z[2]; LBL.sizeKey = z[0];
   const vis = lblVisible(type); if (!vis.includes(LBL.design) && vis.length) LBL.design = vis[0];
@@ -243,7 +247,14 @@ route('labels', () => {
         ${fld('المقاس', `<select id="lb-s">${T.sizes.map((z, i) => opt(i, z[0] + ' مم — ' + z[3], z[0] === LBL.sizeKey ? i : -1)).join('')}${opt('c', 'مقاس مخصص…', LBL.sizeKey === 'c' ? 'c' : '')}</select>`)}
         ${fld('العرض (مم)', `<input id="lb-w" type="number" min="20" max="300" value="${LBL.w}">`)}${fld('الارتفاع (مم)', `<input id="lb-h" type="number" min="15" max="300" value="${LBL.h}">`)}
         ${fld('الطباعة على', `<select id="lb-m">${opt('thermal', 'طابعة ملصقات (ملصق لكل صفحة)', LBL.mode)}${opt('a4', 'ورق A4 (عدة ملصقات مع خطوط قص)', LBL.mode)}</select>`)}
+        ${LBL.type !== 'loc' ? fld('اسم الصنف على الملصق', `<select id="lb-nm">${LBL_NM.map(([k, t]) => opt(k, t, LBL.o.nm || 'nocolor')).join('')}</select>`) : ''}
       </div>
+      <details class="lb-sec" id="lb-cal"><summary>🖨 طابعة الملصقات (EZPOS وغيرها) — الاتجاه والمعايرة</summary>
+        <div class="form-grid">${fld('اتجاه الطباعة', `<select id="lb-rot">${opt('0', 'عادي', String(lblCal().rot))}${opt('90', 'مدوّر 90° — إذا طلع الملصق مقلوب أو مقصوص', String(lblCal().rot))}</select>`)}${fld('إزاحة أفقية (مم)', `<input id="lb-dx" type="number" step="0.5" min="-10" max="10" value="${lblCal().dx}">`)}${fld('إزاحة عمودية (مم)', `<input id="lb-dy" type="number" step="0.5" min="-10" max="10" value="${lblCal().dy}">`)}</div>
+        <div class="alert info small" style="margin-top:8px"><b>الطابعة ما تظهر في قائمة الطباعة؟</b> المتصفح يعرض فقط الطابعات المعرّفة على الجهاز نفسه:
+          <br>• <b>كمبيوتر ويندوز:</b> ثبّت تعريف طابعة EZPOS من موقع الشركة أو القرص المرفق، ووصّلها USB، وبعدها من «الطابعات والماسحات» ← تفضيلات الطباعة ← حجم الورق <b>75×50 مم</b> (أو أضفه كمقاس جديد). في نافذة الطباعة اختر الطابعة، الهوامش «بلا»، والمقياس 100%.
+          <br>• <b>جوال/آيباد:</b> المتصفح ما يطبع مباشرة على طابعة بلوتوث. استخدم زر <b>«📤 مشاركة لتطبيق الطابعة»</b>: يطلع ملف PDF بمقاس الملصق وتفتحه بتطبيق الطابعة (تطبيق EZPOS أو تطبيق الملصقات المرفق معها)، أو زر «🖼 صور PNG» وتطبعها من التطبيق.
+          <br>• إذا طلع الملصق مقلوب أو نصّه برا الورقة: جرّب «مدوّر 90°»، وإذا مزاح شوي عدّل الإزاحة.</div></details>
       <details class="lb-sec" open><summary>المعلومات الظاهرة <span class="muted small">(كل معلومة اختيارية)</span></summary>
         <div class="toolbar"><button class="btn sm" id="lb-all">إظهار الكل</button><button class="btn sm" id="lb-none">إخفاء الكل</button></div>
         <div class="opts">${LBL_FIELDS[LBL.type].map(([k, t]) => `<label><input type="checkbox" data-o="${k}" ${on(LBL.o, k) ? 'checked' : ''}> ${t}</label>`).join('')}</div>
@@ -251,7 +262,7 @@ route('labels', () => {
       ${boss ? `<details class="lb-sec"><summary>إدارة التصاميم <span class="muted small">(للمالك والمدير العام)</span></summary><p class="muted small">المخفي ما يظهر للموظفين في قائمة التصاميم.</p><div class="opts">${T.d.map((d, i) => `<label><input type="checkbox" data-hd="${i}" ${lblHidden(LBL.type).includes(i) ? '' : 'checked'}> ${esc(d[0])}</label>`).join('')}</div></details>` : ''}
       <div class="toolbar" style="margin-top:10px">${LBL.type === 'loc' ? `<input id="lb-loc" dir="ltr" placeholder="مثال: A-01-1, A-01-2, B-03-1">` : `<input id="lb-q" list="dl-items" placeholder="أضف صنفاً أو رولاً (رقم، باركود، اسم)">${itemDatalist()}<button class="btn sm" id="lb-scan">📷 مسح</button><select id="lb-dept">${opt('', '— أضف قسماً كاملاً —')}${DEPTS.map(d => opt(d, d)).join('')}</select><button class="btn sm" id="lb-chg">أصناف تغيّر سعرها</button>`}<button class="btn sm danger" id="lb-clr">مسح القائمة</button></div>
       <div id="lb-list"></div>
-      <div class="toolbar" style="margin-top:10px"><button class="btn primary" id="lb-print">🖨 طباعة</button><button class="btn" id="lb-pdf">PDF بالمقاس</button><button class="btn" id="lb-save">حفظ كإعداد افتراضي (التصميم والمقاس والمعلومات)</button><span class="muted small" id="lb-count"></span></div>
+      <div class="toolbar" style="margin-top:10px"><button class="btn primary" id="lb-print">🖨 طباعة</button><button class="btn" id="lb-pdf">PDF بالمقاس</button><button class="btn" id="lb-share">📤 مشاركة لتطبيق الطابعة</button><button class="btn" id="lb-png">🖼 صور PNG</button><button class="btn" id="lb-save">حفظ كإعداد افتراضي (التصميم والمقاس والمعلومات)</button><span class="muted small" id="lb-count"></span></div>
     </div>
     <div class="card"><h3>معاينة</h3><div class="lbl-mat" id="lb-prev"></div><p class="muted small" id="lb-info"></p></div></div>`;
   const drawList = () => {
@@ -279,6 +290,11 @@ route('labels', () => {
   const cust = () => { LBL.w = Math.min(300, Math.max(20, num($('#lb-w').value))); LBL.h = Math.min(300, Math.max(15, num($('#lb-h').value))); LBL.sizeKey = 'c'; $('#lb-s').value = 'c'; prev(); };
   $('#lb-w').onchange = cust; $('#lb-h').onchange = cust;
   $('#lb-m').onchange = e => { LBL.mode = e.target.value; };
+  if ($('#lb-nm')) $('#lb-nm').onchange = e => { LBL.o.nm = e.target.value; prev(); };
+  const calRd = () => lblCalSet({ rot: +$('#lb-rot').value || 0, dx: Math.max(-10, Math.min(10, num($('#lb-dx').value))), dy: Math.max(-10, Math.min(10, num($('#lb-dy').value))) });
+  $('#lb-rot').onchange = calRd; $('#lb-dx').onchange = calRd; $('#lb-dy').onchange = calRd;
+  $('#lb-share').onclick = () => printLabels('share');
+  $('#lb-png').onclick = () => printLabels('png');
   $$('[data-o]').forEach(c => c.onchange = () => { LBL.o.f[c.dataset.o] = c.checked; prev(); });
   $('#lb-all').onclick = () => { LBL_FIELDS[LBL.type].forEach(([k]) => LBL.o.f[k] = true); ROUTES.labels(); };
   $('#lb-none').onclick = () => { LBL_FIELDS[LBL.type].forEach(([k]) => LBL.o.f[k] = false); ROUTES.labels(); };
@@ -292,7 +308,7 @@ route('labels', () => {
     $('#lb-chg').onclick = () => { const xs = S.items.filter(i => i.priceChangedAt && (!i.labelPrintedAt || i.labelPrintedAt < i.priceChangedAt)); if (!xs.length) return toast('كل بطاقات الأسعار محدّثة'); LBL.list = xs.map(it => ({ item: it, qty: 1 })); prev(); toast(xs.length + ' صنف تغيّر سعره ويحتاج بطاقة'); };
   }
   $('#lb-clr').onclick = () => { LBL.list = []; prev(); };
-  $('#lb-save').onclick = () => { S.settings['lbl_' + LBL.type] = LBL.design; S.settings['lblsize_' + LBL.type] = [LBL.w, LBL.h, LBL.sizeKey]; S.settings['lblf_' + LBL.type + '_' + LBL.design] = { f: { ...LBL.o.f }, txt: LBL.o.txt || '' }; commit(); toast('حُفظ: التصميم والمقاس والمعلومات الظاهرة'); };
+  $('#lb-save').onclick = () => { S.settings['lbl_' + LBL.type] = LBL.design; S.settings['lblsize_' + LBL.type] = [LBL.w, LBL.h, LBL.sizeKey]; S.settings['lblf_' + LBL.type + '_' + LBL.design] = { f: { ...LBL.o.f }, txt: LBL.o.txt || '', nm: LBL.o.nm || 'nocolor' }; commit(); toast('حُفظ: التصميم والمقاس والمعلومات الظاهرة'); };
   $('#lb-print').onclick = () => printLabels(false);
   $('#lb-pdf').onclick = () => printLabels(true);
   prev();
@@ -310,14 +326,25 @@ async function printLabels(asPdf) {
     if (!F.n) return toast('المقاس أكبر من ورقة A4', 'err');
     const ox = (210 - (F.cols * F.W + (F.cols - 1) * 2)) / 2, oy = (297 - (F.rows * F.H + (F.rows - 1) * 2)) / 2;
     for (let i = 0; i < copies.length; i += F.n) pages.push(copies.slice(i, i + F.n).map((x, j) => { const r = Math.floor(j / F.cols), c = j % F.cols; return `<div class="cut" style="top:${oy + r * (F.H + 2)}mm;right:${ox + c * (F.W + 2)}mm;width:${F.W}mm;height:${F.H}mm"><div style="position:absolute;top:0;right:0;${F.rot ? `transform:rotate(90deg) translateY(-${F.W}mm);transform-origin:top right;` : ''}">${renderLabel(LBL.type, LBL.design, x, W, H, LBL.o)}</div></div>`; }).join(''));
-  } else pages = copies.map(x => renderLabel(LBL.type, LBL.design, x, W, H, LBL.o));
+  } else {
+    const cal = lblCal(), rot = cal.rot === 90 && !asPdf, off = !asPdf && (cal.dx || cal.dy) ? `transform:translate(${-cal.dx}mm,${cal.dy}mm);` : '';
+    if (rot) { pw = H; ph = W; }
+    pages = copies.map(x => { const L = renderLabel(LBL.type, LBL.design, x, W, H, LBL.o); return rot ? `<div style="position:absolute;top:0;right:0;transform:rotate(90deg) translateY(-${H}mm) ${off.replace('transform:', '').replace(';', '')};transform-origin:top right">${L}</div>` : off ? `<div style="${off}">${L}</div>` : L; });
+  }
   const holder = document.createElement('div'); holder.id = 'label-print';
   holder.innerHTML = `<style>@page{size:${pw}mm ${ph}mm;margin:0}</style>` + pages.map(p => `<div class="lpage" style="width:${pw}mm;height:${ph}mm">${p}</div>`).join('');
   document.body.appendChild(holder); hydrateCodes(holder);
   if (LBL.type === 'price') { const t = new Date().toISOString(); xs.forEach(x => x.item.labelPrintedAt = t); commit(); }
   logAct('طباعة ملصقات', DES[LBL.type].t + ' × ' + copies.length);
   try {
-    if (asPdf) {
+    if (asPdf === 'png') {
+      if (!window.html2canvas) throw new Error('مكتبة الصور غير محمّلة');
+      const all = $$('.lpage', holder), els = all.slice(0, 60), files = [];
+      if (all.length > 60) toast('الصور: أول 60 ملصق فقط — للباقي استخدم PDF', 'warn');
+      for (let i = 0; i < els.length; i++) { const cv = await html2canvas(els[i], { scale: 203 / 96, backgroundColor: '#ffffff', logging: false }); const b = await new Promise(r => cv.toBlob(r, 'image/png')); files.push(new File([b], 'label-' + (i + 1) + '.png', { type: 'image/png' })); }
+      if (navigator.canShare && navigator.canShare({ files })) await navigator.share({ files, title: 'ملصقات' });
+      else files.forEach(f => downloadFile(f.name, f));
+    } else if (asPdf) {
       if (!window.jspdf || !window.html2canvas) throw new Error('مكتبات PDF غير محمّلة');
       toast('جاري تجهيز PDF…');
       const pdf = new jspdf.jsPDF({ unit: 'mm', format: [pw, ph], orientation: pw > ph ? 'landscape' : 'portrait', compress: true });
@@ -327,7 +354,11 @@ async function printLabels(asPdf) {
         if (i) pdf.addPage([pw, ph], pw > ph ? 'landscape' : 'portrait');
         pdf.addImage(cv.toDataURL('image/png'), 'PNG', 0, 0, pw, ph, undefined, 'FAST');
       }
-      downloadFile('ملصقات-' + DES[LBL.type].t + '-' + today() + '.pdf', pdf.output('blob'));
+      const fn = 'ملصقات-' + DES[LBL.type].t + '-' + today() + '.pdf', blob = pdf.output('blob');
+      const file = typeof File === 'function' ? new File([blob], fn, { type: 'application/pdf' }) : null;
+      let shared = false;
+      if (asPdf === 'share' && file && navigator.canShare && navigator.canShare({ files: [file] })) { try { await navigator.share({ files: [file], title: 'ملصقات للطباعة' }); shared = true; } catch (e) { if (e && e.name === 'AbortError') shared = true; } }
+      if (!shared) { if (asPdf === 'share') toast('المشاركة غير مدعومة على هذا المتصفح — نزّلنا ملف PDF، افتحه من تطبيق الطابعة', 'warn'); downloadFile(fn, blob); }
     } else {
       document.body.classList.add('printing-labels');
       await new Promise(r => setTimeout(r, 120)); window.print();
