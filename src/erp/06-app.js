@@ -8,9 +8,9 @@ const NAV = [
   { mod: 'purchases', t: 'المشتريات والموردون', ic: '📦', items: [['#/sys/purchases', '▦ لوحة النظام'], ['#/list/po', 'أوامر الشراء'], ['#/reorder', 'إعادة الطلب الذكية'], ['#/list/grn', 'سندات الاستلام'], ['#/list/bill', 'فواتير الموردين'], ['#/list/pret', 'مرتجعات المشتريات'], ['#/suppliers', 'الموردون']] },
   { mod: 'inventory', t: 'المخزون والمستودعات', ic: '🧶', items: [['#/sys/inventory', '▦ لوحة النظام'], ['#/products', 'أرقام الأصناف'], ['#/items', 'الأصناف'], ['#/missing', 'أصناف ناقصة (سعر/كمية)'], ['#/rolls', 'الرولات'], ['#/list/trf', 'التحويل المخزني'], ['#/list/ob', 'الأرصدة الافتتاحية'], ['#/list/adj', 'الجرد والتسويات'], ['#/exits', 'سجل خروج البضاعة'], ['#/list/iss', 'أذونات الصرف'], ['#/count', 'الجرد (مسح · يدوي · Excel)'], ['#/labels', 'الملصقات وبطاقات السعر']] },
   { mod: 'inventory', t: 'التسعير والعروض', ic: '🏷', items: [['#/sys/promos', '▦ لوحة النظام'], ['#/pricing?t=promos', 'العروض والتخفيضات'], ['#/pricing?t=bulk', 'تعديل الأسعار الجماعي'], ['#/pricing?t=lists', 'قوائم الأسعار'], ['#/pricing?t=clear', 'التصفية'], ['#/pricing?t=hist', 'سجل الأسعار'], ['#/pricing?t=batches', 'دفعات التعديل'], ['#/pricing?t=alerts', 'تنبيهات التسعير']] },
-  { mod: 'accounting', t: 'الأستاذ العام', ic: '📒', items: [['#/sys/gl', '▦ لوحة النظام'], ['#/intel', '🧠 منظومة الذكاء المالي والإداري'], ['#/profit', '💹 تقرير الربح الفعلي الشامل'], ['#/fincmp', '📊 المقارنات المالية الدورية'], ['#/journals', 'القيود اليومية'], ['#/list/mj', 'القيود اليدوية'], ['#/accounts', 'دليل الحسابات'], ['#/budgets', 'الموازنات'], ['#/reports?r=acc-tb', 'ميزان المراجعة']] },
+  { mod: 'accounting', t: 'الأستاذ العام', ic: '📒', items: [['#/sys/gl', '▦ لوحة النظام'], ['#/intel', '🧠 منظومة الذكاء المالي والإداري'], ['#/profit', '💹 تقرير الربح الفعلي الشامل'], ['#/fincmp', '📊 المقارنات المالية الدورية'], ['#/journals', 'القيود اليومية'], ['#/list/mj', 'القيود اليدوية'], ['#/accounts', 'دليل الحسابات'], ['#/budgets', 'الموازنات'], ['#/reports?r=acc-tb', 'ميزان المراجعة'], ['#/zatca', '🧾 الفوترة الإلكترونية (المرحلة 2)']] },
   { mod: 'accounting', t: 'الحسابات والخزينة', ic: '🏦', items: [['#/sys/treasury', '▦ لوحة النظام'], ['#/list/rv', 'سندات القبض'], ['#/list/pv', 'سندات الصرف'], ['#/list/tv', 'سندات التحويل'], ['#/cash', 'الصناديق والبنوك'], ['#/assets', 'الأصول والإهلاك']] },
-  { mod: 'hr', t: 'الأجور والمرتبات', ic: '👥', items: [['#/sys/hr', '▦ لوحة النظام'], ['#/employees', 'الموظفون'], ['#/attendance', 'الحضور'], ['#/leaves', 'الإجازات'], ['#/loans', 'السلف والراتب المقدم'], ['#/overtime', 'العمل الإضافي'], ['#/payroll', 'مسير الرواتب']] },
+  { mod: 'hr', t: 'الأجور والمرتبات', ic: '👥', items: [['#/sys/hr', '▦ لوحة النظام'], ['#/employees', 'الموظفون'], ['#/attendance', 'الحضور'], ['#/leaves', 'الإجازات'], ['#/loans', 'السلف والراتب المقدم'], ['#/overtime', 'العمل الإضافي'], ['#/payroll', 'مسير الرواتب'], ['#/gosi', 'التأمينات وملف البنك']] },
   { mod: 'projects', t: 'المشاريع والتركيب', ic: '🏨', items: [['#/sys/projects', '▦ لوحة النظام'], ['#/projects', 'المشاريع'], ['#/installs', 'جدولة التركيب', 'installs']] },
   { mod: 'commissions', t: 'العمولات والحوافز', ic: '💰', items: [['#/sys/commissions', '▦ لوحة النظام'], ['#/comm', 'لوحة العمولات'], ['#/comm?t=plans', 'خطط العمولات'], ['#/comm?t=sellers', 'ملفات البائعين'], ['#/comm?t=cycles', 'دورات الاحتساب'], ['#/comm?t=pay', 'الصرف والتسويات'], ['#/comm?t=mine', 'عمولتي']] },
   { mod: 'forms', t: 'النماذج والموافقات', ic: '📝', items: [['#/forms', 'رفع نموذج'], ['#/requests', 'سجل النماذج'], ['#/approvals', 'الموافقات المطلوبة مني']] },
@@ -54,7 +54,7 @@ async function router() {
   sideSync();
   const fn = ROUTES[name] || ROUTES.home;
   try { view().innerHTML = ''; window.scrollTo(0, 0); await fn(...args); }
-  catch (e) { console.error(e); view().innerHTML = `<div class="card"><h3>حدث خطأ</h3><p>${esc(e.message)}</p></div>`; }
+  catch (e) { if (e && e.message === 'صلاحية') return; console.error(e); view().innerHTML = `<div class="card"><h3>حدث خطأ</h3><p>${esc(e.message)}</p></div>`; }
 }
 /** تمييز الرابط الحالي في الشريط وفتح نظامه وقسمه */
 function sideSync() {

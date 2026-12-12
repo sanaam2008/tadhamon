@@ -478,6 +478,8 @@ function receiveTransfer(d) {
 function downstream(d) {
   return S.docs.filter(x => live(x) && x.id !== d.id && ((x.lines || []).some(l => l.src && l.src.id === d.id) || x.srcId === d.id || (x.allocations || []).some(a => a.id === d.id && !autoRvIds(d).includes(x.id))));
 }
+/** معرّف موافقة المدير المسجّلة في الخادم (للإلغاء من مستخدم بدون صلاحية) */
+let CANCEL_APPROVAL = null;
 function cancelDoc(d, reason) {
   if (d.status === 'cancelled') return;
   if (typeof gpGuardCancel === 'function') gpGuardCancel(d);
@@ -496,6 +498,7 @@ function cancelDoc(d, reason) {
   if (d.type === 'trf') for (const l of d.lines) if (l.rollId) { const r = roll(l.rollId); if (r && r.branch !== d.branch && d.status === 'sent') r.branch = d.branch; }
   d.cancelMoves = rev;
   d.status = 'cancelled'; d.cancelledAt = new Date().toISOString(); d.cancelledBy = (me() || {}).name; d.cancelReason = reason || '';
+  if (CANCEL_APPROVAL) d.cancelApproval = CANCEL_APPROVAL;
   logAct('إلغاء ' + DOC_TYPES[d.type].t, d.no + (reason ? ' — ' + reason : ''), d.id);
 }
 
@@ -512,8 +515,9 @@ function payrollPreview(month, branch) {
     const loans = S.loans.filter(l => l.empId === e.id);
     const loanDed = r2(sum(loans, l => loanDue(l, month)));
     const comm = r2(sum((S.commPays || []).filter(p => p.emp === e.id && p.status === 'pending' && !p.payrunId), 'amount'));
-    const net = r2(gross - absenceDed + ot + comm - loanDed);
-    return { empId: e.id, name: e.name, branch: e.branch, basic: num(e.salary), allow: r2(gross - num(e.salary)), gross, absent, absenceDed, ot, comm, loanDed, net };
+    const g = gosiCalc(e, month), gosiEmp = g.emp, gosiEr = g.er;
+    const net = r2(gross - absenceDed + ot + comm - loanDed - gosiEmp);
+    return { empId: e.id, name: e.name, branch: e.branch, basic: num(e.salary), allow: r2(gross - num(e.salary)), gross, absent, absenceDed, ot, comm, loanDed, gosiBase: g.base, gosiEmp, gosiEr, net };
   });
 }
 function runPayroll(month, branch) {
@@ -527,6 +531,9 @@ function runPayroll(month, branch) {
     const jl = [{ acc: L('salaryExp'), dr: sal, branch: b }, { acc: L('otExp'), dr: ot, branch: b }];
     for (const l of ls) if (l.comm) jl.push({ acc: L('commPay'), dr: l.comm, party: l.empId, branch: b });   // العمولات مصروفة مسبقاً عند اعتماد الدورة
     for (const l of ls) if (l.loanDed) jl.push({ acc: L('empAdv'), cr: l.loanDed, party: l.empId, branch: b });
+    const gE = r2(sum(ls, l => num(l.gosiEmp))), gR = r2(sum(ls, l => num(l.gosiEr)));
+    if (gR) jl.push({ acc: L('gosiExp'), dr: gR, branch: b });
+    if (gE + gR) jl.push({ acc: L('gosiPay'), cr: r2(gE + gR), branch: b });
     jl.push({ acc: L('salaries'), cr: net, branch: b });
     const j = postJE({ date: today(), memo: 'مسير رواتب ' + monthName(month) + ' — ' + branchName(b), ref: pr.no, refType: 'pay', refId: pr.id, branch: b, lines: jl });
     if (j) pr.jeIds.push(j.id);

@@ -91,7 +91,7 @@ function countPage(c) {
   $('#cs-xl').onchange = async e => {
     const f = e.target.files[0]; e.target.value = ''; if (!f) return;
     try {
-      const wb = XLSX.read(await f.arrayBuffer(), { type: 'array' }); const rs = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { defval: '' });
+      const wb = await xlsxRead(await f.arrayBuffer(), { type: 'array' }); const rs = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { defval: '' });
       let n = 0, bad = 0;
       for (const r of rs) { const k = String(r['المفتاح (لا تعدّله)'] || '').trim(), q = r['المعدود']; if (!k || q === '' || q == null) continue; if (!c.snap.some(s => s.key === k)) { bad++; continue; } save(k, q, 'Excel'); n++; }
       toast(`تم إدخال ${n} سطر من Excel${bad ? ' — ' + bad + ' سطر بمفتاح غير معروف' : ''}`, bad ? 'warn' : 'ok'); countPage(c);

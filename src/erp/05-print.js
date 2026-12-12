@@ -209,6 +209,18 @@ function tableToAoa(t) {
   });
   return aoa;
 }
+/** قراءة Excel في عامل منفصل: ثغرات المكتبة (تلويث النماذج/التعليق) تبقى معزولة عن التطبيق، مع مهلة 30 ث */
+function xlsxRead(buf, opts = {}) {
+  if (!window.XLSX) return Promise.reject(new Error('مكتبة Excel غير محمّلة (مجلد vendor)'));
+  return new Promise((res, rej) => {
+    let w; try { w = new Worker('vendor/xlsx-worker.js'); } catch (e) { try { return res(XLSX.read(buf, opts)); } catch (er) { return rej(er); } }
+    const end = () => { clearTimeout(t); w.terminate(); };
+    const t = setTimeout(() => { end(); rej(new Error('الملف كبير أو تالف — تعذرت قراءته')); }, 30000);
+    w.onmessage = e => { end(); e.data.err ? rej(new Error('تعذرت قراءة الملف: ' + e.data.err)) : res(e.data.wb); };
+    w.onerror = ev => { ev.preventDefault(); end(); try { res(XLSX.read(buf, opts)); } catch (er) { rej(er); } };
+    w.postMessage({ buf: buf.slice(0), opts });
+  });
+}
 function toExcel(p, name, title) {
   if (!window.XLSX) throw new Error('مكتبة Excel غير محمّلة (مجلد vendor)');
   const tables = $$('table', p).filter(t => !t.closest('.ph'));

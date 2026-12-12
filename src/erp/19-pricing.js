@@ -232,7 +232,7 @@ function pBulk(box) {
   $('#pm-xup').onchange = async e => {
     const fl = e.target.files[0]; e.target.value = ''; if (!fl) return; rd();
     try {
-      const wb = XLSX.read(await fl.arrayBuffer(), { type: 'array' }); const rs = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { defval: '' });
+      const wb = await xlsxRead(await fl.arrayBuffer(), { type: 'array' }); const rs = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { defval: '' });
       const map = {}; let bad = [];
       for (const r of rs) { const code = String(r['رقم الصنف']).trim(), np = r['السعر الجديد']; if (!code || np === '' || np == null) continue; const it = S.items.find(i => String(i.code) === code); if (!it || !(num(np) > 0)) { bad.push(code); continue; } map[it.id] = r2(num(np)); }
       const ids = Object.keys(map); if (!ids.length) return toast('ما لقيت أسعار جديدة في الملف (عمود «السعر الجديد»)', 'err');
@@ -316,7 +316,7 @@ function listEditor(l) {
     $('#le-s').onclick = () => { l.name = $('#le-n').value.trim() || l.name; l.kind = $('#le-k').value; l.pct = num($('#le-p').value); l.round = $('#le-r').value; l.active = $('#le-a').checked; logAct('تعديل قائمة أسعار', l.name); commit(); toast('حُفظت القائمة'); ROUTES.pricing(); listEditor(l); };
     $('#le-d').onclick = async () => { if (S.customers.some(c => c.priceList === l.id)) return toast('القائمة مربوطة بعملاء — فك الربط أولاً', 'err'); if (!(await confirmBox('حذف القائمة ' + l.name + '؟'))) return; S.priceLists = S.priceLists.filter(x => x !== l); logAct('حذف قائمة أسعار', l.name); commit(); ROUTES.pricing(); };
     $('#le-x').onclick = () => { const ws = XLSX.utils.aoa_to_sheet([['رقم الصنف', 'الاسم', 'القطاعي', 'سعر القائمة']].concat(S.items.filter(i => i.active !== false).map(i => [i.code, i.name, num(i.price), (l.prices || {})[i.id] ?? '']))); const wb = XLSX.utils.book_new(); wb.Workbook = { Views: [{ RTL: true }] }; XLSX.utils.book_append_sheet(wb, ws, 'القائمة'); XLSX.writeFile(wb, 'قائمة-' + l.name + '.xlsx'); };
-    $('#le-u').onchange = async e => { const f = e.target.files[0]; e.target.value = ''; if (!f) return; const wb = XLSX.read(await f.arrayBuffer(), { type: 'array' }); const rs = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { defval: '' }); let n = 0; l.prices = l.prices || {}; for (const r of rs) { const it = S.items.find(i => String(i.code) === String(r['رقم الصنف']).trim()); if (!it) continue; const v = r['سعر القائمة']; const old = listPriceOf(l, it); if (v === '' || v == null) delete l.prices[it.id]; else { l.prices[it.id] = r2(num(v)); n++; } priceHistAdd(it, old, listPriceOf(l, it), 'رفع Excel', { list: l.name }); } logAct('رفع أسعار قائمة', l.name + ' ' + n); commit(); toast(n + ' سعر خاص'); draw(); };
+    $('#le-u').onchange = async e => { const f = e.target.files[0]; e.target.value = ''; if (!f) return; const wb = await xlsxRead(await f.arrayBuffer(), { type: 'array' }); const rs = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { defval: '' }); let n = 0; l.prices = l.prices || {}; for (const r of rs) { const it = S.items.find(i => String(i.code) === String(r['رقم الصنف']).trim()); if (!it) continue; const v = r['سعر القائمة']; const old = listPriceOf(l, it); if (v === '' || v == null) delete l.prices[it.id]; else { l.prices[it.id] = r2(num(v)); n++; } priceHistAdd(it, old, listPriceOf(l, it), 'رفع Excel', { list: l.name }); } logAct('رفع أسعار قائمة', l.name + ' ' + n); commit(); toast(n + ' سعر خاص'); draw(); };
   };
   draw(); ed.scrollIntoView({ behavior: 'smooth' });
 }

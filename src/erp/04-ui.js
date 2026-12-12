@@ -32,13 +32,18 @@ async function promptBox(title, label, val = '', type = 'text') {
   });
 }
 /** طلب رقم سري لمدير (لخصم فوق الحد أو اعتماد) */
-async function managerPin(reason, filter = isManager) {
-  const users = S.users.filter(u => u.active !== false && filter(u));
+async function managerPin(reason, filter = isManager, perm = null, ref = null) {
+  const users = S.users.filter(u => u.active !== false && filter(u) && !(typeof Cloud !== 'undefined' && Cloud.on && u.id === SESSION.userId && u.role !== 'owner'));
   if (!users.length) { toast('لا يوجد مستخدم مخوّل', 'err'); return null; }
   return modal('مطلوب رقم سري لمدير', `<p class="muted">${esc(reason)}</p>
     <label class="fld"><span>المدير</span><select id="mp-u">${users.map(u => `<option value="${u.id}">${esc(u.name)} — ${esc(ROLES[u.role])}</option>`).join('')}</select></label>
     <label class="fld"><span>الرقم السري</span><input id="mp-p" type="password" inputmode="numeric" autocomplete="off"></label>`, {
     actions: [{ label: 'تأكيد', cls: 'primary', onClick: async ov => { const u = S.users.find(x => x.id === $('#mp-u', ov).value), c = secCfg(), now = Date.now();
+      if (typeof Cloud !== 'undefined' && Cloud.on) {   // في السحابة: التحقق في الخادم (الأرقام لا تصل لأجهزة الآخرين) وتُسجّل موافقة يتحقق منها الخادم
+        let r; try { r = await Cloud.rpc('grant_approval', { p_approver: u.id, p_pin: normPin($('#mp-p', ov).value), p_reason: reason, p_perm: perm, p_ref: ref }); } catch (e) { throw new Error(isNetErr(e) ? 'موافقة المدير تحتاج اتصال بالإنترنت' : e.message); }
+        if (!r || !r.ok) { logAct('رقم مدير خاطئ', reason + ' — ' + u.name); throw new Error((r && r.msg) || 'الرقم السري غير صحيح'); }
+        logAct('موافقة مدير', reason + ' — ' + u.name); return { ...u, _approval: r.id };
+      }
       if (u.lockUntil && u.lockUntil > now) throw new Error('رقم هذا المدير مقفل مؤقتاً بسبب محاولات خاطئة');
       if (!(await checkPin(u, $('#mp-p', ov).value))) { u.fails = (u.fails || 0) + 1; if (num(c.maxFails) > 0 && u.fails >= num(c.maxFails)) { u.lockUntil = now + num(c.lockMin) * 60000; u.fails = 0; logAct('قفل حساب', u.name + ' — رقم المدير'); } logAct('رقم مدير خاطئ', reason + ' — ' + u.name); commit(); throw new Error('الرقم السري غير صحيح'); }
       u.fails = 0; logAct('موافقة مدير', reason + ' — ' + u.name); return u; } }, { label: 'إلغاء', value: null }]

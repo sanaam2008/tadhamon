@@ -132,7 +132,7 @@ async function docImportFlow(type) {
   try {
     const f = await new Promise(res => { const i = document.createElement('input'); i.type = 'file'; i.accept = '.xlsx,.xls,.csv'; i.onchange = () => res(i.files[0]); i.click(); });
     if (!f) return;
-    const wb = XLSX.read(await f.arrayBuffer(), { type: 'array', cellDates: true });
+    const wb = await xlsxRead(await f.arrayBuffer(), { type: 'array', cellDates: true });
     const ws = wb.Sheets['البيانات'] || wb.Sheets[wb.SheetNames[0]];
     const plan = docImportPlan(type, XLSX.utils.sheet_to_json(ws, { defval: '', raw: true }));
     if (!plan.length) return toast('الملف فاضي', 'err');

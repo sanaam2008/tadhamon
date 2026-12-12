@@ -8,7 +8,12 @@ const CLOUD_COLLS = ['branches', 'users', 'accounts', 'items', 'rolls', 'custome
 const CLOUD_DEL = '__deleted__';
 /* الرواتب في سجل مستقل (empPay) لا يقرؤه إلا المالك والمدير العام والمحاسب والموارد البشرية */
 const EMP_PRIV = ['salary', 'housing', 'transport', 'otherAllow', 'iban', 'bank', 'idNo', 'gosiNo'];
+const isAdminRole = () => ['owner', 'gm'].includes((me() || {}).role);
 const canPayData = () => ['owner', 'gm', 'accountant', 'hr'].includes((me() || {}).role);
+/* الأرقام السرية في سجل مستقل (userPins) لا يقرؤه إلا صاحبه؛ التحقق من رقم المدير في الخادم */
+const USER_PRIV = ['pinHash', 'salt', 'pinAt', 'fails', 'lockUntil'];
+const userPub = u => { const o = { ...u }; for (const f of USER_PRIV) delete o[f]; return o; };
+const userPriv = u => { const o = { id: u.id }; for (const f of USER_PRIV) if (u[f] !== undefined && u[f] !== '') o[f] = u[f]; return o; };
 const empPub = e => { const o = { ...e }; for (const f of EMP_PRIV) delete o[f]; return o; };
 const empPriv = e => { const o = { id: e.id, emp: e.id }; for (const f of EMP_PRIV) if (e[f] !== undefined && e[f] !== '') o[f] = e[f]; return o; };
 const cloudEmail = u => String(u || '').trim().toLowerCase() + '@tadhamon1st.app';
@@ -47,8 +52,9 @@ const Cloud = {
   *rows(st = S) {
     yield { coll: 'meta', id: 'settings', data: st.settings };
     yield { coll: 'meta', id: 'seq', data: st.seq };
-    for (const c of CLOUD_COLLS) for (const r of st[c] || []) { if (!idOf(c, r)) r.id = uid(); yield { coll: c, id: idOf(c, r), data: c === 'employees' ? empPub(r) : r }; }
+    for (const c of CLOUD_COLLS) for (const r of st[c] || []) { if (!idOf(c, r)) r.id = uid(); yield { coll: c, id: idOf(c, r), data: c === 'employees' ? empPub(r) : c === 'users' ? userPub(r) : r }; }
     if (canPayData()) for (const e of st.employees || []) yield { coll: 'empPay', id: e.id, data: empPriv(e) };
+    for (const u of st.users || []) if (u.pinHash && (u.id === SESSION.userId || isAdminRole())) yield { coll: 'userPins', id: u.id, data: userPriv(u) };
   },
   place(st, coll, id, data) {
     if (coll === 'meta') {
@@ -56,9 +62,11 @@ const Cloud = {
       else if (id === 'seq') for (const [k, v] of Object.entries(data || {})) st.seq[k] = Math.max(st.seq[k] || 0, num(v));
       return;
     }
+    if (coll === 'userPins') { const u = (st.users || []).find(x => x.id === id); if (u && data && !data._deleted) for (const f of USER_PRIV) { if (data[f] !== undefined) u[f] = data[f]; } return; }
     if (coll === 'empPay') { if (!canPayData()) return; const e = (st.employees || []).find(x => x.id === id); if (e && data && !data._deleted) { for (const f of EMP_PRIV) delete e[f]; for (const f of EMP_PRIV) if (data[f] !== undefined) e[f] = data[f]; } return; }
     const arr = st[coll]; if (!Array.isArray(arr)) return;
     const i = arr.findIndex(x => idOf(coll, x) === id);
+    if (coll === 'users' && i >= 0 && data && !data._deleted) { data = userPub(data); for (const f of USER_PRIV) if (arr[i][f] !== undefined) data[f] = arr[i][f]; }
     if (coll === 'employees' && data && !canPayData()) data = empPub(data);   // حماية إضافية: من لا يملك صلاحية الرواتب لا يحفظها محلياً
     if (coll === 'employees' && i >= 0 && data && !data._deleted && canPayData()) { data = { ...data }; for (const f of EMP_PRIV) if (data[f] === undefined && arr[i][f] !== undefined) data[f] = arr[i][f]; }
     if (data && data._deleted) { if (i >= 0) arr.splice(i, 1); return; }
@@ -69,6 +77,8 @@ const Cloud = {
     if (coll === 'meta') return JSON.stringify(id === 'settings' ? S.settings : S.seq);
     if (coll === 'empPay') { const e = S.employees.find(x => x.id === id); return e && canPayData() ? JSON.stringify(empPriv(e)) : undefined; }
     if (coll === 'employees') { const e = S.employees.find(x => x.id === id); return e ? JSON.stringify(empPub(e)) : undefined; }
+    if (coll === 'users') { const u = S.users.find(x => x.id === id); return u ? JSON.stringify(userPub(u)) : undefined; }
+    if (coll === 'userPins') { const u = S.users.find(x => x.id === id); return u && u.pinHash ? JSON.stringify(userPriv(u)) : undefined; }
     const r = (S[coll] || []).find(x => idOf(coll, x) === id); return r ? JSON.stringify(r) : undefined;
   },
   diff() {
@@ -81,7 +91,7 @@ const Cloud = {
     for (const [k, prev] of this.synced) {
       if (seen.has(k) || prev === CLOUD_DEL) continue;
       const [coll, id] = [k.slice(0, k.indexOf('|')), k.slice(k.indexOf('|') + 1)];
-      if (coll === 'meta' || coll === 'moves' || coll === 'journals') continue;
+      if (coll === 'meta' || coll === 'moves' || coll === 'journals' || coll === 'log' || coll === 'userPins') continue;
       const data = { ...JSON.parse(prev), _deleted: true };
       out.push({ coll, id, data, json: CLOUD_DEL });
     }
@@ -91,7 +101,7 @@ const Cloud = {
   async pull() {
     const rows = [];
     for (let from = 0; ; from += 1000) {
-      const { data, error } = await this.sb.from('records').select('coll,id,data').order('coll').order('id').range(from, from + 999);
+      const { data, error } = await this.sb.from('records').select('coll,id,data').not('coll', 'in', '(versions,approvals)').order('coll').order('id').range(from, from + 999);
       if (error) throw error;
       rows.push(...data); if (data.length < 1000) break;
     }
@@ -100,9 +110,10 @@ const Cloud = {
     for (const r of byColl.meta || []) { this.place(st, 'meta', r.id, r.data); this.synced.set(this.key('meta', r.id), JSON.stringify(r.id === 'settings' ? st.settings : st.seq)); }
     for (const c of CLOUD_COLLS) for (const r of byColl[c] || []) {
       if (r.data && r.data._deleted) { this.synced.set(this.key(c, r.id), CLOUD_DEL); continue; }
-      st[c].push(c === 'employees' ? empPub(r.data) : r.data); this.synced.set(this.key(c, r.id), JSON.stringify(c === 'employees' ? empPub(r.data) : r.data));
+      st[c].push(c === 'employees' ? empPub(r.data) : c === 'users' ? userPub(r.data) : r.data); this.synced.set(this.key(c, r.id), JSON.stringify(c === 'employees' ? empPub(r.data) : c === 'users' ? userPub(r.data) : r.data));
       if (r.data.no && /^(docs|journals|requests)$/.test(c)) { const m = String(r.data.no).match(/^(.*)-(\d+)$/); if (m) st.seq[m[1]] = Math.max(st.seq[m[1]] || 0, +m[2]); }
     }
+    for (const r of byColl.userPins || []) { if (r.data && r.data._deleted) continue; this.place(st, 'userPins', r.id, r.data); this.synced.set(this.key('userPins', r.id), JSON.stringify(userPriv({ ...r.data, id: r.id }))); }
     for (const r of byColl.empPay || []) { if (r.data && r.data._deleted) { this.synced.set(this.key('empPay', r.id), CLOUD_DEL); continue; } this.place(st, 'empPay', r.id, r.data); this.synced.set(this.key('empPay', r.id), JSON.stringify(r.data)); }
     for (const c of ['journals', 'moves', 'log']) st[c].sort(by(x => x.at || ''));
     st.accounts.sort(by(a => a.code));
@@ -147,6 +158,7 @@ const Cloud = {
       const prev = this.synced.get(this.key(r.coll, r.id));
       if (r.coll === 'meta') { if (prev) { if (r.id === 'settings') S.settings = JSON.parse(prev); else S.seq = JSON.parse(prev); } continue; }
       if (r.coll === 'empPay') { if (prev && prev !== CLOUD_DEL) this.place(S, 'empPay', r.id, JSON.parse(prev)); continue; }
+      if (r.coll === 'userPins') { if (prev && prev !== CLOUD_DEL) this.place(S, 'userPins', r.id, JSON.parse(prev)); continue; }
       const arr = S[r.coll], i = arr.findIndex(x => idOf(r.coll, x) === r.id);
       if (prev && prev !== CLOUD_DEL) { const obj = JSON.parse(prev); if (r.coll === 'employees' && i >= 0) for (const f of EMP_PRIV) if (arr[i][f] !== undefined) obj[f] = arr[i][f]; if (i >= 0) arr[i] = obj; else arr.push(obj); }
       else if (i >= 0) arr.splice(i, 1);
@@ -198,7 +210,7 @@ const Cloud = {
       const { st } = await this.pull();
       S = st; seedBase();
       if (cache && Array.isArray(cache._dirty) && cache._dirty.length) {   // عمليات تمت بدون اتصال
-        for (const k of cache._dirty) { const i = k.indexOf('|'), coll = k.slice(0, i), id = k.slice(i + 1); if (coll === 'meta') continue; if (coll === 'empPay') { const ce = (cache.employees || []).find(x => x.id === id); if (ce) this.place(S, 'empPay', id, empPriv(ce)); continue; } const r = (cache[coll] || []).find(x => idOf(coll, x) === id); if (r) this.place(S, coll, id, r); }
+        for (const k of cache._dirty) { const i = k.indexOf('|'), coll = k.slice(0, i), id = k.slice(i + 1); if (coll === 'meta') continue; if (coll === 'userPins') { const cu = (cache.users || []).find(x => x.id === id); if (cu && cu.pinHash) this.place(S, 'userPins', id, userPriv(cu)); continue; } if (coll === 'empPay') { const ce = (cache.employees || []).find(x => x.id === id); if (ce) this.place(S, 'empPay', id, empPriv(ce)); continue; } const r = (cache[coll] || []).find(x => idOf(coll, x) === id); if (r) this.place(S, coll, id, r); }
       }
       const { data: who, error } = await this.sb.rpc('whoami');
       if (error) throw error;
@@ -307,8 +319,20 @@ function cloudTab(B) {
   B.innerHTML = `<h3>☁ متصل بالسحابة</h3>${kpis([{ t: 'الحالة', v: { ok: 'متزامن', sync: 'جاري الحفظ', offline: 'بدون اتصال', error: 'آخر عملية مرفوضة', idle: '—' }[Cloud.status] || Cloud.status, cls: Cloud.status === 'ok' ? 'ok' : 'warn' }, { t: 'غير مرفوع', v: pend }, { t: 'آخر مزامنة', v: Cloud.lastSync ? Cloud.lastSync.toLocaleTimeString('ar-SA') : '—' }, { t: 'السجلات', v: Cloud.synced.size }])}
     <p class="small muted" dir="ltr">${esc(Cloud.cfg.url)}</p>
     <div class="toolbar"><button class="btn primary" id="cl-now">مزامنة الآن</button><button class="btn" id="cl-reload">إعادة تحميل من السحابة</button><button class="btn" id="cl-sql">⬇ ملف إعداد قاعدة البيانات</button>${isOwner() ? '<button class="btn danger" id="cl-off">فصل هذا الجهاز عن السحابة</button>' : ''}</div>
-    <p class="small">النسخ الاحتياطي على السحابة من لوحة Supabase (Database ← Backups). زر «تنزيل نسخة احتياطية» في الإعدادات ما زال يعمل كنسخة إضافية.</p>`;
+    <p class="small">النسخ الاحتياطي على السحابة من لوحة Supabase (Database ← Backups). زر «تنزيل نسخة احتياطية» في الإعدادات ما زال يعمل كنسخة إضافية.</p>
+    ${isAdminRole() ? `<h3 style="margin-top:16px">النسخ السابقة للسجلات</h3><p class="small muted">إذا عدّل موظف سجلاً كان آخر من عدّله موظف آخر، يحفظ الخادم النسخة السابقة هنا (آخر 30 يوم) — ما يضيع شيء.</p>
+    <div class="toolbar"><button class="btn" id="cl-ver">عرض النسخ السابقة</button>${isOwner() ? '<button class="btn" id="cl-arch">أرشفة المحذوفات الأقدم من 30 يوم</button>' : ''}</div><div id="cl-verlist"></div>` : ''}`;
   $('#cl-now').onclick = async () => { await Cloud.flush(); ROUTES.settings(); };
+  const vb = $('#cl-ver'); if (vb) vb.onclick = async () => {
+    const { data, error } = await Cloud.sb.from('records').select('id,data,updated_at').eq('coll', 'versions').order('updated_at', { ascending: false }).limit(200);
+    if (error) return toast(cloudMsg(error), 'err');
+    if (!(Cloud.members || []).length) await Cloud.loadMembers();
+    const uName = id => (S.users.find(x => x.id === id) || {}).name || '—';
+    const rows = (data || []).map(r => r.data);
+    $('#cl-verlist').innerHTML = rows.length ? `<table class="tbl"><thead><tr><th>السجل</th><th>النسخة السابقة من</th><th>استُبدلت بواسطة</th><th>الوقت</th><th></th></tr></thead><tbody>${rows.map((v, i) => `<tr><td>${esc(v.coll)} · ${esc((v.data && (v.data.name || v.data.no)) || v.recId)}</td><td>${esc(uName(v.prevBy))}</td><td>${esc(uName(v.by))}</td><td>${esc(String(v.at || '').slice(0, 16).replace('T', ' '))}</td><td>${CLOUD_COLLS.includes(v.coll) && v.coll !== 'users' ? `<button class="btn sm" data-vr="${i}">استرجاع</button>` : ''}</td></tr>`).join('')}</tbody></table>` : '<p class="muted">لا توجد نسخ سابقة.</p>';
+    for (const b of document.querySelectorAll('[data-vr]')) b.onclick = async () => { const v = rows[+b.dataset.vr]; if (!(await confirmBox('استرجاع هذه النسخة بدل الحالية؟ (تُحفظ الحالية كنسخة سابقة)'))) return; Cloud.place(S, v.coll, v.recId, JSON.parse(JSON.stringify(v.data))); logAct('استرجاع نسخة سابقة', v.coll + ' ' + v.recId); commit(); toast('تم الاسترجاع'); };
+  };
+  const ab = $('#cl-arch'); if (ab) ab.onclick = async () => { if (!(await confirmBox('نقل السجلات المحذوفة الأقدم من 30 يوم إلى الأرشيف الاحتياطي؟ (لا تُحذف نهائياً)'))) return; const n = await Cloud.rpc('admin_archive_deleted', { p_days: 30 }); toast('تمت أرشفة ' + n + ' سجل محذوف'); };
   $('#cl-reload').onclick = async () => { await Cloud.flush(); await Cloud.start(await Store.load()); go('#/settings?tab=cloud'); };
   $('#cl-sql').onclick = () => downloadFile('tadhamon-supabase-setup.sql', CLOUD_SQL, 'text/plain');
   const off = $('#cl-off'); if (off) off.onclick = async () => { if (!(await confirmBox('فصل الجهاز؟ البيانات تبقى على السحابة، وهذا الجهاز يرجع للعمل المحلي.'))) return; await Cloud.flush(); await Cloud.sb.auth.signOut(); localStorage.removeItem('t-cloud'); localStorage.setItem('t-cloud-off', '1'); location.reload(); };

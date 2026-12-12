@@ -245,7 +245,7 @@ async function checkPin(user, pin) { return !!user && !!user.pinHash && (await h
 function logAct(action, detail, ref) {
   const u = me();
   S.log.push({ id: uid(), at: new Date().toISOString(), user: u ? u.name : 'النظام', userId: u && u.id, action, detail: detail || '', ref: ref || '' });
-  if (S.log.length > 20000) S.log.splice(0, S.log.length - 20000);
+  if (S.log.length > 20000 && !(typeof Cloud !== 'undefined' && Cloud.on)) S.log.splice(0, S.log.length - 20000);   // في السحابة السجل للإضافة فقط
 }
 
 /* ---------- الفروع ---------- */

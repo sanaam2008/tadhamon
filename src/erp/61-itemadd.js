@@ -222,7 +222,7 @@ async function iaImportModal() {
     wide: true,
     onOpen: ov => {
       $('#ia-tpl', ov).onclick = () => { try { iaTemplate(); } catch (e) { toast(e.message, 'err'); } };
-      $('#ia-f', ov).onchange = async e => { const f = e.target.files[0]; e.target.value = ''; if (!f) return; try { const wb = XLSX.read(await f.arrayBuffer(), { type: 'array' }); const sh = wb.Sheets[wb.SheetNames.find(n => n === 'الأصناف') || wb.SheetNames[0]]; rows = XLSX.utils.sheet_to_json(sh, { defval: '', raw: false }).map(iaRow); src = 'Excel ' + f.name; $('#ia-fn', ov).textContent = f.name + ' — ' + rows.length + ' سطر'; } catch (err) { toast('ملف غير مقروء: ' + err.message, 'err'); } };
+      $('#ia-f', ov).onchange = async e => { const f = e.target.files[0]; e.target.value = ''; if (!f) return; try { const wb = await xlsxRead(await f.arrayBuffer(), { type: 'array' }); const sh = wb.Sheets[wb.SheetNames.find(n => n === 'الأصناف') || wb.SheetNames[0]]; rows = XLSX.utils.sheet_to_json(sh, { defval: '', raw: false }).map(iaRow); src = 'Excel ' + f.name; $('#ia-fn', ov).textContent = f.name + ' — ' + rows.length + ' سطر'; } catch (err) { toast('ملف غير مقروء: ' + err.message, 'err'); } };
     },
     actions: [{ label: 'معاينة', cls: 'primary', onClick: async ov => {
       if (!rows) { const t = $('#ia-p', ov).value; if (!t.trim()) throw new Error('اختر ملف أو الصق البيانات'); rows = iaParsePaste(t); src = 'لصق من Excel'; }

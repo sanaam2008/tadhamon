@@ -57,13 +57,33 @@ function buildErp() {
   cp(path.join(NM, 'html2canvas/dist/html2canvas.min.js'), path.join(out, 'vendor/html2canvas.min.js'));
   cp(path.join(NM, 'jspdf/dist/jspdf.umd.min.js'), path.join(out, 'vendor/jspdf.umd.min.js'));
   cp(path.join(NM, 'xlsx/dist/xlsx.full.min.js'), path.join(out, 'vendor/xlsx.full.min.js'));
+  // عامل قراءة Excel المعزول: الملف المرفوع يُحلل خارج ذاكرة التطبيق
+  fs.writeFileSync(path.join(out, 'vendor/xlsx-worker.js'), "importScripts('xlsx.full.min.js');\nonmessage = e => { try { const wb = XLSX.read(e.data.buf, e.data.opts || {}); const Sheets = {}; for (const n of wb.SheetNames) Sheets[n] = wb.Sheets[n]; postMessage({ wb: { SheetNames: wb.SheetNames.slice(), Sheets } }); } catch (err) { postMessage({ err: String((err && err.message) || err) }); } };\n");
   cp(path.join(NM, 'jsbarcode/dist/JsBarcode.all.min.js'), path.join(out, 'vendor/jsbarcode.min.js'));
   cp(path.join(NM, 'qrcode-generator/qrcode.js'), path.join(out, 'vendor/qrcode.js'));
   cp(path.join(NM, '@zxing/library/umd/index.min.js'), path.join(out, 'vendor/zxing.min.js'));
   cp(path.join(NM, 'docx/build/index.iife.js'), path.join(out, 'vendor/docx.js'));
   cp(path.join(NM, 'exceljs/dist/exceljs.min.js'), path.join(out, 'vendor/exceljs.min.js'));
   cp(L.file, path.join(out, 'logo.' + L.ext));
-  fs.writeFileSync(path.join(out, '_headers'), `/*\n  X-Frame-Options: DENY\n  X-Content-Type-Options: nosniff\n  Referrer-Policy: no-referrer\n  X-Robots-Tag: noindex, nofollow\n  Permissions-Policy: camera=(self), microphone=(), geolocation=()\n  Content-Security-Policy: default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' data: blob: https://*.supabase.co wss://*.supabase.co; frame-ancestors 'none'; base-uri 'none'; form-action 'none'\n`);
+  // تثبيت النظام كتطبيق (PWA): أيقونات + بيان + عامل خدمة يفتح النظام بدون نت ويحدّث نفسه عند توفر نسخة جديدة
+  for (const s of [192, 512]) cp(path.join(SRC, 'shared/icons/icon-' + s + '.png'), path.join(out, 'icon-' + s + '.png'));
+  fs.writeFileSync(path.join(out, 'manifest.webmanifest'), JSON.stringify({ name: 'نظام التضامن الأول للمفروشات', short_name: 'التضامن', lang: 'ar', dir: 'rtl', start_url: './#/home', scope: './', display: 'standalone', background_color: '#ffffff', theme_color: '#07740b',
+    icons: [{ src: 'icon-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' }, { src: 'icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any maskable' }] }, null, 1));
+  const ver = Date.now().toString(36), pre = ['./', 'index.html', 'logo.' + L.ext, 'icon-192.png', 'icon-512.png', 'manifest.webmanifest', ...fs.readdirSync(path.join(out, 'vendor')).filter(f => /\.(js)$/.test(f)).map(f => 'vendor/' + f)];
+  fs.writeFileSync(path.join(out, 'sw.js'), `const C = 'tadhamon-${ver}', PRE = ${JSON.stringify(pre)};
+self.addEventListener('install', e => { e.waitUntil(caches.open(C).then(c => c.addAll(PRE)).then(() => self.skipWaiting())); });
+self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== C).map(k => caches.delete(k)))).then(() => self.clients.claim())); });
+self.addEventListener('fetch', e => {
+  const r = e.request, u = new URL(r.url);
+  if (r.method !== 'GET' || u.origin !== location.origin) return;   // طلبات السحابة لا تمر على التخزين المؤقت أبداً
+  if (r.mode === 'navigate' || u.pathname.endsWith('/') || u.pathname.endsWith('index.html')) {
+    e.respondWith(fetch(r).then(res => { const cp = res.clone(); caches.open(C).then(c => c.put('index.html', cp)); return res; }).catch(() => caches.match('index.html')));
+    return;
+  }
+  e.respondWith(caches.match(r).then(hit => hit || fetch(r).then(res => { if (res.ok) { const cp = res.clone(); caches.open(C).then(c => c.put(r, cp)); } return res; })));
+});
+`);
+  fs.writeFileSync(path.join(out, '_headers'), `/*\n  X-Frame-Options: DENY\n  X-Content-Type-Options: nosniff\n  Referrer-Policy: no-referrer\n  X-Robots-Tag: noindex, nofollow\n  Permissions-Policy: camera=(self), microphone=(), geolocation=()\n  Content-Security-Policy: default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' data: blob: https://*.supabase.co wss://*.supabase.co; frame-ancestors 'none'; base-uri 'none'; form-action 'none'\n/sw.js\n  Cache-Control: no-cache\n/index.html\n  Cache-Control: no-cache\n`);
   fs.writeFileSync(path.join(out, 'robots.txt'), 'User-agent: *\nDisallow: /\n');
   console.log('ERP:', files.length, 'ملف JS →', (fs.statSync(path.join(out, 'index.html')).size / 1024).toFixed(0), 'KB');
 }

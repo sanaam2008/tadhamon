@@ -159,7 +159,7 @@ function excelTab(B) {
   $('#xl-f').onchange = async e => {
     const f = e.target.files[0]; e.target.value = ''; if (!f) return;
     try {
-      const wb = XLSX.read(await f.arrayBuffer(), { type: 'array', cellDates: true });
+      const wb = await xlsxRead(await f.arrayBuffer(), { type: 'array', cellDates: true });
       const plan = xlPlan(wb);
       const rows = Object.values(plan.sheets).map(p => ({ s: p.name, add: p.add.length, upd: p.upd.length }));
       if (!rows.length) throw new Error('ما لقيت أي ورقة معروفة في الملف — استخدم القالب بدون تغيير أسماء الأوراق');
