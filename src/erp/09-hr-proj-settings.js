@@ -117,7 +117,7 @@ async function projectModal(p) {
     <h4>المهام</h4><div class="tbl-wrap"><table class="tbl" id="ptasks"><thead><tr><th>المهمة</th><th>المسؤول</th><th>الاستحقاق</th><th>الحالة</th><th></th></tr></thead><tbody>${taskRows()}</tbody></table></div><button type="button" class="btn sm" id="pt-add">+ مهمة</button>`, {
     wide: true, onOpen: ov => { $('#pt-add', ov).onclick = () => { p.tasks.push({ title: '', owner: SESSION.userId, due: addDays(today(), 7), status: 'جديدة' }); $('#ptasks tbody', ov).innerHTML = taskRows(); }; },
     actions: [{ label: 'حفظ', cls: 'primary', onClick: ov => { const f = readForm(ov); if (!f.name) throw new Error('الاسم مطلوب'); Object.assign(p, { name: f.name, customerId: f.customerId, kind: f.kind, contractValue: num(f.contractValue), start: f.start, end: f.end, status: f.status, branch: f.branch }); p.tasks = $$('#ptasks tbody tr', ov).map(tr => ({ title: $('.t-title', tr).value, owner: $('.t-owner', tr).value, due: $('.t-due', tr).value, status: $('.t-st', tr).value })).filter(t => t.title); if (isNew) { p.no = nextNo('PJ', 3); S.projects.push(p); } logAct(isNew ? 'إضافة مشروع' : 'تحديث مشروع', p.name); commit(); return p; } },
-      ...(!isNew ? [{ label: 'عرض سعر للمشروع', onClick: () => go(`#/doc/quote/new?customer=${p.customerId}&project=${p.id}`) }] : []), { label: 'إغلاق', value: null }]
+      ...(!isNew ? [{ label: '📐 الكميات والمستخلصات', onClick: () => { go('#/projx/' + p.id); return null; } }, { label: 'عرض سعر للمشروع', onClick: () => go(`#/doc/quote/new?customer=${p.customerId}&project=${p.id}`) }] : []), { label: 'إغلاق', value: null }]
   });
   if (r) ROUTES.projects();
 }

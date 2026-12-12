@@ -1178,3 +1178,9 @@ tr.ia-bad td{background:#c0392b0d}
 .ia-up{display:flex;gap:10px;align-items:center;margin:8px 0}
 .ia-steps{padding-inline-start:18px;line-height:1.9}
 @media(max-width:860px){.ia-wrap{grid-template-columns:1fr}.ia-tree{position:static;max-height:300px}}
+/* مقارنة عروض الموردين */
+td.rfq-best{background:#1b7f3a14}
+td.rfq-best .rfq-p{border-color:#1b7f3a;font-weight:700}
+.rfq-p{width:100%;min-width:80px;max-width:130px}
+.rfq-aw{display:flex;align-items:center;gap:4px;justify-content:flex-end;margin-top:4px;font-size:12px;color:var(--muted,#666);white-space:nowrap}
+.rfq-aw input{width:auto;margin:0}

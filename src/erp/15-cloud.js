@@ -4,7 +4,7 @@
    • الحفظ ذرّي على السيرفر مع فحص الرولات والمخزون ومنع تكرار الترقيم
    • التحديث اللحظي بين الفروع (Realtime) + العمل بدون اتصال ثم الرفع تلقائياً
    ===================================================================== */
-const CLOUD_COLLS = ['branches', 'users', 'accounts', 'items', 'rolls', 'customers', 'suppliers', 'employees', 'docs', 'journals', 'moves', 'assets', 'budgets', 'attendance', 'leaves', 'loans', 'overtime', 'payruns', 'projects', 'leads', 'installs', 'shifts', 'requests', 'commPlans', 'commCycles', 'commLines', 'commPays', 'commAdj', 'targets', 'clearance', 'gatePasses', 'rollSplits', 'crmContacts', 'crmCampaigns', 'crmMerges', 'crmMeasures', 'crmTickets', 'loyaltyAdj', 'counts', 'promos', 'priceLists', 'priceHist', 'priceBatches', 'log'];
+const CLOUD_COLLS = ['branches', 'users', 'accounts', 'items', 'rolls', 'customers', 'suppliers', 'employees', 'docs', 'journals', 'moves', 'assets', 'budgets', 'attendance', 'leaves', 'loans', 'overtime', 'payruns', 'projects', 'leads', 'installs', 'shifts', 'requests', 'commPlans', 'commCycles', 'commLines', 'commPays', 'commAdj', 'targets', 'clearance', 'gatePasses', 'rollSplits', 'crmContacts', 'crmCampaigns', 'crmMerges', 'crmMeasures', 'crmTickets', 'loyaltyAdj', 'counts', 'promos', 'priceLists', 'priceHist', 'priceBatches', 'memos', 'recurJE', 'rfqs', 'assetEvents', 'empContracts', 'eosSettles', 'appraisals', 'progBills', 'stockReqs', 'log'];
 const CLOUD_DEL = '__deleted__';
 /* الرواتب في سجل مستقل (empPay) لا يقرؤه إلا المالك والمدير العام والمحاسب والموارد البشرية */
 const EMP_PRIV = ['salary', 'housing', 'transport', 'otherAllow', 'iban', 'bank', 'idNo', 'gosiNo'];

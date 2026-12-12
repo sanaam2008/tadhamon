@@ -119,6 +119,7 @@ function soStatus(so) {
 function invPaid(inv) {
   let p = 0;
   for (const d of S.docs) if (d.type === 'rv' && live(d)) for (const a of d.allocations || []) if (a.id === inv.id) p += num(a.amount);
+  for (const m of S.memos || []) if (m.status === 'posted' && m.side === 'cust' && m.kind !== 'dn') for (const a of m.allocations || []) if (a.id === inv.id) p += num(a.amount);
   return r2(p);
 }
 function invReturned(inv) { return r2(sum(docsOf('sret', d => live(d) && d.srcId === inv.id), d => docTotals(d).total)); }
@@ -126,6 +127,7 @@ function invDue(inv) { return r2(docTotals(inv).total - invPaid(inv) - invReturn
 function billPaid(b) {
   let p = 0;
   for (const d of S.docs) if (d.type === 'pv' && live(d)) for (const a of d.allocations || []) if (a.id === b.id) p += num(a.amount);
+  for (const m of S.memos || []) if (m.status === 'posted' && m.side === 'supp' && m.kind === 'cn') for (const a of m.allocations || []) if (a.id === b.id) p += num(a.amount);
   return r2(p);
 }
 function billReturned(b) { return r2(sum(docsOf('pret', d => live(d) && d.srcId === b.id), d => docTotals(d).total)); }
@@ -135,7 +137,8 @@ function suppBalance(id, to) { return r2(-accBalance(L('ap'), { party: id, to })
 /** التوزيع على بيانات البيع بالأقدم أولاً */
 function allocateOldest(type, partner, amount, preferId) {
   const open = (type === 'customer' ? docsOf('inv', d => live(d) && d.partner === partner).map(d => ({ d, due: invDue(d) }))
-    : docsOf('bill', d => live(d) && d.partner === partner).map(d => ({ d, due: billDue(d) }))).filter(x => x.due > 0.004)
+    : docsOf('bill', d => live(d) && d.partner === partner).map(d => ({ d, due: billDue(d) })))
+    .concat((S.memos || []).filter(m => m.status === 'posted' && m.kind === 'dn' && m.side === (type === 'customer' ? 'cust' : 'supp') && m.partner === partner).map(m => ({ d: m, due: memoDue(m) }))).filter(x => x.due > 0.004)
     .sort((a, b) => (a.d.id === preferId ? -1 : b.d.id === preferId ? 1 : (a.d.date + a.d.no).localeCompare(b.d.date + b.d.no)));
   const out = []; let left = r2(amount);
   for (const x of open) { if (left <= 0) break; const a = r2(Math.min(left, x.due)); out.push({ id: x.d.id, no: x.d.no, amount: a }); left = r2(left - a); }
