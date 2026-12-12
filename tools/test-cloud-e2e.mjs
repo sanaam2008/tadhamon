@@ -11,6 +11,9 @@ const { chromium } = require('playwright');
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const DIR = path.join(ROOT, 'dist/erp'), OUT = path.join(ROOT, 'test-output'); fs.mkdirSync(OUT, { recursive: true });
 const results = []; const ok = (n, p, i = '') => { results.push(p); console.log((p ? '✔' : '✖') + ' ' + n + (i ? ' — ' + i : '')); };
+let rtQ = Promise.resolve(), dbQ = Promise.resolve();
+/** اتصال قاعدة الاختبار مشترك بين الأجهزة: نسلسل الطلبات حتى لا يدخل طلب جهاز داخل معاملة جهاز آخر */
+const serial = f => { const p = dbQ.then(f, f); dbQ = p.catch(() => { }); return p; };
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 const MOCK = `window.supabase = { createClient() {
@@ -28,7 +31,7 @@ const MOCK = `window.supabase = { createClient() {
   }; } };`;
 
 resetDb();
-const db = await connect();
+const db = await connect(), dbRT = await connect();   // اتصال مستقل للبث اللحظي حتى لا يتداخل مع معاملات الرفع
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.png': 'image/png' };
 const srv = http.createServer((q, s) => {
   let p = decodeURIComponent(q.url.split('?')[0]); if (p.endsWith('/')) p += 'index.html';
@@ -44,8 +47,8 @@ async function device(name) {
   const page = await ctx.newPage(); const dev = { name, page, offline: false, deaf: false, errors: [] };
   page.on('pageerror', e => dev.errors.push(e.message));
   await page.addInitScript(() => localStorage.setItem('t-cloud', JSON.stringify({ url: 'https://test-project.supabase.co', key: 'x'.repeat(60) })));
-  await page.exposeFunction('__srv', async (op, a, uid) => {
-    a = JSON.parse(a);
+  await page.exposeFunction('__srv', (op, a, uid) => serial(async () => {
+    a = JSON.parse(a); if (uid) dev.uid = uid;
     if (dev.offline) return JSON.stringify({ error: { message: 'TypeError: Failed to fetch' } });
     try {
       if (op === 'signin') return JSON.stringify({ data: await signIn(db, a.email.replace('@tadhamon1st.app', ''), a.password) });
@@ -55,11 +58,15 @@ async function device(name) {
       const r = await as(db, uid, sql, keys.map(k => typeof a.args[k] === 'object' ? JSON.stringify(a.args[k]) : a.args[k]));
       if (a.name === 'commit_records') { // البث اللحظي لكل الأجهزة
         const rows = a.args.p_rows.map(x => ({ coll: x.coll, id: x.id }));
-        setTimeout(async () => { for (const x of rows) { const rr = (await db.query('select coll, id, data from records where coll = $1 and id = $2', [x.coll, x.id])).rows[0]; for (const d of devices) if (!d.deaf && !d.offline) await d.page.evaluate(row => window.__rt && window.__rt(row), rr).catch(() => { }); } }, 30);
+        // البث يحترم صلاحية القراءة لكل جهاز (مثل Realtime مع RLS)، ويشمل سجلات خزنة التكلفة المرتبطة
+        for (const x of a.args.p_rows) if (['items', 'moves', 'docs', 'priceHist', 'counts'].includes(x.coll)) rows.push({ coll: 'costs', id: x.coll + ':' + x.id });
+        setTimeout(() => { rtQ = rtQ.then(async () => { for (const x of rows) for (const d of devices) { if (d.deaf || d.offline || !d.uid) continue;
+          const rr = (await as(dbRT, d.uid, 'select coll, id, data from records where coll = $1 and id = $2', [x.coll, x.id])).rows[0];
+          if (rr) await d.page.evaluate(row => window.__rt && window.__rt(row), rr).catch(() => { }); } }).catch(() => { }); }, 30);
       }
       return JSON.stringify({ data: a.name === 'admin_members' ? r.rows : r.rows[0].r });
-    } catch (e) { return JSON.stringify({ error: { message: e.message } }); }
-  });
+    } catch (e) { if (process.env.DBG) console.log("SRVERR", op, a.name, e.message); return JSON.stringify({ error: { message: e.message } }); }
+  }));
   await page.goto(URL0); devices.push(dev); return dev;
 }
 const count = async (coll, where = '') => (await db.query(`select count(*)::int n from records where coll = $1 ${where}`, [coll])).rows[0].n;
@@ -145,9 +152,33 @@ await A.page.evaluate(() => Cloud.start(null)); await sleep(800);
 const a1 = await A.page.evaluate(() => { const e = S.employees.find(x => x.id === 'emp1'); return e && [e.name, e.salary, e.housing].join(); });
 ok('تعديل الراتب ثم الاسم: المالك يشوف الراتب الجديد بعد إعادة التحميل', a1 === 'موظف سحابي معدل,5500,1250' && (await db.query(`select (data->>'salary')::int s from records where coll='empPay' and id='emp1'`)).rows[0].s === 5500, a1);
 
+// 8ج) خزنة التكاليف: البائع يبيع ويلغي بدون أن يرى أي تكلفة، والخادم يرحّل قيود التكلفة والمالك يراها
+await A.page.evaluate(async () => { const u = S.users.find(x => x.id === 'u-seller'); u.xperms = { doc_cancel: true }; commit(); await Cloud.flush(); });
+await B.page.evaluate(() => Cloud.start(null)); await sleep(800);
+const bc0 = await B.page.evaluate(() => ({ item: S.items.find(i => i.id === 'it1').cost, mv: S.moves.filter(m => m.cost).length, je: S.journals.filter(j => j.cost || j.refType === 'ob').length, cm: costMode() }));
+ok('البائع: لا تكلفة في الصنف ولا الحركات ولا قيود التكلفة على جهازه', bc0.cm && bc0.item === undefined && bc0.mv === 0 && bc0.je === 0, JSON.stringify(bc0));
+const sale = q => B.page.evaluate(async q => { const r = rollsOf('it1')[0]; const d = { id: uid(), type: 'inv', date: today(), branch: r.branch, partner: 'cust1', method: 'cash', paid: 1e9, status: 'draft', lines: [{ itemId: 'it1', qty: q, price: 85, rollId: r.id }] }; S.docs.push(d); postDoc(d); commit(); await Cloud.flush(); return d.id; }, q);
+const s1 = await sale(3); await sleep(800);
+const cj = (await db.query(`select data from records where coll='journals' and data->>'refId'=$1 and data ? 'cost'`, [s1])).rows.map(r => r.data);
+ok('الخادم رحّل قيد تكلفة بيع البائع بالمتوسط (3 × 40)', cj.length === 1 && cj[0].lines.some(l => l.dr === 120) && cj[0].lines.some(l => l.cr === 120), JSON.stringify(cj.map(j => j.lines)));
+const aS1 = await A.page.evaluate(id => { const d = S.docs.find(x => x.id === id), m = S.moves.find(x => x.refId === id); return { lc: d && d.lines[0].cost, mc: m && m.cost }; }, s1);
+ok('المالك يستلم البيع لحظياً بتكلفته من الخزنة', aS1.lc === 40 && aS1.mc === 40, JSON.stringify(aS1));
+ok('حالة البائع: متزامن بدون رفض', (await B.page.textContent('#cloud-st')).includes('متزامن'));
+// إلغاء بعد إعادة التحميل (قيد التكلفة غير موجود عند البائع) + بيع وإلغاء في نفس الجلسة (القيد موجود محلياً كقالب)
+await B.page.evaluate(() => Cloud.start(null)); await sleep(800);
+await B.page.evaluate(async id => { cancelDoc(S.docs.find(x => x.id === id), 'اختبار'); commit(); await Cloud.flush(); }, s1);
+const s2 = await sale(1); await sleep(500);
+await B.page.evaluate(async id => { cancelDoc(S.docs.find(x => x.id === id), 'اختبار'); commit(); await Cloud.flush(); }, s2); await sleep(800);
+const rv = async id => (await db.query(`select count(*)::int n from records r where coll='journals' and data ? 'reversalOf' and data->>'reversalOf' in (select id from records where coll='journals' and data->>'refId'=$1 and data ? 'cost' and not data ? 'reversalOf')`, [id])).rows[0].n;
+ok('الإلغاء يعكس قيد التكلفة مرة واحدة (بعد إعادة التحميل / في نفس الجلسة)', (await rv(s1)) === 1 && (await rv(s2)) === 1, (await rv(s1)) + '/' + (await rv(s2)));
+ok('البائع: الإلغاء متزامن بدون رفض', (await B.page.textContent('#cloud-st')).includes('متزامن') && !B.errors.length, B.errors.join('|'));
+await A.page.evaluate(() => Cloud.start(null)); await sleep(800);
+const aB = await A.page.evaluate(() => { const b = checkBalanced(); return { tb: b.tbOk, bs: b.bsOk, stock: stockQty('it1'), cost: S.items.find(i => i.id === 'it1').cost }; });
+ok('المالك بعد إعادة التحميل: الميزانية متوازنة والمخزون والتكلفة صحيحة', aB.tb && aB.bs && aB.stock === 10 && aB.cost === 40, JSON.stringify(aB));
+
 // 9) واجهة: لقطة الحالة
 await A.page.evaluate(() => { location.hash = '#/settings?tab=cloud'; }); await sleep(500);
 await A.page.screenshot({ path: path.join(OUT, 'erp-cloud-settings.png') });
 ok('لا أخطاء JavaScript', !A.errors.length && !B.errors.length, A.errors.concat(B.errors).slice(0, 3).join(' | '));
-await browser.close(); srv.close(); await db.end();
+await browser.close(); srv.close(); await db.end(); await dbRT.end();
 const f = results.filter(x => !x).length; console.log(`\n${results.length - f}/${results.length} نجح`); process.exit(f ? 1 : 0);

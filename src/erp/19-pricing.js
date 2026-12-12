@@ -127,7 +127,12 @@ async function pricingGuard(W) {
     if (boss) W.discApprovedBy = u.name;
     else { const a = await managerPin(`خصم يتجاوز حدك المسموح (${lim}%) — يحتاج اعتماد`, x => discLimit(x) > lim && isManager(x)); if (!a) return false; W.discApprovedBy = a.name; }
   }
-  const below = W.lines.filter(l => { if (l.gift || !num(l.qty)) return false; const it = item(l.itemId); return it && isStock(it) && num(it.cost) > 0 && exVat(lineTotal(l) / num(l.qty)) < num(it.cost) - 0.005; });
+  let below = W.lines.filter(l => { if (l.gift || !num(l.qty)) return false; const it = item(l.itemId); return it && isStock(it) && num(it.cost) > 0 && exVat(lineTotal(l) / num(l.qty)) < num(it.cost) - 0.005; });
+  if (costMode()) {   // التكلفة لا تظهر لدورك: الخادم يفحص ويرجع الأصناف فقط بدون أرقام
+    const ls = W.lines.filter(l => !l.gift && num(l.qty) && isStock(item(l.itemId)));
+    try { const { data, error } = ls.length ? await Cloud.sb.rpc('cost_below', { p_lines: ls.map(l => ({ itemId: l.itemId, unit: r2(exVat(lineTotal(l) / num(l.qty))) })) }) : { data: [] }; if (error) throw error; below = ls.filter(l => (data || []).includes(l.itemId)); }
+    catch (e) { below = []; }
+  }
   if (below.length && !W.belowCostBy) {
     if (boss) { if (!(await confirmBox('تنبيه: بيع تحت التكلفة للأصناف:\n' + below.map(l => item(l.itemId).name).join('\n') + '\nمتابعة؟'))) return false; W.belowCostBy = u.name; }
     else { const a = await managerPin('بيع تحت التكلفة: ' + below.map(l => item(l.itemId).name).join('، '), x => ['owner', 'gm'].includes(x.role)); if (!a) return false; W.belowCostBy = a.name; }

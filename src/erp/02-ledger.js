@@ -20,7 +20,7 @@ const accLabel = code => code + ' - ' + accName(code);
  */
 function postJE({ date, memo, ref, refType, refId, branch, lines, manual, projectId, cc }) {
   // الأبعاد على كل سطر: الفرع (= المستودع)، مركز التكلفة، المشروع
-  lines = lines.filter(l => r2(l.dr) || r2(l.cr)).map(l => ({ ...l, dr: r2(l.dr), cr: r2(l.cr), branch: l.branch || branch || '', cc: l.cc || cc || '', projectId: l.projectId || projectId || '' }));
+  lines = lines.filter(l => r2(l.dr) || r2(l.cr) || l.mv || l.rest).map(l => ({ ...l, dr: r2(l.dr), cr: r2(l.cr), branch: l.branch || branch || '', cc: l.cc || cc || '', projectId: l.projectId || projectId || '' }));
   if (!lines.length) return null;
   if (isLocked(date || today())) { logAct('ترحيل مرفوض (فترة مقفلة)', (memo || '') + ' بتاريخ ' + (date || today())); throw new Error('الفترة مقفلة حتى ' + S.settings.lockTo + ' — ما ينفع ترحيل قيد بتاريخ ' + (date || today())); }
   for (const l of lines) if (!acc(l.acc)) throw new Error('حساب غير موجود: ' + l.acc);
@@ -135,11 +135,20 @@ function rollRemaining(rollId) { let q = 0; for (const m of S.moves) if (m.rollI
 function rollsOf(itemId, branch) {
   return S.rolls.filter(r => r.itemId === itemId && (!branch || r.branch === branch)).map(r => ({ ...r, rem: rollRemaining(r.id) })).filter(r => r.rem > 0.0001);
 }
+/** وضع التكلفة في الخادم: مستخدم سحابي لا يرى التكلفة — يرحّل بدون أرقام تكلفة والخادم يحسبها ويعبّئ قيودها */
+const costMode = () => typeof Cloud !== 'undefined' && Cloud.on && !canCost();
+/** سطور قيد تكلفة من الحركات: [[حساب، حركة]] ← للمخوّل مبالغ، ولغيره قالب يعبّئه الخادم (mv + الجانب) */
+function mvLines(pairs, side) {
+  const g = {}; for (const [a, m] of pairs) if (a && m) (g[a] = g[a] || []).push(m);
+  return Object.entries(g).map(([acc, ms]) => costMode() ? { acc, s: side, mv: ms.map(m => m.id), dr: 0, cr: 0 } : { acc, [side]: r2(sum(ms, m => Math.abs(mval(m)))) }).filter(l => l.mv || l[side]);
+}
 /** قيمة الحركة: الكمية × التكلفة + تعديل قيمة (إعادة تقييم بدون كمية) */
-const mval = m => m.qty * m.cost + (m.val || 0);
-function addMove({ date, itemId, branch, qty, cost, rollId, refType, refId, refNo, note, projectId, val }) {
+const mval = m => m.qty * (m.cost || 0) + (m.val || 0);
+function addMove({ date, itemId, branch, qty, cost, rollId, refType, refId, refNo, note, projectId, val, li, pc, pval, rev, src }) {
   const m = { id: uid(), date: date || today(), at: new Date().toISOString(), itemId, branch, qty: r3(qty), cost: r2(cost ?? (item(itemId) || {}).cost ?? 0), rollId: rollId || '', refType: refType || '', refId: refId || '', refNo: refNo || '', note: note || '', projectId: projectId || '' };
   if (val) m.val = r2(val);
+  // مفاتيح محرك التكلفة في الخادم: رقم السطر، سعر الشراء، الحركة الأصلية للإلغاء، سطر البيع الأصلي للمرتجع
+  if (li != null) m.li = li; if (pc != null) m.pc = r2(pc); if (pval != null) m.pval = r2(pval); if (rev) m.rev = rev; if (src) m.src = { id: src.id, i: src.i };
   S.moves.push(m);
   return m;
 }
@@ -151,7 +160,7 @@ function newRoll(itemId, branch, len, no) {
 }
 /** تحديث التكلفة بالمتوسط المرجّح مع كل استلام */
 function updateAvgCost(itemId, inQty, inCost) {
-  const it = item(itemId); if (!it) return;
+  const it = item(itemId); if (!it || costMode()) return;   // من لا يرى التكلفة: المتوسط يُحسب في الخادم
   const q = stockQty(itemId);
   const prevQ = Math.max(0, q), totalQ = prevQ + inQty;
   it.cost = totalQ > 0 ? r2((prevQ * (it.cost || 0) + inQty * inCost) / totalQ) : r2(inCost);

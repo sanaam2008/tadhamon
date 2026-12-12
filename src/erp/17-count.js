@@ -14,8 +14,8 @@ function countSnapshot(branch, dept, o = {}) {
 }
 const countOf = id => S.counts.find(c => c.id === id);
 function countRows(c) {
-  const rows = c.snap.map(s => { const cnt = c.counted[s.key]; const it = item(s.itemId) || {}; const diff = cnt == null ? null : r3(cnt - s.book); return { ...s, code: it.code, name: it.name, unit: it.unit, counted: cnt, first: (c.first || {})[s.key], rc: (c.recount || []).includes(s.key), diff, value: diff == null ? null : r2(diff * s.cost), pct: diff == null || !s.book ? (diff ? 100 : 0) : r2(diff / s.book * 100) }; });
-  for (const x of c.extra || []) rows.push({ ...x, book: 0, diff: x.counted, value: r2(x.counted * x.cost), pct: 100, extra: true });
+  const rows = c.snap.map(s0 => { const it = item(s0.itemId) || {}, s = s0.cost == null ? { ...s0, cost: num(it.cost) } : s0; const cnt = c.counted[s.key]; const diff = cnt == null ? null : r3(cnt - s.book); return { ...s, code: it.code, name: it.name, unit: it.unit, counted: cnt, first: (c.first || {})[s.key], rc: (c.recount || []).includes(s.key), diff, value: diff == null ? null : r2(diff * s.cost), pct: diff == null || !s.book ? (diff ? 100 : 0) : r2(diff / s.book * 100) }; });
+  for (const x0 of c.extra || []) { const x = x0.cost == null ? { ...x0, cost: num((item(x0.itemId) || {}).cost) } : x0; rows.push({ ...x, book: 0, diff: x.counted, value: r2(x.counted * x.cost), pct: 100, extra: true }); }
   return rows;
 }
 const overLimit = r => r.diff != null && (Math.abs(r.value) > num(S.settings.countAmt || 500) || Math.abs(r.pct) > num(S.settings.countPct || 2));

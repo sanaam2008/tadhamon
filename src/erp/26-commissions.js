@@ -305,6 +305,8 @@ function periodEndsIn(kind, from, to) {
 function computeCommCycle(c) {
   commColls();
   if (c.status !== 'draft') throw new Error('الدورة معتمدة — ما يعاد احتسابها');
+  if (costMode() && ((S.commPlans || []).some(p => p.status !== 'stopped' && (p.rules || []).some(r => r.type === 'margin')) || (S.targets || []).some(t => t.metric === 'profit')))
+    throw new Error('توجد خطط عمولة على هامش الربح — يحتسبها المحاسب أو الإدارة لأن التكلفة لا تظهر لدورك');
   S.commLines = S.commLines.filter(l => l.cycleId !== c.id);
   const ctx = commCtx(), booked = S.commLines.filter(l => l.status === 'approved');
   const done = new Map();

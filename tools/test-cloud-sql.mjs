@@ -165,6 +165,73 @@ if (process.argv[1] && process.argv[1].endsWith('test-cloud-sql.mjs')) {
   ok('اللقطات غير مقروءة من الواجهة', /permission denied/.test(await tryErr(() => as(c, uO, 'select count(*) from backup.snapshots'))));
   ok('البائع ما يضيف حركة مخزون بلا مستند', /مستنداً مرجعياً/.test(await tryErr(() => commit(uS, [{ coll: 'moves', id: 'm-x', data: { id: 'm-x', itemId: 'i1', branch: B1, qty: 50 } }]))));
   ok('حركة المخزون المرتبطة بمستند تمر', !(await tryErr(() => commit(uS, [{ coll: 'moves', id: 'm-y', data: { id: 'm-y', itemId: 'i1', branch: B1, qty: -1, refType: 'inv', refId: 'dh1' } }]))));
+  // ===== خزنة التكاليف: الترحيل في الخادم وإغلاق قراءة التكلفة =====
+  {
+    const sk = { id: 'u-store', name: 'أمين', role: 'storekeeper', branches: [], active: true };
+    await commit(uO, [{ coll: 'users', id: sk.id, data: sk }, { coll: 'users', id: seller.id, data: { ...seller, xperms: { doc_cancel: true } } },
+      { coll: 'items', id: 'iv', data: { id: 'iv', name: 'سجاد خزنة', price: 50, cost: 0 } }]);
+    await as(c, uO, 'select admin_create_login($1,$2,$3)', ['store1', 'Store#20266', sk.id]);
+    const uK = await signIn(c, 'store1', 'Store#20266');
+    const vault = async k => (await c.query(`select data from records where coll='costs' and id=$1`, [k])).rows[0]?.data || {};
+    const row = async (coll, id) => (await c.query(`select data from records where coll=$1 and id=$2`, [coll, id])).rows[0]?.data;
+    const grn = (n, q, p) => [
+      { coll: 'docs', id: 'g' + n, data: { id: 'g' + n, type: 'grn', no: 'GRN-' + n, branch: B1, status: 'posted', lines: [{ itemId: 'iv', qty: q, price: p }] } },
+      { coll: 'moves', id: 'gm' + n, data: { id: 'gm' + n, itemId: 'iv', branch: B1, qty: q, refType: 'grn', refId: 'g' + n, li: 0, pc: p } },
+      { coll: 'journals', id: 'jg' + n, data: { id: 'jg' + n, refType: 'grn', refId: 'g' + n, branch: B1, memo: 'استلام', lines: [{ acc: '1140', s: 'dr', mv: ['gm' + n], dr: 0, cr: 0 }, { acc: '2150', dr: 0, cr: q * p }] } }];
+    await commit(uK, grn(1, 10, 20)); await commit(uK, grn(2, 10, 30));
+    ok('الاستلام من أمين المستودع: الخادم يحسب المتوسط المرجح', (await vault('items:iv')).cost === 25 && (await vault('items:iv')).lastCost === 30, JSON.stringify(await vault('items:iv')));
+    const jg = await row('journals', 'jg1');
+    ok('قيد الاستلام يُعبأ من الحركات ويوسم تكلفة', jg && jg.cost === true && jg.lines.length === 2 && jg.lines[0].dr === 200 && !jg.lines[0].mv, JSON.stringify(jg && jg.lines));
+    ok('الحركة العامة بدون تكلفة ولا سعر شراء', !('pc' in (await row('moves', 'gm1'))) && !('cost' in (await row('moves', 'gm1'))) && (await vault('moves:gm1')).cost === 20);
+    ok('أمين المستودع لا يقرأ قيد الاستلام ولا الخزنة', (await as(c, uK, `select count(*)::int n from records where coll in ('costs') or (coll='journals' and id like 'jg%')`)).rows[0].n === 0);
+    // بيع من بائع لا يرى التكلفة
+    const sale = [
+      { coll: 'docs', id: 's1', data: { id: 's1', type: 'inv', no: 'INV-701', branch: B1, status: 'posted', jeIds: ['js1'], lines: [{ itemId: 'iv', qty: 4, price: 50 }] } },
+      { coll: 'moves', id: 'sm1', data: { id: 'sm1', itemId: 'iv', branch: B1, qty: -4, refType: 'inv', refId: 's1', li: 0 } },
+      { coll: 'journals', id: 'js1', data: { id: 'js1', refType: 'inv', refId: 's1', branch: B1, memo: 'تكلفة مبيعات INV-701', lines: [{ acc: '5100', s: 'dr', mv: ['sm1'], dr: 0, cr: 0 }, { acc: '1140', s: 'cr', mv: ['sm1'], dr: 0, cr: 0 }] } }];
+    ok('البائع يرحّل بيعاً بدون تكلفة', !(await tryErr(() => commit(uS, sale))));
+    const js = await row('journals', 'js1');
+    ok('الخادم يعبئ قيد تكلفة المبيعات بالمتوسط', js && js.cost === true && js.lines[0].dr === 100 && js.lines[1].cr === 100, JSON.stringify(js && js.lines));
+    ok('تكلفة سطر البيع في الخزنة لا في المستند', (await vault('docs:s1')).lc['0'] === 25 && !('cost' in (await row('docs', 's1')).lines[0]));
+    const sv = (await as(c, uS, `select count(*) filter (where coll='costs')::int c, count(*) filter (where coll='journals' and data ? 'cost')::int j, count(*) filter (where coll='docs' and data->>'type'='grn')::int g,
+      count(*) filter (where coll='items' and data ? 'cost')::int i, count(*) filter (where coll='moves' and (data ? 'cost' or data ? 'pc'))::int m from records`)).rows[0];
+    ok('البائع لا يقرأ أي تكلفة (خزنة/قيود تكلفة/استلام/صنف/حركة)', sv.c + sv.j + sv.g + sv.i + sv.m === 0, JSON.stringify(sv));
+    ok('البائع لا يكتب في الخزنة', /row-level security/.test(await tryErr(() => commit(uS, [{ coll: 'costs', id: 'items:iv', data: { id: 'items:iv', cost: 1 } }]))));
+    const below = async u => (await as(c, uS, 'select cost_below($1::jsonb) r', [JSON.stringify([{ itemId: 'iv', unit: u }])])).rows[0].r;
+    ok('فحص البيع تحت التكلفة يرجع الصنف فقط بدون رقم', JSON.stringify(await below(24)) === '["iv"]' && JSON.stringify(await below(26)) === '[]');
+    // مرتجع بتكلفة البيع الأصلي ثم إلغاء البيع
+    await commit(uS, [{ coll: 'docs', id: 'r1', data: { id: 'r1', type: 'sret', no: 'SR-1', branch: B1, status: 'posted', srcId: 's1', lines: [{ itemId: 'iv', qty: 1, price: 50, src: { id: 's1', i: 0 } }] } },
+      { coll: 'moves', id: 'rm1', data: { id: 'rm1', itemId: 'iv', branch: B1, qty: 1, refType: 'sret', refId: 'r1', li: 0, src: { id: 's1', i: 0 } } }]);
+    ok('المرتجع يدخل بتكلفة البيع الأصلي', (await vault('moves:rm1')).cost === 25);
+    ok('البائع يلغي البيع: الخادم يعكس قيد التكلفة', !(await tryErr(() => commit(uS, [
+      { coll: 'docs', id: 's1', data: { ...sale[0].data, status: 'cancelled', cancelReason: 'تجربة' } },
+      { coll: 'moves', id: 'sv1', data: { id: 'sv1', itemId: 'iv', branch: B1, qty: 4, refType: 'inv', refId: 's1', rev: 'sm1', note: 'إلغاء' } },
+      { coll: 'journals', id: 'js1', data: { ...sale[2].data, reversedBy: 'jr1' } },
+      { coll: 'journals', id: 'jr1', data: { id: 'jr1', refType: 'inv', refId: 's1', branch: B1, reversalOf: 'js1', memo: 'إلغاء', lines: [{ acc: '5100', s: 'dr', mv: ['sm1'], dr: 0, cr: 0 }, { acc: '1140', s: 'cr', mv: ['sm1'], dr: 0, cr: 0 }] } }]))));
+    const revs = (await c.query(`select data from records where coll='journals' and data->>'reversalOf'='js1'`)).rows.map(r => r.data);
+    ok('عكس واحد فقط بمبالغ القيد الأصلي', revs.length === 1 && revs[0].lines[0].cr === 100 && revs[0].lines[1].dr === 100 && (await row('journals', 'js1')).reversedBy === revs[0].id, JSON.stringify(revs.map(r => r.lines)));
+    ok('حركة الإلغاء بتكلفة الحركة الأصلية', (await vault('moves:sv1')).cost === 25);
+    // تحويل بين الفروع: الاستلام بتكلفة الإرسال
+    await commit(uK, [{ coll: 'docs', id: 't1', data: { id: 't1', type: 'trf', no: 'TRF-1', branch: B1, toBranch: B2, status: 'sent', lines: [{ itemId: 'iv', qty: 2 }] } },
+      { coll: 'moves', id: 'tm1', data: { id: 'tm1', itemId: 'iv', branch: B1, qty: -2, refType: 'trf', refId: 't1', li: 0 } },
+      { coll: 'journals', id: 'jt1', data: { id: 'jt1', refType: 'trf', refId: 't1', branch: B1, memo: 'إرسال', lines: [{ acc: '1190', rest: 1, branch: B2, dr: 0, cr: 0 }, { acc: '1140', s: 'cr', mv: ['tm1'], dr: 0, cr: 0 }] } }]);
+    await commit(uO, [{ coll: 'items', id: 'iv', data: { id: 'iv', name: 'سجاد خزنة', price: 50, cost: 40 } }]);   // تغيّر المتوسط بين الإرسال والاستلام
+    await commit(uK, [{ coll: 'moves', id: 'tm2', data: { id: 'tm2', itemId: 'iv', branch: B2, qty: 2, refType: 'trf', refId: 't1', li: 0 } }]);
+    const jt = await row('journals', 'jt1');
+    ok('التحويل: الاستلام بتكلفة الإرسال وقيد الطريق متوازن', (await vault('moves:tm2')).cost === 25 && jt.lines[0].dr === 50 && jt.lines[1].cr === 50, JSON.stringify(jt.lines));
+    ok('المالك يعدّل التكلفة: تُحفظ في الخزنة وتُحذف من السجل العام', (await vault('items:iv')).cost === 40 && !('cost' in (await row('items', 'iv'))));
+    ok('المالك يقرأ الخزنة وقيود التكلفة', (await as(c, uO, `select count(*)::int n from records where coll='costs' or (coll='journals' and data ? 'cost')`)).rows[0].n >= 8);
+    const bal = (await c.query(`select round(sum((l->>'dr')::numeric) - sum((l->>'cr')::numeric), 2)::float d from records r, jsonb_array_elements(r.data->'lines') l where r.coll='journals'`)).rows[0].d;
+    ok('كل القيود متوازنة بعد الترحيل في الخادم', bal === 0, String(bal));
+    // نقل بيانات قديمة فيها تكلفة إلى الخزنة
+    await c.query('alter table records disable trigger user');
+    await c.query(`insert into records (coll,id,data) values ('items','old1','{"id":"old1","cost":12.5,"lastCost":13}'), ('moves','oldm','{"id":"oldm","itemId":"old1","qty":3,"cost":12.5,"refType":"ob","refId":"ob1"}'),
+      ('docs','ob1','{"id":"ob1","type":"ob","lines":[{"itemId":"old1","qty":3,"cost":12.5}]}'), ('journals','ojc','{"id":"ojc","refType":"dn","lines":[]}')`);
+    await c.query('alter table records enable trigger user');
+    const mig = fs.readFileSync(ROOT + '/supabase/migrations/20261213000000_tadhamon_costvault.sql', 'utf8'); await c.query(mig.slice(mig.lastIndexOf('do $$ begin')));
+    ok('ترحيل البيانات القديمة: التكلفة تنتقل للخزنة', (await vault('items:old1')).cost === 12.5 && (await vault('moves:oldm')).cost === 12.5 && (await vault('docs:ob1')).lc['0'] === 12.5
+      && !('cost' in (await row('items', 'old1'))) && !('cost' in (await row('moves', 'oldm'))) && !('cost' in (await row('docs', 'ob1')).lines[0]) && (await row('journals', 'ojc')).cost === true);
+  }
   ok('إيقاف الحساب يمنع الوصول', await (async () => { await as(c, uO, 'select admin_set_active($1,false)', [seller.id]); return /NOT_MEMBER/.test(await tryErr(() => commit(uS, [{ coll: 'customers', id: 'c1', data: { id: 'c1' } }]))); })());
   ok('لا حذف للسجلات', /permission denied/.test(await tryErr(() => as(c, uO, `delete from records where id='d1'`))));
   await c.end(); await c2.end();

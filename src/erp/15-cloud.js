@@ -4,7 +4,7 @@
    • الحفظ ذرّي على السيرفر مع فحص الرولات والمخزون ومنع تكرار الترقيم
    • التحديث اللحظي بين الفروع (Realtime) + العمل بدون اتصال ثم الرفع تلقائياً
    ===================================================================== */
-const CLOUD_COLLS = ['branches', 'users', 'accounts', 'items', 'rolls', 'customers', 'suppliers', 'employees', 'docs', 'journals', 'moves', 'assets', 'budgets', 'attendance', 'leaves', 'loans', 'overtime', 'payruns', 'projects', 'leads', 'installs', 'shifts', 'requests', 'commPlans', 'commCycles', 'commLines', 'commPays', 'commAdj', 'targets', 'clearance', 'gatePasses', 'rollSplits', 'crmContacts', 'crmCampaigns', 'crmMerges', 'crmMeasures', 'crmTickets', 'loyaltyAdj', 'counts', 'promos', 'priceLists', 'priceHist', 'priceBatches', 'memos', 'recurJE', 'rfqs', 'assetEvents', 'empContracts', 'eosSettles', 'appraisals', 'progBills', 'stockReqs', 'log'];
+const CLOUD_COLLS = ['branches', 'users', 'accounts', 'items', 'rolls', 'customers', 'suppliers', 'employees', 'docs', 'moves', 'journals', 'assets', 'budgets', 'attendance', 'leaves', 'loans', 'overtime', 'payruns', 'projects', 'leads', 'installs', 'shifts', 'requests', 'commPlans', 'commCycles', 'commLines', 'commPays', 'commAdj', 'targets', 'clearance', 'gatePasses', 'rollSplits', 'crmContacts', 'crmCampaigns', 'crmMerges', 'crmMeasures', 'crmTickets', 'loyaltyAdj', 'counts', 'promos', 'priceLists', 'priceHist', 'priceBatches', 'memos', 'recurJE', 'rfqs', 'assetEvents', 'empContracts', 'eosSettles', 'appraisals', 'progBills', 'stockReqs', 'log'];
 const CLOUD_DEL = '__deleted__';
 /* الرواتب في سجل مستقل (empPay) لا يقرؤه إلا المالك والمدير العام والمحاسب والموارد البشرية */
 const EMP_PRIV = ['salary', 'housing', 'transport', 'otherAllow', 'iban', 'bank', 'idNo', 'gosiNo'];
@@ -16,6 +16,28 @@ const userPub = u => { const o = { ...u }; for (const f of USER_PRIV) delete o[f
 const userPriv = u => { const o = { id: u.id }; for (const f of USER_PRIV) if (u[f] !== undefined && u[f] !== '') o[f] = u[f]; return o; };
 const empPub = e => { const o = { ...e }; for (const f of EMP_PRIV) delete o[f]; return o; };
 const empPriv = e => { const o = { id: e.id, emp: e.id }; for (const f of EMP_PRIV) if (e[f] !== undefined && e[f] !== '') o[f] = e[f]; return o; };
+/* التكلفة في سجل خاص (costs) لا يقرؤه إلا المخوّل: السجل العام يصل بدونها، ويكمّلها جهاز المخوّل من الخزنة */
+const COST_COLLS = ['items', 'moves', 'docs', 'priceHist', 'counts'];
+const ITEM_COST_F = ['cost', 'lastCost', 'priceCost'];
+function costMerge(coll, o, v) {
+  if (!o || !v) return;
+  if (coll === 'items') { for (const f of ITEM_COST_F) if (v[f] !== undefined) o[f] = v[f]; }
+  else if (coll === 'moves') { if (v.cost !== undefined) o.cost = v.cost; if (v.val) o.val = v.val; }
+  else if (coll === 'priceHist') { if (v.cost !== undefined) o.cost = v.cost; }
+  else if (coll === 'docs') { for (const [i, c] of Object.entries(v.lc || {})) if (o.lines && o.lines[+i]) o.lines[+i].cost = c; }
+  else if (coll === 'counts') for (const k of ['snap', 'extra']) for (const s of o[k] || []) if (v[k] && v[k][s.key] !== undefined) s.cost = v[k][s.key];
+}
+/** السجل العام وصل بدون التكلفة: نحتفظ بتكلفته المحلية (من الخزنة) */
+function costKeep(coll, prev, data) {
+  if (!prev || !data) return data;
+  data = { ...data };
+  if (coll === 'items') { for (const f of ITEM_COST_F) if (data[f] === undefined && prev[f] !== undefined) data[f] = prev[f]; }
+  else if (coll === 'moves') { if (data.cost === undefined && prev.cost !== undefined) data.cost = prev.cost; if (data.val === undefined && prev.val) data.val = prev.val; }
+  else if (coll === 'priceHist') { if (data.cost === undefined && prev.cost !== undefined) data.cost = prev.cost; }
+  else if (coll === 'docs' && Array.isArray(data.lines) && Array.isArray(prev.lines)) data.lines = data.lines.map((l, i) => l && l.cost === undefined && prev.lines[i] && prev.lines[i].itemId === l.itemId && prev.lines[i].cost !== undefined ? { ...l, cost: prev.lines[i].cost } : l);
+  else if (coll === 'counts') for (const k of ['snap', 'extra']) if (Array.isArray(data[k])) { const pm = new Map((prev[k] || []).map(s => [s.key, s.cost])); data[k] = data[k].map(s => s.cost === undefined && pm.get(s.key) !== undefined ? { ...s, cost: pm.get(s.key) } : s); }
+  return data;
+}
 const cloudEmail = u => String(u || '').trim().toLowerCase() + '@tadhamon1st.app';
 const idOf = (coll, r) => coll === 'accounts' ? r.code : r.id;
 function cloudConfig() {
@@ -36,7 +58,7 @@ function cloudMsg(e) {
 }
 
 const Cloud = {
-  on: false, sb: null, cfg: null, synced: new Map(), busy: false, again: false, status: 'idle', lastSync: null, chan: null, members: [], pendingRefresh: false,
+  on: false, sb: null, cfg: null, synced: new Map(), costPend: new Map(), busy: false, again: false, status: 'idle', lastSync: null, chan: null, members: [], pendingRefresh: false,
   init() {
     this.cfg = cloudConfig();
     if (!this.cfg) return false;
@@ -63,6 +85,12 @@ const Cloud = {
       return;
     }
     if (coll === 'userPins') { const u = (st.users || []).find(x => x.id === id); if (u && data && !data._deleted) for (const f of USER_PRIV) { if (data[f] !== undefined) u[f] = data[f]; } return; }
+    if (coll === 'costs') {   // سجل الخزنة: «النوع:المعرف»
+      if (!data || data._deleted) return;   // الخادم لا يرسلها إلا للمخوّل بالتكلفة
+      const p = id.indexOf(':'), c = id.slice(0, p), rid = id.slice(p + 1), o = (st[c] || []).find(x => idOf(c, x) === rid);
+      if (o) costMerge(c, o, data); else this.costPend.set(id, data);
+      return;
+    }
     if (coll === 'empPay') { if (!canPayData()) return; const e = (st.employees || []).find(x => x.id === id); if (e && data && !data._deleted) { for (const f of EMP_PRIV) delete e[f]; for (const f of EMP_PRIV) if (data[f] !== undefined) e[f] = data[f]; } return; }
     const arr = st[coll]; if (!Array.isArray(arr)) return;
     const i = arr.findIndex(x => idOf(coll, x) === id);
@@ -70,6 +98,10 @@ const Cloud = {
     if (coll === 'employees' && data && !canPayData()) data = empPub(data);   // حماية إضافية: من لا يملك صلاحية الرواتب لا يحفظها محلياً
     if (coll === 'employees' && i >= 0 && data && !data._deleted && canPayData()) { data = { ...data }; for (const f of EMP_PRIV) if (data[f] === undefined && arr[i][f] !== undefined) data[f] = arr[i][f]; }
     if (data && data._deleted) { if (i >= 0) arr.splice(i, 1); return; }
+    if (COST_COLLS.includes(coll)) {
+      if (i >= 0) data = costKeep(coll, arr[i], data);
+      const pk = coll + ':' + id; if (this.costPend.has(pk)) { data = { ...data }; costMerge(coll, data, this.costPend.get(pk)); this.costPend.delete(pk); }
+    }
     if (i >= 0) arr[i] = data; else arr.push(data);
     if (data && data.no && /^(docs|journals|requests)$/.test(coll)) { const m = String(data.no).match(/^(.*)-(\d+)$/); if (m) st.seq[m[1]] = Math.max(st.seq[m[1]] || 0, +m[2]); }
   },
@@ -91,7 +123,7 @@ const Cloud = {
     for (const [k, prev] of this.synced) {
       if (seen.has(k) || prev === CLOUD_DEL) continue;
       const [coll, id] = [k.slice(0, k.indexOf('|')), k.slice(k.indexOf('|') + 1)];
-      if (coll === 'meta' || coll === 'moves' || coll === 'journals' || coll === 'log' || coll === 'userPins') continue;
+      if (coll === 'meta' || coll === 'moves' || coll === 'journals' || coll === 'log' || coll === 'userPins' || coll === 'costs') continue;
       const data = { ...JSON.parse(prev), _deleted: true };
       out.push({ coll, id, data, json: CLOUD_DEL });
     }
@@ -115,6 +147,10 @@ const Cloud = {
     }
     for (const r of byColl.userPins || []) { if (r.data && r.data._deleted) continue; this.place(st, 'userPins', r.id, r.data); this.synced.set(this.key('userPins', r.id), JSON.stringify(userPriv({ ...r.data, id: r.id }))); }
     for (const r of byColl.empPay || []) { if (r.data && r.data._deleted) { this.synced.set(this.key('empPay', r.id), CLOUD_DEL); continue; } this.place(st, 'empPay', r.id, r.data); this.synced.set(this.key('empPay', r.id), JSON.stringify(r.data)); }
+    for (const r of byColl.costs || []) {   // تكلفة الأصناف والحركات والمستندات للمخوّل فقط
+      const p = r.id.indexOf(':'), c = r.id.slice(0, p), rid = r.id.slice(p + 1), o = (st[c] || []).find(x => idOf(c, x) === rid);
+      if (o && COST_COLLS.includes(c)) { costMerge(c, o, r.data); this.synced.set(this.key(c, rid), JSON.stringify(o)); }
+    }
     for (const c of ['journals', 'moves', 'log']) st[c].sort(by(x => x.at || ''));
     st.accounts.sort(by(a => a.code));
     return { st, count: rows.length };
@@ -177,11 +213,18 @@ const Cloud = {
   onRemote(row) {
     if (!row || !row.coll) return;
     if (row.coll === 'empPay' && !canPayData()) return;
+    if (row.coll === 'costs') {
+      const p = row.id.indexOf(':'), c = row.id.slice(0, p), rid = row.id.slice(p + 1), ck = this.key(c, rid), before = this.localJson(c, rid);
+      const clean = before !== undefined && before === this.synced.get(ck);
+      this.place(S, 'costs', row.id, row.data);
+      if (clean) this.synced.set(ck, this.localJson(c, rid));
+      saveSoon(); this.refresh(); return;
+    }
     const k = this.key(row.coll, row.id), json = row.data && row.data._deleted ? CLOUD_DEL : JSON.stringify(row.data);
     const local = this.localJson(row.coll, row.id), base = this.synced.get(k);
     if (local !== undefined && local !== base && local !== json) { this.synced.set(k, json); return; } // تعديل محلي لم يُرفع بعد: يفوز المحلي
     this.place(S, row.coll, row.id, row.data);
-    this.synced.set(k, row.coll === 'meta' ? this.localJson('meta', row.id) : json);
+    this.synced.set(k, row.coll === 'meta' || (COST_COLLS.includes(row.coll) && json !== CLOUD_DEL) ? this.localJson(row.coll, row.id) : json);
     saveSoon(); this.refresh();
   },
   refresh: debounce(function (force) {
