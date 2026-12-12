@@ -62,18 +62,18 @@ if (process.argv[1] && process.argv[1].endsWith('test-cloud-sql.mjs')) {
   ok('البائع يحفظ توقيعه فقط', (await as(c, uS, `select data->>'signature' s from records where coll='users' and id=$1`, [seller.id])).rows[0].s.startsWith('data:'));
   ok('البائع لا يعدل الإعدادات', /row-level security/.test(await tryErr(() => commit(uS, [{ coll: 'meta', id: 'settings', data: { vat: 0 } }]))));
   // بيع من الرول
-  await commit(uS, [{ coll: 'docs', id: 'd1', data: { id: 'd1', type: 'inv', no: 'INV-00006', branch: B1 } }, { coll: 'moves', id: 'm1', data: { id: 'm1', itemId: 'i1', branch: B1, rollId: 'r1', qty: -20 } }]);
+  await commit(uS, [{ coll: 'docs', id: 'd1', data: { id: 'd1', type: 'inv', no: 'INV-00006', branch: B1 } }, { coll: 'moves', id: 'm1', data: { id: 'm1', itemId: 'i1', branch: B1, refType: 'inv', refId: 'd1', rollId: 'r1', qty: -20 } }]);
   ok('بيع 20 م من رول 30 م', true);
-  ok('منع بيع أكثر من المتبقي في الرول', /STOCK/.test(await tryErr(() => commit(uS, [{ coll: 'moves', id: 'm2', data: { id: 'm2', itemId: 'i1', branch: B1, rollId: 'r1', qty: -15 } }]))));
+  ok('منع بيع أكثر من المتبقي في الرول', /STOCK/.test(await tryErr(() => commit(uS, [{ coll: 'moves', id: 'm2', data: { id: 'm2', itemId: 'i1', branch: B1, refType: 'inv', refId: 'd1', rollId: 'r1', qty: -15 } }]))));
   ok('الرفض يلغي الدفعة كلها', (await as(c, uO, `select count(*)::int n from records where id='m2'`)).rows[0].n === 0);
   ok('منع تكرار رقم الفاتورة', /duplicate key/.test(await tryErr(() => commit(uS, [{ coll: 'docs', id: 'd2', data: { id: 'd2', type: 'inv', no: 'INV-00006', branch: B1 } }]))));
-  ok('حركات المخزون لا تُعدّل', /IMMUTABLE/.test(await tryErr(() => commit(uO, [{ coll: 'moves', id: 'm1', data: { id: 'm1', itemId: 'i1', branch: B1, rollId: 'r1', qty: -1 } }]))));
+  ok('حركات المخزون لا تُعدّل', /IMMUTABLE/.test(await tryErr(() => commit(uO, [{ coll: 'moves', id: 'm1', data: { id: 'm1', itemId: 'i1', branch: B1, refType: 'inv', refId: 'd1', rollId: 'r1', qty: -1 } }]))));
   await commit(uS, [{ coll: 'meta', id: 'seq', data: { INV: 3, QT: 2 } }]);
   const seq = (await as(c, uO, `select data from records where coll='meta' and id='seq'`)).rows[0].data;
   ok('الترقيم لا يرجع للخلف (أخذ الأكبر)', seq.INV === 5 && seq.QT === 2, JSON.stringify(seq));
   // تزامن: عمليتان على نفس الرول بنفس اللحظة — وحدة فقط تنجح
   const c2 = await connect();
-  const tx = async (cl, id, q) => { try { await cl.query('begin'); await cl.query('set local role authenticated'); await cl.query(`select set_config('request.jwt.claim.sub',$1,true)`, [uS]); await cl.query('select commit_records($1::jsonb)', [JSON.stringify([{ coll: 'moves', id, data: { id, itemId: 'i1', branch: B1, rollId: 'r1', qty: q } }])]); await new Promise(r => setTimeout(r, 150)); await cl.query('commit'); return 'ok'; } catch (e) { await cl.query('rollback'); return e.message; } };
+  const tx = async (cl, id, q) => { try { await cl.query('begin'); await cl.query('set local role authenticated'); await cl.query(`select set_config('request.jwt.claim.sub',$1,true)`, [uS]); await cl.query('select commit_records($1::jsonb)', [JSON.stringify([{ coll: 'moves', id, data: { id, itemId: 'i1', branch: B1, refType: 'inv', refId: 'd1', rollId: 'r1', qty: q } }])]); await new Promise(r => setTimeout(r, 150)); await cl.query('commit'); return 'ok'; } catch (e) { await cl.query('rollback'); return e.message; } };
   const [a, b] = await Promise.all([tx(c, 'm3', -8), tx(c2, 'm4', -8)]);
   ok('بيع متزامن لنفس الرول: واحد ينجح والثاني يُرفض', [a, b].filter(x => x === 'ok').length === 1 && [a, b].some(x => /STOCK/.test(x)), a + ' / ' + b);
   // العمولات وقراءة حسب الدور
@@ -163,6 +163,8 @@ if (process.argv[1] && process.argv[1].endsWith('test-cloud-sql.mjs')) {
   const liveSum = (await c.query(`select md5(string_agg(coll || ':' || id || ':' || md5(data::text), ',' order by coll, id)) s from records`)).rows[0].s;
   ok('اللقطة الاحتياطية اليومية مطابقة للبيانات (checksum)', snap.rows > 0 && snap.checksum === liveSum, snap.rows + ' صف');
   ok('اللقطات غير مقروءة من الواجهة', /permission denied/.test(await tryErr(() => as(c, uO, 'select count(*) from backup.snapshots'))));
+  ok('البائع ما يضيف حركة مخزون بلا مستند', /مستنداً مرجعياً/.test(await tryErr(() => commit(uS, [{ coll: 'moves', id: 'm-x', data: { id: 'm-x', itemId: 'i1', branch: B1, qty: 50 } }]))));
+  ok('حركة المخزون المرتبطة بمستند تمر', !(await tryErr(() => commit(uS, [{ coll: 'moves', id: 'm-y', data: { id: 'm-y', itemId: 'i1', branch: B1, qty: -1, refType: 'inv', refId: 'dh1' } }]))));
   ok('إيقاف الحساب يمنع الوصول', await (async () => { await as(c, uO, 'select admin_set_active($1,false)', [seller.id]); return /NOT_MEMBER/.test(await tryErr(() => commit(uS, [{ coll: 'customers', id: 'c1', data: { id: 'c1' } }]))); })());
   ok('لا حذف للسجلات', /permission denied/.test(await tryErr(() => as(c, uO, `delete from records where id='d1'`))));
   await c.end(); await c2.end();
