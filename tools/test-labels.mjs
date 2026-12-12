@@ -91,6 +91,32 @@ async function run(mobile) {
   ok('بطاقة السعر: 75×50 افتراضي + تحذير المقاس الأكبر + زر الضبط' + tag, pz.w === 75 && pz.h === 50 && !pz.warn && big.warn && big.w === 148 && fixed.w === 75 && !fixed.warn, JSON.stringify({ pz, big, fixed }));
   const bwc = await page.evaluate(async () => { window.print = () => { window.__bw = !!$('#label-print .lpage.bw'); }; await printLabels(false); await new Promise(r => setTimeout(r, 200)); return window.__bw; });
   ok('الطباعة الحرارية أبيض وأسود حاد' + tag, bwc === true);
+  // رقم الصنف لا ينقلب داخل النص العربي (01-003-01602) + التاريخ
+  const ltr = await page.evaluate(async () => {
+    const it = { ...S.items[0], code: '01-003-01602' }; openLabels('price', [{ item: it, qty: 1 }]); await new Promise(r => setTimeout(r, 300));
+    const b = $$('#lb-prev bdi[dir="ltr"]').find(x => x.textContent === '01-003-01602'); if (!b) return { ok: false };
+    // ترتيب الظهور البصري: «01» على اليسار و«01602» على اليمين
+    const t = b.firstChild, R = (a, z) => { const r = document.createRange(); r.setStart(t, a); r.setEnd(t, z); return r.getBoundingClientRect().left; };
+    return { ok: true, first: R(0, 2), last: R(7, 12), date: $$('#lb-prev bdi[dir="ltr"]').some(x => /^\d{4}-\d{2}-\d{2}$/.test(x.textContent)) };
+  });
+  ok('رقم الصنف والتاريخ بالاتجاه الصحيح على الملصق' + tag, ltr.ok && ltr.first < ltr.last && ltr.date, JSON.stringify(ltr));
+  // رمز QR: سياسة البيع والاسترجاع افتراضياً (بالشعار) ويمكن تحويله لصفحة الصنف
+  const qr = await page.evaluate(async () => {
+    const q0 = $('#lb-prev .qr'); const r = { sel: $('#lb-qrt') && $('#lb-qrt').value, v: q0 && q0.dataset.v, logo: !!(q0 && q0.querySelector('img')), cap: $('#lb-prev .L').textContent.includes('سياسة البيع والاسترجاع') };
+    $('#lb-qrt').value = 'item'; $('#lb-qrt').dispatchEvent(new Event('change')); await new Promise(x => setTimeout(x, 200));
+    const q1 = $('#lb-prev .qr'); r.v2 = q1.dataset.v; r.logo2 = !!q1.querySelector('img');
+    $('#lb-qrt').value = 'policy'; $('#lb-qrt').dispatchEvent(new Event('change'));
+    S.settings.policyUrl = 'https://example.com/policy'; $('#lb-qrt').dispatchEvent(new Event('change')); await new Promise(x => setTimeout(x, 200));
+    r.v3 = $('#lb-prev .qr').dataset.v; delete S.settings.policyUrl; return r;
+  });
+  const bcm = await page.evaluate(async () => {
+    const it = S.items[0]; openLabels('price', [{ item: it, qty: 1 }]); await new Promise(r => setTimeout(r, 300));
+    const b0 = $('#lb-prev svg.bc'), r = { sel: $('#lb-bcm') && $('#lb-bcm').value, f: b0 && b0.dataset.f, v: b0 && b0.dataset.v, code: it.code, drawn: !!$('#lb-prev svg.bc[viewBox]'), scan: (parseScan(b0 && b0.dataset.v) || {}).item === it };
+    $('#lb-bcm').value = 'ean'; $('#lb-bcm').dispatchEvent(new Event('change')); await new Promise(x => setTimeout(x, 200));
+    r.f2 = $('#lb-prev svg.bc').dataset.f; $('#lb-bcm').value = 'code'; $('#lb-bcm').dispatchEvent(new Event('change')); return r;
+  });
+  ok('الباركود يحمل رقم الصنف كاملاً (CODE128) ويقرأه الماسح + خيار EAN-13' + tag, bcm.sel === 'code' && bcm.f === 'CODE128' && bcm.v === bcm.code && bcm.drawn && bcm.scan && bcm.f2 === 'EAN13', JSON.stringify(bcm));
+  ok('QR الملصق: سياسة البيع والاسترجاع افتراضياً + الشعار + خيار صفحة الصنف + رابط من الإعدادات' + tag, qr.sel === 'policy' && qr.v === 'https://qrcc.me/t1yvdz104gp2' && qr.logo && qr.cap && /#p-/.test(qr.v2) && !qr.logo2 && qr.v3 === 'https://example.com/policy', JSON.stringify(qr));
   // 4) شاشة تعديل الأسعار الموحّدة
   await page.evaluate(() => go('#/pricing?t=cost')); await page.waitForTimeout(400);
   const u1 = await page.evaluate(() => ({ h: location.hash, tabs: $$('.tabs .tab').map(t => t.textContent), views: $$('.pe-head .toolbar a').length }));
