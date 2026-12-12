@@ -1022,8 +1022,8 @@ for (const h of ['#/products', '#/product?g=01-777', '#/product?g=06-778', '#/an
   pgs[h] = await page.evaluate(() => ({ t: document.querySelector('main, #view, .view')?.textContent.length || document.body.textContent.length, err: /خطأ|undefined|NaN/.test(document.querySelector('#view')?.textContent || '') }));
 }
 await page.evaluate(() => { location.hash = '#/product?g=01-777'; }); await page.waitForTimeout(250); await page.screenshot({ path: path.join(OUT, 'erp-product.png'), fullPage: true });
-const pcard = await page.evaluate(() => ({ rows: document.querySelectorAll('.pp-ip').length, crumb: document.querySelector('.pcode')?.textContent || '', kpi: document.querySelector('.kpis')?.textContent || '' }));
-ok('بطاقة رقم الصنف: المجموعة ← رقم الصنف ← الألوان، الكمية الكاملة وكل لون، وتعديل السعر يدوياً', pcard.rows === 3 && /01/.test(pcard.crumb) && /777/.test(pcard.crumb) && /الكمية الكاملة/.test(pcard.kpi), JSON.stringify(pcard));
+const pcard = await page.evaluate(() => ({ rows: document.querySelectorAll('#pp-t tbody tr').length, edit: !!document.querySelector('a[href*="pricing?t=edit&v=g&g=01-777"]'), inp: document.querySelectorAll('.pp-ip').length, crumb: document.querySelector('.pcode')?.textContent || '', kpi: document.querySelector('.kpis')?.textContent || '' }));
+ok('بطاقة رقم الصنف: المجموعة ← رقم الصنف ← الألوان، الكمية الكاملة وكل لون، والسعر يتعدّل من الشاشة الموحّدة', pcard.rows >= 3 && pcard.edit && !pcard.inp && /01/.test(pcard.crumb) && /777/.test(pcard.crumb) && /الكمية الكاملة/.test(pcard.kpi), JSON.stringify(pcard));
 await page.evaluate(() => { location.hash = '#/analytics?p=y12'; }); await page.waitForTimeout(300); await page.screenshot({ path: path.join(OUT, 'erp-analytics.png'), fullPage: true });
 const azc = await page.evaluate(() => ({ cards: document.querySelectorAll('.az-c').length, bars: document.querySelectorAll('.azb-r').length, line: !!document.querySelector('.az-line path.cur') }));
 await page.evaluate(() => { const b = document.querySelector('.azb-r[data-f=dept]'); if (b) b.click(); }); await page.waitForTimeout(300);

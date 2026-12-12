@@ -106,9 +106,13 @@ const i4 = await p.evaluate(id => { const it = item(id); icSave(it, { barcodes: 
 ok('16. الباركود الإضافي يقرأه الماسح', i4);
 await nav('#/item/' + it0.id + '?t=prices');
 const p0 = await p.evaluate(id => ({ n: S.priceHist.filter(h => h.itemId === id).length, pr: item(id).price }), it0.id);
-await p.fill('[name=price]', String(p0.pr + 7)); await p.click('#ic-save'); await p.waitForTimeout(200);
+const lnk = await p.evaluate(() => ({ inp: !!document.querySelector('[name=price]'), href: (document.querySelector('a[href*="pricing?t=edit&v=i"]') || {}).getAttribute?.('href') || '' }));
+await p.click('a[href*="pricing?t=edit&v=i"]'); await p.waitForTimeout(400);
+await p.fill(`#ci-t tr[data-id="${it0.id}"] .ci-p`, String(p0.pr + 7)); await p.dispatchEvent(`#ci-t tr[data-id="${it0.id}"] .ci-p`, 'input');
+await p.click('#ci-go'); await p.waitForSelector('.modal .btn.primary'); await p.click('.modal .btn.primary'); await p.waitForTimeout(300);
 const i5 = await p.evaluate(([id, n]) => ({ n: S.priceHist.filter(h => h.itemId === id).length - n, last: S.priceHist.filter(h => h.itemId === id).pop() }), [it0.id, p0.n]);
-ok('17. تعديل السعر من تبويب الأسعار يسجّل في سجل الأسعار', i5.n === 1 && i5.last.new === r2(p0.pr + 7) && /بيانات الأصناف/.test(i5.last.reason), JSON.stringify(i5));
+ok('17. تبويب الأسعار عرض فقط وزرّه يفتح شاشة تعديل الأسعار الموحّدة ويسجّل في سجل الأسعار', !lnk.inp && /pricing\?t=edit/.test(lnk.href) && i5.n === 1 && i5.last.new === r2(p0.pr + 7), JSON.stringify({ lnk, i5 }));
+await nav('#/item/' + it0.id + '?t=prices');
 for (const t of ['units', 'cost', 'supp', 'moves', 'rolls', 'stats', 'other', 'log']) { await nav('#/item/' + it0.id + '?t=' + t); }
 const i6 = await p.evaluate(() => ({ cards: document.querySelectorAll('.ic-main .ic-card').length, rows: document.querySelectorAll('.ic-main tbody tr').length }));
 ok('18. كل التبويبات تفتح (آخرها سجل التغييرات بسطوره)', i6.cards >= 1 && i6.rows >= 2, JSON.stringify(i6));
