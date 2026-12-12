@@ -223,6 +223,7 @@ body.has-viewer{overflow:hidden}
 }
 .lpage{position:relative;page-break-after:always;break-after:page;overflow:hidden;background:#fff}
 .lpage:last-child{page-break-after:auto;break-after:auto}
+.lpage.bw .L{filter:grayscale(1) contrast(3.5)}
 .cut{position:absolute;outline:.2mm dashed #bbb}
 /* الكاميرا */
 .cam{position:relative;background:#000;border-radius:var(--r);overflow:hidden;aspect-ratio:4/3;max-height:52vh}

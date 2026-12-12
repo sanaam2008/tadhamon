@@ -79,6 +79,15 @@ async function run(mobile) {
   ok('مشاركة لتطبيق الطابعة (PDF بالمقاس)' + tag, head === '%PDF-' && fs.statSync(dp).size > 5000, (fs.statSync(dp).size / 1024).toFixed(0) + ' KB');
   if (SHOTS) await page.screenshot({ path: path.join(OUT, `labels${mobile ? '-m' : ''}.png`), fullPage: !mobile });
 
+  // بطاقة السعر: الافتراضي مقاس ملصق الطابعة 75×50 + تحذير لما يختار مقاس أكبر
+  await page.evaluate(() => { try { localStorage.removeItem('t-lblsz-price'); } catch (e) { } openLabels('price', [{ item: S.items[0], qty: 1 }]); }); await page.waitForTimeout(400);
+  const pz = await page.evaluate(() => ({ w: LBL.w, h: LBL.h, warn: !!$('#lb-fit') }));
+  const big = await page.evaluate(() => { const i = DES.price.sizes.findIndex(z => z[1] === 148); $('#lb-s').value = String(i); $('#lb-s').dispatchEvent(new Event('change')); return { warn: !!$('#lb-fit'), w: LBL.w }; });
+  await page.click('#lb-fit'); await page.waitForTimeout(300);
+  const fixed = await page.evaluate(() => ({ w: LBL.w, h: LBL.h, warn: !!$('#lb-fit') }));
+  ok('بطاقة السعر: 75×50 افتراضي + تحذير المقاس الأكبر + زر الضبط' + tag, pz.w === 75 && pz.h === 50 && !pz.warn && big.warn && big.w === 148 && fixed.w === 75 && !fixed.warn, JSON.stringify({ pz, big, fixed }));
+  const bwc = await page.evaluate(async () => { window.print = () => { window.__bw = !!$('#label-print .lpage.bw'); }; await printLabels(false); await new Promise(r => setTimeout(r, 200)); return window.__bw; });
+  ok('الطباعة الحرارية أبيض وأسود حاد' + tag, bwc === true);
   // 4) شاشة تعديل الأسعار الموحّدة
   await page.evaluate(() => go('#/pricing?t=cost')); await page.waitForTimeout(400);
   const u1 = await page.evaluate(() => ({ h: location.hash, tabs: $$('.tabs .tab').map(t => t.textContent), views: $$('.pe-head .toolbar a').length }));

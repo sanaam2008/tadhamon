@@ -1,4 +1,4 @@
-const C = 'tadhamon-mxkiyoqn', PRE = ["./","index.html","app.js?v=mxkiyoqc","logo.png","icon-192.png","icon-512.png","manifest.webmanifest","vendor/docx.js","vendor/exceljs.min.js","vendor/html2canvas.min.js","vendor/jsbarcode.min.js","vendor/jspdf.umd.min.js","vendor/qrcode.js","vendor/supabase.js","vendor/xlsx-worker.js","vendor/xlsx.full.min.js","vendor/zxing.min.js"];
+const C = 'tadhamon-mxkk4j33', PRE = ["./","index.html","app.js?v=mxkk4j2n","logo.png","icon-192.png","icon-512.png","manifest.webmanifest","vendor/docx.js","vendor/exceljs.min.js","vendor/html2canvas.min.js","vendor/jsbarcode.min.js","vendor/jspdf.umd.min.js","vendor/qrcode.js","vendor/supabase.js","vendor/xlsx-worker.js","vendor/xlsx.full.min.js","vendor/zxing.min.js"];
 self.addEventListener('install', e => { e.waitUntil(caches.open(C).then(c => c.addAll(PRE)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== C).map(k => caches.delete(k)))).then(() => self.clients.claim())); });
 self.addEventListener('fetch', e => {
