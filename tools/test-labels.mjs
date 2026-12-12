@@ -79,6 +79,9 @@ async function run(mobile) {
   ok('مشاركة لتطبيق الطابعة (PDF بالمقاس)' + tag, head === '%PDF-' && fs.statSync(dp).size > 5000, (fs.statSync(dp).size / 1024).toFixed(0) + ' KB');
   if (SHOTS) await page.screenshot({ path: path.join(OUT, `labels${mobile ? '-m' : ''}.png`), fullPage: !mobile });
 
+  const psz = async v => { await page.selectOption('#lb-ps', v); await page.waitForTimeout(150); return page.evaluate(() => { const e = $('#lb-prev .pr'); return e ? e.getBoundingClientRect().height : 0; }); };
+  const ps1 = await psz('1'), ps2 = await psz('2.2'), dps = await page.evaluate(() => { lblLoadFields(); return LBL.o.ps; });
+  ok('حجم خط السعر يكبّر السعر (افتراضي كبير جداً)' + tag, ps2 > ps1 * 1.4 && [1.5, 1].includes(dps), JSON.stringify({ ps1, ps2, dps }));
   // بطاقة السعر: الافتراضي مقاس ملصق الطابعة 75×50 + تحذير لما يختار مقاس أكبر
   await page.evaluate(() => { try { localStorage.removeItem('t-lblsz-price'); } catch (e) { } openLabels('price', [{ item: S.items[0], qty: 1 }]); }); await page.waitForTimeout(400);
   const pz = await page.evaluate(() => ({ w: LBL.w, h: LBL.h, warn: !!$('#lb-fit') }));
